@@ -199,7 +199,8 @@ benchmarks/ highlights.json and the format of each implementation's benchmarks/r
 scripts/   check_benchmarks.py (checks the benchmark JSON against the README tables) and release helpers
 docs/      release and PHP publishing guides, README banner
 testdata/  workbooks saved by Excel and LibreOffice, read by every reader's tests
-.github/   CI: one workflow per implementation, each triggered only by changes to its own code
+.github/   CI: one workflow per implementation, each triggered only by changes to its own code, plus
+           benchmark checks, the CLA and notify-site.yml (tells the product site about releases and docs changes)
 ```
 
 ## Roadmap
