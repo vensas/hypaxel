@@ -1,0 +1,115 @@
+{
+  "id": "python-read-multisheet",
+  "language": "python",
+  "group": "Reading",
+  "title": "Python reading: all sheets of a 93 MB workbook",
+  "dataset": "One 93 MB workbook with eight sheets of different shapes (5,000 to 300,000 rows, 8 to 40 columns, 16.8 million cells): integers, repeating part codes and statuses, descriptive text, floats, dates and booleans, saved with a shared string table as Excel does",
+  "method": "benchmarks/multisheet_read_bench.py. Every reader runs once in its own process; peak RSS covers the whole process (Python, modules and native memory); imports are not timed. All readers return the same non-empty cells.",
+  "environment": {
+    "hardware": "Apple M1 Max",
+    "os": "macOS 26.6",
+    "runtime": "Python 3.13"
+  },
+  "versions": [
+    "openpyxl 3.1.5",
+    "python-calamine 0.9.1",
+    "fastexcel 0.21.0",
+    "pandas 3.1.1",
+    "polars 2.1.0"
+  ],
+  "metrics": [
+    {
+      "id": "time",
+      "label": "Time",
+      "unit": "s",
+      "lowerIsBetter": true
+    },
+    {
+      "id": "rss",
+      "label": "Peak RSS",
+      "unit": "MB",
+      "lowerIsBetter": true,
+      "memoryKind": "peakRss"
+    }
+  ],
+  "chartMetric": "time",
+  "rows": [
+    {
+      "label": "Hypaxel open_workbook + rows",
+      "subject": true,
+      "values": {
+        "time": 2.08,
+        "rss": 69
+      }
+    },
+    {
+      "label": "Hypaxel iter_records",
+      "subject": true,
+      "values": {
+        "time": 3.39,
+        "rss": 254
+      }
+    },
+    {
+      "label": "Hypaxel read_dataframe (pandas)",
+      "subject": true,
+      "values": {
+        "time": 3.64,
+        "rss": 552
+      }
+    },
+    {
+      "label": "fastexcel to_polars",
+      "subject": false,
+      "values": {
+        "time": 4.31,
+        "rss": 781
+      }
+    },
+    {
+      "label": "python-calamine",
+      "subject": false,
+      "values": {
+        "time": 7.45,
+        "rss": 575
+      }
+    },
+    {
+      "label": "pandas.read_excel (calamine)",
+      "subject": false,
+      "values": {
+        "time": 13.63,
+        "rss": 1446
+      }
+    },
+    {
+      "label": "openpyxl (read_only)",
+      "subject": false,
+      "values": {
+        "time": 54.09,
+        "rss": 207
+      }
+    },
+    {
+      "label": "pandas.read_excel (openpyxl)",
+      "subject": false,
+      "values": {
+        "time": 69.94,
+        "rss": 667
+      }
+    },
+    {
+      "label": "openpyxl load_workbook (default)",
+      "subject": false,
+      "values": {
+        "time": 82.61,
+        "rss": 6344
+      }
+    }
+  ],
+  "notes": [
+    "openpyxl's default mode builds every cell of every sheet as an object, which takes over 6 GB."
+  ],
+  "reproduce": "python benchmarks/multisheet_read_bench.py 1.0",
+  "sourcePath": "python/benchmarks"
+}

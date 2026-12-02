@@ -315,6 +315,41 @@ Run it yourself with `python benchmarks/read_bench.py 100000`.
 
 openpyxl is skipped at 1M rows because it is too slow at that size.
 
+### Importing a large workbook with many sheets
+
+A data import that reads a 93 MB workbook with eight sheets of different shapes (5,000 to
+300,000 rows, 8 to 40 columns, 16.8 million cells in all) and a shared string table: integers,
+part codes and statuses that repeat, descriptive text, floats, dates and booleans. Each reader
+runs once in its own process; peak RSS covers the whole process; imports are not timed. All
+readers return the same non-empty cells. Same machine and versions as above. Run it yourself with
+`python benchmarks/multisheet_read_bench.py 1.0` (scale `0.6` gives a 56 MB file).
+
+| All 8 sheets (93 MB) | seconds | peak RSS |
+| --- | ---: | ---: |
+| **hypaxel** `open_workbook` + `rows` | **2.08** | **69 MB** |
+| **hypaxel** `iter_records` | **3.39** | 254 MB |
+| **hypaxel** `read_dataframe` (pandas) | **3.64** | 552 MB |
+| fastexcel `to_polars` | 4.31 | 781 MB |
+| python-calamine | 7.45 | 575 MB |
+| pandas.read_excel (calamine) | 13.63 | 1,446 MB |
+| openpyxl (read_only) | 54.09 | 207 MB |
+| pandas.read_excel (openpyxl) | 69.94 | 667 MB |
+| openpyxl `load_workbook` (default) | 82.61 | 6,344 MB |
+
+| Last sheet only (80,000 rows × 12 columns) | seconds | peak RSS |
+| --- | ---: | ---: |
+| **hypaxel** `iter_rows` | **0.17** | **56 MB** |
+| fastexcel `to_polars` | 0.43 | 213 MB |
+| python-calamine | 0.62 | 146 MB |
+| pandas.read_excel (calamine) | 0.91 | 672 MB |
+| openpyxl (read_only) | 22.83 | 207 MB |
+| openpyxl `load_workbook` (default) | 74.98 | 6,213 MB |
+
+Hypaxel keeps one shared string table for the whole workbook and streams each sheet, so its
+memory hardly depends on the number of sheets, and it reads a single sheet without touching the
+others. openpyxl's default mode builds every cell of every sheet as an object, which takes over
+6 GB here even when only one sheet is needed.
+
 ## Notes and limits
 
 - **Write order:** rows are written top to bottom, and one worksheet at a time. Column widths
