@@ -1,0 +1,92 @@
+{
+  "id": "python-read-multisheet-one",
+  "language": "python",
+  "group": "Reading",
+  "title": "Python reading: one sheet of a 93 MB workbook",
+  "dataset": "One 93 MB workbook with eight sheets of different shapes (5,000 to 300,000 rows, 8 to 40 columns, 16.8 million cells): integers, repeating part codes and statuses, descriptive text, floats, dates and booleans, saved with a shared string table as Excel does",
+  "method": "benchmarks/multisheet_read_bench.py. Every reader runs once in its own process; peak RSS covers the whole process (Python, modules and native memory); imports are not timed. All readers return the same non-empty cells.",
+  "environment": {
+    "hardware": "Apple M1 Max",
+    "os": "macOS 26.6",
+    "runtime": "Python 3.13"
+  },
+  "versions": [
+    "openpyxl 3.1.5",
+    "python-calamine 0.9.1",
+    "fastexcel 0.21.0",
+    "pandas 3.1.1",
+    "polars 2.1.0"
+  ],
+  "metrics": [
+    {
+      "id": "time",
+      "label": "Time",
+      "unit": "s",
+      "lowerIsBetter": true
+    },
+    {
+      "id": "rss",
+      "label": "Peak RSS",
+      "unit": "MB",
+      "lowerIsBetter": true,
+      "memoryKind": "peakRss"
+    }
+  ],
+  "chartMetric": "time",
+  "rows": [
+    {
+      "label": "Hypaxel iter_rows",
+      "subject": true,
+      "values": {
+        "time": 0.17,
+        "rss": 56
+      }
+    },
+    {
+      "label": "fastexcel to_polars",
+      "subject": false,
+      "values": {
+        "time": 0.43,
+        "rss": 213
+      }
+    },
+    {
+      "label": "python-calamine",
+      "subject": false,
+      "values": {
+        "time": 0.62,
+        "rss": 146
+      }
+    },
+    {
+      "label": "pandas.read_excel (calamine)",
+      "subject": false,
+      "values": {
+        "time": 0.91,
+        "rss": 672
+      }
+    },
+    {
+      "label": "openpyxl (read_only)",
+      "subject": false,
+      "values": {
+        "time": 22.83,
+        "rss": 207
+      }
+    },
+    {
+      "label": "openpyxl load_workbook (default)",
+      "subject": false,
+      "values": {
+        "time": 74.98,
+        "rss": 6213
+      }
+    }
+  ],
+  "notes": [
+    "Only the last sheet (80,000 rows x 12 columns) is read.",
+    "openpyxl's default mode loads every sheet even when only one is needed."
+  ],
+  "reproduce": "python benchmarks/multisheet_read_bench.py 1.0",
+  "sourcePath": "python/benchmarks"
+}

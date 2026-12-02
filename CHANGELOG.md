@@ -18,6 +18,10 @@ Python, Node.js, .NET, Java, Go and PHP).
   - .NET: `ColumnWidth.Visible`, `WorksheetReader.IsColumnVisible(column)`.
   - Go: `ColumnWidth.Visible()`, `SheetLayout.ColumnVisible(column)`.
   - Java: `ColumnWidth.visible()`, `SheetReader.columnVisible(column)`.
+- Python: an import benchmark that reads a 93 MB workbook with eight sheets, all of them and only
+  one, against python-calamine, fastexcel, pandas and openpyxl (read-only and default mode)
+  (`python/benchmarks/multisheet_read_bench.py`). Results in `python-read-multisheet.json` and
+  `python-read-multisheet-one.json`.
 
 ### Changed
 
