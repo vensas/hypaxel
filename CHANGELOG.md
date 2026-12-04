@@ -22,6 +22,9 @@ Python, Node.js, .NET, Java, Go and PHP).
   one, against python-calamine, fastexcel, pandas and openpyxl (read-only and default mode)
   (`python/benchmarks/multisheet_read_bench.py`). Results in `python-read-multisheet.json` and
   `python-read-multisheet-one.json`.
+- `scripts/verify.sh` runs the local checks of every implementation a branch changes, with the
+  CI workflows' path filters (`--plan` lists them without running). `.factory/config.json` runs it
+  from `main` for the software factory.
 
 ### Changed
 

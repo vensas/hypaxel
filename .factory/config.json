@@ -1,0 +1,7 @@
+{
+  "verify": [
+    "f=$(mktemp) && git show origin/main:scripts/verify.sh > \"$f\" && bash \"$f\""
+  ],
+  "maxParallel": 3,
+  "sharedPaths": ["CHANGELOG.md", "README.md", "AGENTS.md", "testdata/README.md"]
+}
