@@ -11,6 +11,7 @@ public final class ReadOptions {
     private final long maxSharedStringsBytes;
     private final int maxTables;
     private final long maxTableBytes;
+    private final int maxMergedRanges;
     private final int maxTokenBytes;
     private final int maxRowTextBytes;
     private final boolean includeEmptyRows;
@@ -19,6 +20,7 @@ public final class ReadOptions {
         maxSharedStringsBytes = builder.maxSharedStringsBytes;
         maxTables = builder.maxTables;
         maxTableBytes = builder.maxTableBytes;
+        maxMergedRanges = builder.maxMergedRanges;
         maxTokenBytes = builder.maxTokenBytes;
         maxRowTextBytes = builder.maxRowTextBytes;
         includeEmptyRows = builder.includeEmptyRows;
@@ -44,6 +46,11 @@ public final class ReadOptions {
         return maxTableBytes;
     }
 
+    /** Returns the most merged ranges read from one worksheet. */
+    public int maxMergedRanges() {
+        return maxMergedRanges;
+    }
+
     /** Returns the largest single XML token, such as a tag or a run of text, in bytes. */
     public int maxTokenBytes() {
         return maxTokenBytes;
@@ -64,6 +71,7 @@ public final class ReadOptions {
         private long maxSharedStringsBytes = 1L << 30;
         private int maxTables = 4096;
         private long maxTableBytes = 64L << 20;
+        private int maxMergedRanges = 1 << 20;
         private int maxTokenBytes = 16 << 20;
         private int maxRowTextBytes = 256 << 20;
         private boolean includeEmptyRows;
@@ -103,6 +111,16 @@ public final class ReadOptions {
          */
         public Builder maxTableBytes(long bytes) {
             maxTableBytes = atLeastOne("maxTableBytes", bytes);
+            return this;
+        }
+
+        /**
+         * Sets the most merged ranges read from one worksheet by
+         * {@link XlsxReader#mergedRanges(int)}. Default: 1,048,576. A sheet with more fails with
+         * {@link XlsxException.Kind#LIMIT_EXCEEDED}.
+         */
+        public Builder maxMergedRanges(int count) {
+            maxMergedRanges = (int) atLeastOne("maxMergedRanges", count);
             return this;
         }
 

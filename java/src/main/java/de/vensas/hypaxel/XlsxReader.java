@@ -214,6 +214,39 @@ public final class XlsxReader implements Closeable {
         return workbook.readTables(index, options.maxTables(), options.maxTableBytes());
     }
 
+    /**
+     * Returns the merged ranges of the sheet with this name, matched exactly and then ignoring
+     * case. See {@link #mergedRanges(int)}.
+     *
+     * @throws XlsxException {@link XlsxException.Kind#SHEET_NOT_FOUND} if there is no such sheet
+     */
+    public List<MergedRange> mergedRanges(String name) throws IOException {
+        return mergedRanges(sheetIndex(name));
+    }
+
+    /**
+     * Returns the merged ranges of the sheet at a 0-based position in {@link #sheets()}, as the
+     * {@link MergedRange} values whose components {@link Worksheet#mergeCells(int, int, int, int)}
+     * takes; empty if the sheet has none or is a chart sheet.
+     *
+     * <p>The file stores merged ranges after the rows, so each call decompresses the worksheet part
+     * once more and skips the cell data without parsing it; reading rows does not look at them.
+     * Ranges are returned from top to bottom, then left to right, whatever order the file lists
+     * them in. A reversed range such as {@code C5:A1} is returned as {@code A1:C5}, and a range of
+     * a single cell is left out, since it merges nothing. A sheet may have at most
+     * {@link ReadOptions#maxMergedRanges()} ranges (default 1,048,576).
+     *
+     * @throws XlsxException {@link XlsxException.Kind#MALFORMED}, with {@link XlsxException#part()}
+     *     naming the worksheet part, if a reference cannot be parsed or lies outside the sheet or the
+     *     part is damaged; {@link XlsxException.Kind#LIMIT_EXCEEDED} if a limit is exceeded;
+     *     {@link XlsxException.Kind#SHEET_NOT_FOUND} if there is no such sheet;
+     *     {@link XlsxException.Kind#INVALID_STATE} if the reader is closed
+     */
+    public List<MergedRange> mergedRanges(int index) throws IOException {
+        checkIndex(index);
+        return workbook.readMergedRanges(index, options.maxMergedRanges());
+    }
+
     /** Opens the sheet at a 0-based position in {@link #sheets()} for reading. */
     public SheetReader worksheet(int index) throws IOException {
         checkIndex(index);

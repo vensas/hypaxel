@@ -183,7 +183,7 @@ final class TableParser {
     }
 
     /** Returns the row in the high and the column in the low 32 bits; -1 if invalid. */
-    private static long parseCell(String cell) {
+    static long parseCell(String cell) {
         int column = 0;
         int row = 0;
         int letters = 0;

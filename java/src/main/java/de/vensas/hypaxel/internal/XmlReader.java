@@ -716,6 +716,135 @@ public final class XmlReader {
         }
     }
 
+    /** Bytes looked at by {@link #skipToEndTag(byte[])}, so that tests can show the skip stays linear. */
+    long skipScanned;
+
+    /**
+     * Skips the rest of the element whose start tag was just read, up to and including its end tag
+     * {@code </local>} with any prefix, without tokenizing the content. The element must not contain
+     * another element of the same local name.
+     *
+     * <p>Well-formed XML has no {@code <} in text or attribute values, so outside comments, CDATA
+     * sections and processing instructions the first matching end tag closes the element; those
+     * three are stepped over, since their content may hold the end tag literally. The scan only
+     * moves forward and drops what it has passed, so it looks at each byte about once and holds no
+     * more than one token, also on crafted input.
+     */
+    public void skipToEndTag(byte[] local) throws IOException {
+        while (true) {
+            byte[] b = buf;
+            int i = pos;
+            int e = end;
+            while (i < e && b[i] != '<') {
+                i++;
+            }
+            skipScanned += i - pos;
+            pos = i;
+            if (i == e) {
+                if (!fill()) {
+                    throw unexpectedEof();
+                }
+                continue;
+            }
+            if (!need(2)) {
+                throw unexpectedEof();
+            }
+            byte second = buf[pos + 1];
+            if (second == '/') {
+                int close = findTagBoundary(2);
+                if (close < 0) {
+                    throw unexpectedEof();
+                }
+                skipScanned += close;
+                int begin = pos;
+                if (buf[begin + close] == '<') {
+                    pos += close;
+                } else {
+                    pos += close + 1;
+                    if (endTagIs(begin + 2, begin + close, local)) {
+                        depth--;
+                        return;
+                    }
+                }
+            } else if (second == '?' || second == '!') {
+                skipScanned += skipMarkup();
+            } else {
+                pos++;
+                skipScanned++;
+            }
+        }
+    }
+
+    /** Finds the next {@code >} or {@code <} at or after {@code pos + from}; returns the offset from {@code pos} or -1. */
+    private int findTagBoundary(int from) throws IOException {
+        while (true) {
+            byte[] b = buf;
+            for (int i = pos + from, e = end; i < e; i++) {
+                byte c = b[i];
+                if (c == '>' || c == '<') {
+                    return i - pos;
+                }
+            }
+            from = Math.max(from, end - pos);
+            if (!fill()) {
+                return -1;
+            }
+        }
+    }
+
+    private boolean endTagIs(int start, int end, byte[] local) {
+        while (end > start && isWhitespace(buf[end - 1])) {
+            end--;
+        }
+        int nameStart = end - local.length;
+        if (nameStart < start || !equal(nameStart, end, local)) {
+            return false;
+        }
+        if (nameStart == start) {
+            return true;
+        }
+        if (buf[nameStart - 1] != ':') {
+            return false;
+        }
+        for (int i = start; i < nameStart - 1; i++) {
+            byte c = buf[i];
+            if (c == ':' || c == '/' || c == '"' || c == '\'' || isWhitespace(c)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Consumes the comment, CDATA section or processing instruction at {@code pos}; returns its length. */
+    private int skipMarkup() throws IOException {
+        int open;
+        byte[] close;
+        if (buf[pos + 1] == '?') {
+            open = 2;
+            close = PI_END;
+        } else {
+            need(9);
+            if (startsWith("<!--")) {
+                open = 4;
+                close = COMMENT_END;
+            } else if (startsWith("<![CDATA[")) {
+                open = 9;
+                close = CDATA_END;
+            } else if (startsWith("<!DOCTYPE")) {
+                throw malformed("document type declarations are not allowed");
+            } else {
+                throw malformed("unexpected markup declaration");
+            }
+        }
+        int at = find(close, open);
+        if (at < 0) {
+            throw unexpectedEof();
+        }
+        int length = at + close.length;
+        pos += length;
+        return length;
+    }
+
     /**
      * Appends the decoded text of the element whose start tag was just read and consumes its end
      * tag. Text inside nested elements is included.
