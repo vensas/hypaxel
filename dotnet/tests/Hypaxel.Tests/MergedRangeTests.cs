@@ -238,6 +238,48 @@ public class MergedRangeTests
     }
 
     [Theory]
+    [InlineData("text", "a", 300_000, "")]
+    [InlineData("rare bytes", "D!?", 100_000, "")]
+    [InlineData("end tags without '>'", "</sheetData", 30_000, "")]
+    [InlineData("end tags with space", "</sheetData ", 30_000, "")]
+    [InlineData("processing instructions", "<?a?>", 400_000, "markup")]
+    [InlineData("comments", "<!---->", 300_000, "markup")]
+    [InlineData("CDATA", "<![CDATA[]]>", 200_000, "markup")]
+    [InlineData("mixed", "<?a?>D<!---->sheetData<![CDATA[]]>!?", 50_000, "markup")]
+    public void SkipStaysLinearOnCraftedInput(string name, string unit, int count, string where)
+    {
+        var run = string.Concat(Enumerable.Repeat(unit, count));
+        var text = where == "markup" ? "" : run;
+        var markup = where == "markup" ? run : "";
+        var xml = $"""<worksheet><sheetData><row><c t="inlineStr"><is><t>{text}</t></is></c></row>{markup}</sheetData><mergeCells><mergeCell ref="A1:B1"/></mergeCells></worksheet>""";
+        using var reader = new Utf8XmlReader(new MemoryStream(Encoding.UTF8.GetBytes(xml)), "test.xml");
+        Assert.Equal([new MergedRange(1, 1, 1, 2)], MergedRangeReader.Read(reader, int.MaxValue));
+        Assert.True(reader.SkipScanned <= 4L * xml.Length, $"{name}: the skip looked at {reader.SkipScanned} bytes of {xml.Length}");
+    }
+
+    [Fact]
+    public void SkipStaysLinearOnPrefixedNameRuns()
+    {
+        var xml = $"""<worksheet><sheetData><row><c t="inlineStr"><is><t></x:{string.Concat(Enumerable.Repeat("sheetData:", 30_000))}</t></is></c></row></sheetData><mergeCells><mergeCell ref="A1:B1"/></mergeCells></worksheet>""";
+        using var reader = new Utf8XmlReader(new MemoryStream(Encoding.UTF8.GetBytes(xml)), "test.xml");
+        Assert.Equal([new MergedRange(1, 1, 1, 2)], MergedRangeReader.Read(reader, int.MaxValue));
+        Assert.True(reader.SkipScanned <= 4L * xml.Length, $"the skip looked at {reader.SkipScanned} bytes of {xml.Length}");
+    }
+
+    [Fact]
+    public void SkipsRunsOfMarkupAcrossBufferBoundaries()
+    {
+        var markup = string.Concat(Enumerable.Repeat("""<?a </sheetData>?><!-- </x:sheetData> --><![CDATA[</sheetData>]]>sheetData<?b?><!---->""", 4));
+        var xml = $"""<x:worksheet xmlns:x="{Main}"><x:sheetData><x:row/>{markup}<x:row>{markup}</x:row>{markup}</x:sheetData><x:mergeCells><x:mergeCell ref="B2:C3"/></x:mergeCells></x:worksheet>""";
+        var whole = ReadPart(xml, xml.Length + 1);
+        Assert.Equal([new MergedRange(2, 2, 3, 3)], whole);
+        for (var buffer = 1; buffer <= 96; buffer++)
+        {
+            Assert.Equal(whole, ReadPart(xml, buffer));
+        }
+    }
+
+    [Theory]
     [InlineData("<sheetData><row>", "end of XML")]
     [InlineData("<sheetData><!-- open", "end of XML")]
     [InlineData("<sheetData></sheetData", "end of XML")]
