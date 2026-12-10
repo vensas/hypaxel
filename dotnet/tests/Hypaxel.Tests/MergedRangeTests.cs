@@ -238,15 +238,15 @@ public class MergedRangeTests
     }
 
     [Theory]
-    [InlineData("text", "a", 300_000, "")]
-    [InlineData("rare bytes", "D!?", 100_000, "")]
-    [InlineData("end tags without '>'", "</sheetData", 30_000, "")]
-    [InlineData("end tags with space", "</sheetData ", 30_000, "")]
-    [InlineData("processing instructions", "<?a?>", 400_000, "markup")]
-    [InlineData("comments", "<!---->", 300_000, "markup")]
-    [InlineData("CDATA", "<![CDATA[]]>", 200_000, "markup")]
-    [InlineData("mixed", "<?a?>D<!---->sheetData<![CDATA[]]>!?", 50_000, "markup")]
-    public void SkipStaysLinearOnCraftedInput(string name, string unit, int count, string where)
+    [InlineData("a", 300_000, "")]
+    [InlineData("D!?", 100_000, "")]
+    [InlineData("</sheetData", 30_000, "")]
+    [InlineData("</sheetData ", 30_000, "")]
+    [InlineData("<?a?>", 400_000, "markup")]
+    [InlineData("<!---->", 300_000, "markup")]
+    [InlineData("<![CDATA[]]>", 200_000, "markup")]
+    [InlineData("<?a?>D<!---->sheetData<![CDATA[]]>!?", 50_000, "markup")]
+    public void SkipStaysLinearOnCraftedInput(string unit, int count, string where)
     {
         var run = string.Concat(Enumerable.Repeat(unit, count));
         var text = where == "markup" ? "" : run;
@@ -254,7 +254,7 @@ public class MergedRangeTests
         var xml = $"""<worksheet><sheetData><row><c t="inlineStr"><is><t>{text}</t></is></c></row>{markup}</sheetData><mergeCells><mergeCell ref="A1:B1"/></mergeCells></worksheet>""";
         using var reader = new Utf8XmlReader(new MemoryStream(Encoding.UTF8.GetBytes(xml)), "test.xml");
         Assert.Equal([new MergedRange(1, 1, 1, 2)], MergedRangeReader.Read(reader, int.MaxValue));
-        Assert.True(reader.SkipScanned <= 4L * xml.Length, $"{name}: the skip looked at {reader.SkipScanned} bytes of {xml.Length}");
+        Assert.InRange(reader.SkipScanned, run.Length / 2, 4L * xml.Length);
     }
 
     [Fact]
@@ -263,7 +263,7 @@ public class MergedRangeTests
         var xml = $"""<worksheet><sheetData><row><c t="inlineStr"><is><t></x:{string.Concat(Enumerable.Repeat("sheetData:", 30_000))}</t></is></c></row></sheetData><mergeCells><mergeCell ref="A1:B1"/></mergeCells></worksheet>""";
         using var reader = new Utf8XmlReader(new MemoryStream(Encoding.UTF8.GetBytes(xml)), "test.xml");
         Assert.Equal([new MergedRange(1, 1, 1, 2)], MergedRangeReader.Read(reader, int.MaxValue));
-        Assert.True(reader.SkipScanned <= 4L * xml.Length, $"the skip looked at {reader.SkipScanned} bytes of {xml.Length}");
+        Assert.InRange(reader.SkipScanned, 300_000, 4L * xml.Length);
     }
 
     [Fact]
