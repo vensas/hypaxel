@@ -11,8 +11,8 @@ Python, Node.js, .NET, Java, Go and PHP).
   `XlsxReader.GetMergedRanges(name)` and `GetMergedRanges(index)` return a sheet's merged ranges
   as `MergedRange` values (`FirstRow`, `FirstColumn`, `LastRow`, `LastColumn`, 1-based), the
   arguments `Worksheet.MergeCells` takes, from top to bottom, then left to right. Each call reads
-  the worksheet part once more and skips the cell data without parsing it: 0.29 s for 1M rows,
-  against 0.75 s to read every row and 1.39 s for ExcelDataReader's `MergeCells`. Reading rows does
+  the worksheet part once more and skips the cell data without parsing it: 0.30 s for 1M rows,
+  against 0.75 s to read every row and 1.40 s for ExcelDataReader's `MergeCells`. Reading rows does
   not change. A reversed range is normalised, a single-cell range is left out, and a reference that
   cannot be parsed or lies outside the sheet throws `XlsxReadException` (`Malformed`). The new
   option `XlsxReaderOptions.MaxMergedRanges` (default 1,048,576) bounds the ranges of one sheet.
