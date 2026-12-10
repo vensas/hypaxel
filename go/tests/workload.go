@@ -82,6 +82,13 @@ func hypaxelTyped(dst io.Writer, rows iter.Seq[Order], sheet hypaxel.SheetOption
 	if err != nil {
 		return err
 	}
+	if err := writeOrders(s, rows); err != nil {
+		return err
+	}
+	return w.Close()
+}
+
+func writeOrders(s *hypaxel.Sheet, rows iter.Seq[Order]) error {
 	for r := range rows {
 		s.WriteInt(int64(r.ID))
 		s.WriteString(r.Name)
@@ -97,7 +104,7 @@ func hypaxelTyped(dst io.Writer, rows iter.Seq[Order], sheet hypaxel.SheetOption
 			return err
 		}
 	}
-	return w.Close()
+	return nil
 }
 
 // HypaxelRow writes the workload with WriteRow, one any per cell.

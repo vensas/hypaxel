@@ -333,7 +333,7 @@ return rows.Err()
 `rows.All()` returns an `iter.Seq2[*Row, error]` for `for row, err := range rows.All()`; the loop
 closes the rows when it ends. `Row` also has `Len`, `LastColumn` and `Cell(i)` for index loops.
 
-### Reading tables, row properties and column widths
+### Reading tables, merged ranges, row properties and column widths
 
 What the writer adds on top of the values can be read back, so a test can check a written file
 with Hypaxel alone:
@@ -344,6 +344,14 @@ if err != nil {
 	return err
 }
 fmt.Println(tables[0].Name, tables[0].Columns, tables[0].Style)
+
+merges, err := r.MergedRanges("Orders")        // or r.MergedRangesAt(0); []hypaxel.MergedRange
+if err != nil {
+	return err
+}
+for _, m := range merges {                     // the arguments Sheet.MergeCells takes
+	fmt.Println(m.FirstRow, m.FirstColumn, m.LastRow, m.LastColumn)
+}
 
 rows, err := r.Rows("Orders")
 if err != nil {
@@ -374,6 +382,15 @@ return rows.Err()
   A table relationship whose part is missing from the package is skipped and the sheet's other
   tables are returned; a table part that exists but is damaged fails with `ErrMalformed` in a
   `*ReadError` whose `Part` names it.
+- **Merged ranges** come back as `MergedRange` values (`FirstRow`, `FirstColumn`, `LastRow`,
+  `LastColumn`, 1-based), the arguments `MergeCells` takes, from top to bottom, then left to right.
+  The file stores them after the rows, so each call decompresses the worksheet once more and skips
+  the cell data without parsing it; reading rows does not look at them. Go's inflate is the floor
+  for any pass over a sheet, so `MergedRanges` takes about as long as reading every row but uses
+  less CPU time (see [Merged ranges](#merged-ranges)). A reversed range such as `C5:A1` comes back
+  as `A1:C5`, a range of one cell is left out, and a reference that cannot be parsed or lies
+  outside the sheet fails with `ErrMalformed` in a `*ReadError` naming the part. A chart sheet has
+  none. `WithMaxMergedRanges` bounds the ranges of one sheet.
 - **Row properties** are those of the rows that `Next` returns; rows without values are skipped
   by default. Open the reader with `WithEmptyRows(true)` to also get the rows that the file stores
   without any value, such as a spacer row with a height or an empty hidden row: they have
@@ -394,12 +411,14 @@ return rows.Err()
 | `Sheets()`, `SheetNames()` | Sheets in workbook order with `Name`, `Visibility` (`SheetVisible`, `SheetHidden`, `SheetVeryHidden`) and `Kind` (`SheetKindWorksheet`, `SheetKindChartsheet`, `SheetKindOther`) |
 | `Rows(name)`, `RowsAt(index)` | Stream a sheet, by name (exact, then case-insensitive) or 0-based index |
 | `Tables(name)`, `TablesAt(index)` | The Excel tables of a sheet as `[]Table`, ordered by position |
+| `MergedRanges(name)`, `MergedRangesAt(index)` | The merged ranges of a sheet as `[]MergedRange`, ordered by position |
 | `Rows.Layout()` | `*SheetLayout`: `ColumnWidths` (`FirstColumn`, `LastColumn`, `Width`, `HasWidth`, `Hidden`, `Visible()`), `ColumnWidth(column)`, `ColumnHidden(column)`, `ColumnVisible(column)`, `OutlineSummaryAbove`, `RowOutlineLevels` |
 | `Row.OutlineLevel()`, `Hidden()`, `Collapsed()`, `Height()` | Properties of the current row |
 | `Date1904()` | Whether the workbook uses the 1904 date system |
 | `WithMaxSharedStringsBytes(n)` | Option: cap the shared string table (default 1 GiB) |
 | `WithMaxTables(n)` | Option: cap the tables of one worksheet (default 4,096) |
 | `WithMaxTableBytes(n)` | Option: cap the table, column and custom style names of one worksheet's tables, plus 32 bytes per column (default 64 MiB) |
+| `WithMaxMergedRanges(n)` | Option: cap the merged ranges of one worksheet (default 1,048,576) |
 | `WithMaxTokenBytes(n)` | Option: cap a single XML token (default 16 MiB, at least 64 KiB) |
 | `WithMaxRowTextBytes(n)` | Option: cap the text that the cells of one row hold, apart from shared strings (default 256 MiB) |
 | `WithEmptyRows(on)` | Option: also return rows stored without values, with their properties (default off) |
@@ -443,8 +462,8 @@ return rows.Err()
 - **Safety:** document type declarations are rejected (no entity expansion), every XML token is
   limited to 16 MiB (`WithMaxTokenBytes`), every row to 16,384 cells and 256 MiB of text
   (`WithMaxRowTextBytes`), every sheet to 4,096 tables (`WithMaxTables`) holding 64 MiB of table,
-  column and style names (`WithMaxTableBytes`), every part to 65,536 relationships to other
-  parts, ZIP entries must match their declared size and CRC-32, and `WithMaxSharedStringsBytes`
+  column and style names (`WithMaxTableBytes`) and to 1,048,576 merged ranges
+  (`WithMaxMergedRanges`), every part to 65,536 relationships to other parts, ZIP entries must match their declared size and CRC-32, and `WithMaxSharedStringsBytes`
   caps the shared string table. Lower the limits when reading untrusted uploads; an exceeded
   limit returns `ErrLimitExceeded` naming its option.
   Damaged input returns an error, never a panic or a hang; the reader is fuzz-tested.
@@ -460,8 +479,7 @@ Errors name the part they come from, as `*ReadError` with a `Part` field:
 | `ErrRowsClosed` | `Rows.Layout` was called on a `Rows` that was closed before its layout was read |
 | `ErrUnsupported` | A chart sheet, a UTF-16 part, an encrypted ZIP entry or an unknown compression method |
 
-Not read (yet): formulas' text, styles beyond date detection, merged ranges, comments and
-hyperlinks.
+Not read (yet): formulas' text, styles beyond date detection, comments and hyperlinks.
 
 ## Options
 
@@ -584,6 +602,33 @@ bounded by inflate alone. The parser is purpose-built: it tokenizes the workshee
 (`go test -bench Tokenize` in `go/`), with single-pass fast paths for common cells and plain
 shared strings.
 
+#### Merged ranges
+
+The same 1M rows (cell references on every cell, inline strings), with the first two cells of every
+tenth row merged: 100,000 merged ranges stored after the cell data, a 71.2 MB file. Each case runs
+in its own process, best of three (`go run ./cmd/bench merged 1000000`), with the CPU time of that
+run, the bytes it allocated and the peak RSS of the process. Go 1.27.4 and excelize 2.11.1 on the
+M1 Max; the load average was 8.3–9.0 on the 10-core machine during the run (other sessions
+running); an earlier build measured at a load average of 2.4–2.9 gave Hypaxel figures within
+0.05 s. Both merged-range readers return the 100,000 ranges, which the harness checks; the harness
+also prints how many ranges (or rows) each case returned.
+
+| Case | Time | CPU time | Allocated | Peak RSS |
+| --- | ---: | ---: | ---: | ---: |
+| **Hypaxel**, `MergedRanges` | **1.21 s** | **1.35 s** | **19.0 MB** | **26 MB** |
+| **Hypaxel**, `MergedRanges` with `WithConcurrentInflate(false)` | **1.22 s** | **1.22 s** | **18.7 MB** | **26 MB** |
+| Hypaxel, reading every row (`Rows.Next`) | 1.19 s | 2.32 s | 50.6 MB | 21 MB |
+| excelize, `GetMergeCells` (without values) | 73.32 s | 77.13 s | 17,894 MB | 7,993 MB |
+| Inflating the worksheet only (`archive/zip`) | 1.13 s | 1.13 s | 2.0 MB | 18 MB |
+
+Inflating the worksheet is the floor for any pass over it, and in Go it takes as long as parsing
+every row on a second core. Skipping the cell data and reading the ranges adds about 0.08 s to it,
+so `MergedRanges` takes as long as reading every row, with about 40% less CPU time. Concurrent
+inflate does not help here, because the skip runs faster than inflate (about 15 GB/s on
+decompressed XML, `go test -bench Tokenize` in `go/`). The 19 MB allocated are mostly the slice of
+100,000 ranges (32 bytes each) and its growth. excelize loads the whole worksheet into memory
+before it returns the ranges.
+
 Run them yourself:
 
 ```bash
@@ -594,6 +639,8 @@ go run ./cmd/bench                                                       # peak 
 go run ./cmd/bench 1000000
 go test -run '^$' -bench Read -benchmem                                  # every reader, 100,000 rows
 go run ./cmd/bench read 1000000                                          # time and peak RSS
+go test -run '^$' -bench MergedRanges -benchmem                          # merged ranges, 100,000 rows
+go run ./cmd/bench merged 1000000                                        # time, CPU time and peak RSS
 ```
 
 ## Development

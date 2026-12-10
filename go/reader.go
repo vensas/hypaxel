@@ -18,6 +18,7 @@ const (
 	defaultMaxSharedStringsBytes = 1 << 30
 	defaultMaxTables             = 4096
 	defaultMaxTableBytes         = 64 << 20
+	defaultMaxMergedRanges       = 1 << 20
 	defaultMaxTokenBytes         = 16 << 20
 	defaultMaxRowTextBytes       = 256 << 20
 	minTokenBytes                = 64 << 10
@@ -29,6 +30,7 @@ type readConfig struct {
 	maxSharedStringsBytes int64
 	maxTables             int
 	maxTableBytes         int
+	maxMergedRanges       int
 	maxTokenBytes         int
 	maxRowTextBytes       int
 	pipeline              bool
@@ -59,6 +61,13 @@ func WithMaxTableBytes(n int64) ReadOption {
 	return func(c *readConfig) { c.maxTableBytes = clampInt(n, 0, math.MaxInt) }
 }
 
+// WithMaxMergedRanges caps the merged ranges that [Reader.MergedRangesAt] returns for one
+// worksheet. The default is 1,048,576; [NewReader] rejects values below 1 with
+// [ErrInvalidArgument].
+func WithMaxMergedRanges(n int) ReadOption {
+	return func(c *readConfig) { c.maxMergedRanges = max(n, 0) }
+}
+
 // WithMaxTokenBytes caps a single XML token, such as a tag with its attributes or a run of
 // text, in every part the Reader parses. The default is 16 MiB; [NewReader] rejects values below
 // 1 with [ErrInvalidArgument]. Values from 1 to 64 KiB are treated as 64 KiB, since Excel's cell
@@ -85,6 +94,7 @@ func (c *readConfig) validate() error {
 	}{
 		{"WithMaxTables", c.maxTables},
 		{"WithMaxTableBytes", c.maxTableBytes},
+		{"WithMaxMergedRanges", c.maxMergedRanges},
 		{"WithMaxTokenBytes", c.maxTokenBytes},
 		{"WithMaxRowTextBytes", c.maxRowTextBytes},
 	} {
@@ -190,6 +200,7 @@ func NewReader(src io.ReaderAt, size int64, opts ...ReadOption) (*Reader, error)
 	cfg := readConfig{
 		maxSharedStringsBytes: defaultMaxSharedStringsBytes,
 		maxTables:             defaultMaxTables,
+		maxMergedRanges:       defaultMaxMergedRanges,
 		maxTableBytes:         defaultMaxTableBytes,
 		maxTokenBytes:         defaultMaxTokenBytes,
 		maxRowTextBytes:       defaultMaxRowTextBytes,
