@@ -608,21 +608,22 @@ The same 1M rows (cell references on every cell, inline strings), with the first
 tenth row merged: 100,000 merged ranges stored after the cell data, a 71.2 MB file. Each case runs
 in its own process, best of three (`go run ./cmd/bench merged 1000000`), with the CPU time of that
 run, the bytes it allocated and the peak RSS of the process. Go 1.27.4 and excelize 2.11.1 on the
-M1 Max; the load average was 2.4–2.9 on the 10-core machine during the run. Both merged-range
-readers return the 100,000 ranges, which the harness checks; its last column shows how many ranges
-(or rows) each case returned.
+M1 Max; the load average was 8.3–9.0 on the 10-core machine during the run (other sessions
+running); an earlier build measured at a load average of 2.4–2.9 gave Hypaxel figures within
+0.05 s. Both merged-range readers return the 100,000 ranges, which the harness checks; the harness
+also prints how many ranges (or rows) each case returned.
 
 | Case | Time | CPU time | Allocated | Peak RSS |
 | --- | ---: | ---: | ---: | ---: |
-| **Hypaxel**, `MergedRanges` | **1.17 s** | **1.30 s** | **19.0 MB** | **27 MB** |
-| **Hypaxel**, `MergedRanges` with `WithConcurrentInflate(false)` | **1.17 s** | **1.17 s** | **18.7 MB** | **26 MB** |
-| Hypaxel, reading every row (`Rows.Next`) | 1.16 s | 2.24 s | 50.6 MB | 21 MB |
-| excelize, `GetMergeCells` (without values) | 70.07 s | 75.20 s | 17,894 MB | 7,983 MB |
-| Inflating the worksheet only (`archive/zip`) | 1.11 s | 1.12 s | 2.0 MB | 18 MB |
+| **Hypaxel**, `MergedRanges` | **1.21 s** | **1.35 s** | **19.0 MB** | **26 MB** |
+| **Hypaxel**, `MergedRanges` with `WithConcurrentInflate(false)` | **1.22 s** | **1.22 s** | **18.7 MB** | **26 MB** |
+| Hypaxel, reading every row (`Rows.Next`) | 1.19 s | 2.32 s | 50.6 MB | 21 MB |
+| excelize, `GetMergeCells` (without values) | 73.32 s | 77.13 s | 17,894 MB | 7,993 MB |
+| Inflating the worksheet only (`archive/zip`) | 1.13 s | 1.13 s | 2.0 MB | 18 MB |
 
 Inflating the worksheet is the floor for any pass over it, and in Go it takes as long as parsing
-every row on a second core. Skipping the cell data and reading the ranges adds about 0.06 s to it,
-so `MergedRanges` takes as long as reading every row, with about half the CPU time. Concurrent
+every row on a second core. Skipping the cell data and reading the ranges adds about 0.08 s to it,
+so `MergedRanges` takes as long as reading every row, with about 40% less CPU time. Concurrent
 inflate does not help here, because the skip runs faster than inflate (about 15 GB/s on
 decompressed XML, `go test -bench Tokenize` in `go/`). The 19 MB allocated are mostly the slice of
 100,000 ranges (32 bytes each) and its growth. excelize loads the whole worksheet into memory

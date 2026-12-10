@@ -20,9 +20,9 @@ Python, Node.js, .NET, Java, Go and PHP).
   `Reader.MergedRanges(name)` and `MergedRangesAt(index)` return a sheet's merged ranges as
   `MergedRange` values (`FirstRow`, `FirstColumn`, `LastRow`, `LastColumn`, 1-based), the
   arguments `Sheet.MergeCells` takes, from top to bottom, then left to right. Each call reads the
-  worksheet part once more and skips the cell data without parsing it: 1.17 s for 1M rows, as long
-  as reading every row (Go's inflate is the floor, 1.11 s) at about half the CPU time, against
-  70 s and 8 GB for excelize's `GetMergeCells`. Reading rows does not change. A reversed range is
+  worksheet part once more and skips the cell data without parsing it: 1.21 s for 1M rows, as long
+  as reading every row (Go's inflate is the floor, 1.13 s) at about 40% less CPU time, against
+  73 s and 8 GB for excelize's `GetMergeCells`. Reading rows does not change. A reversed range is
   normalised, a single-cell range is left out, and a reference that cannot be parsed or lies
   outside the sheet returns `ErrMalformed`. The new option `WithMaxMergedRanges` (default
   1,048,576) bounds the ranges of one sheet.
