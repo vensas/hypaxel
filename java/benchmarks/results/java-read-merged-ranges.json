@@ -1,0 +1,102 @@
+{
+  "id": "java-read-merged-ranges",
+  "language": "java",
+  "group": "Reading",
+  "title": "Java reading merged ranges: 1,000,000 rows",
+  "dataset": "The read benchmark's 1M rows × 10 columns with inline strings, written by Hypaxel, with the first two cells of every tenth row merged: 100,000 merged ranges stored after the cell data, a 41.1 MB file",
+  "method": "./benchmarks/merged.sh 1000000. Time: mean of 5 runs after 2 warm-ups in one JVM. Allocated: bytes allocated by the reading thread per run. Peak RSS: a separate single read in a fresh JVM with default settings. Every case that reads rows prints the same cell checksum, and every case that reads merged ranges the same count (100,000) and sum over their bounds. Measured with a load average of 3.0 to 4.0 on the 10-core machine (other sessions running).",
+  "environment": {
+    "hardware": "Apple M1 Max, 10 cores, 64 GB",
+    "os": "macOS 26.6",
+    "runtime": "OpenJDK 24.0.1"
+  },
+  "versions": [
+    "FastExcel reader 0.20.3 (ReadableWorkbook, Sheet.getMergedCells after the rows)",
+    "java.util.zip.ZipFile of the JDK, for the inflate floor"
+  ],
+  "metrics": [
+    {
+      "id": "time",
+      "label": "Time",
+      "unit": "s",
+      "lowerIsBetter": true
+    },
+    {
+      "id": "alloc",
+      "label": "Allocated",
+      "unit": "MB",
+      "lowerIsBetter": true,
+      "memoryKind": "allocated"
+    },
+    {
+      "id": "rss",
+      "label": "Peak RSS",
+      "unit": "MB",
+      "lowerIsBetter": true,
+      "memoryKind": "peakRss"
+    }
+  ],
+  "chartMetric": "time",
+  "rows": [
+    {
+      "label": "Hypaxel, every row, then mergedRanges",
+      "subject": true,
+      "values": {
+        "time": 1.0,
+        "alloc": 340,
+        "rss": 379
+      }
+    },
+    {
+      "label": "Hypaxel, mergedRanges only",
+      "subject": true,
+      "values": {
+        "time": 0.28,
+        "alloc": 18,
+        "rss": 78
+      }
+    },
+    {
+      "label": "Hypaxel, every row",
+      "subject": false,
+      "values": {
+        "time": 0.69,
+        "alloc": 322,
+        "rss": 354
+      }
+    },
+    {
+      "label": "FastExcel, every row, then getMergedCells",
+      "subject": false,
+      "values": {
+        "time": 2.73,
+        "alloc": 3937,
+        "rss": 733
+      }
+    },
+    {
+      "label": "FastExcel, every row",
+      "subject": false,
+      "values": {
+        "time": 2.63,
+        "alloc": 3937,
+        "rss": 731
+      }
+    },
+    {
+      "label": "Inflating the worksheet only (java.util.zip.ZipFile)",
+      "subject": false,
+      "values": {
+        "time": 0.14,
+        "alloc": 0,
+        "rss": 53
+      }
+    }
+  ],
+  "notes": [
+    "mergedRanges reads the worksheet part a second time and skips the cell data without parsing it, so rows plus ranges cost the row pass plus 0.31 s. Inflating the part's 349 MB of XML alone takes the JDK 0.14 s.",
+    "FastExcel collects the merged ranges while it streams the rows, so they are available only after the last row; its rows plus ranges take 2.7 times as long as Hypaxel's two passes."
+  ],
+  "reproduce": "cd java\n./mvnw -q -DskipTests install\n./mvnw -q -f benchmarks/pom.xml package\n./benchmarks/merged.sh 1000000",
+  "sourcePath": "java/benchmarks"
+}

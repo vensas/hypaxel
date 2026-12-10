@@ -1,6 +1,7 @@
 package de.vensas.hypaxel.internal;
 
 import de.vensas.hypaxel.ExcelTable;
+import de.vensas.hypaxel.MergedRange;
 import de.vensas.hypaxel.SheetInfo;
 import de.vensas.hypaxel.SheetKind;
 import de.vensas.hypaxel.SheetVisibility;
@@ -136,6 +137,27 @@ public final class WorkbookPackage {
         if (info.kind() == SheetKind.CHARTSHEET) {
             throw new XlsxException(XlsxException.Kind.UNSUPPORTED, "\"" + info.name() + "\" is a chart sheet and has no cells");
         }
+        return openWorksheetPart(index);
+    }
+
+    /**
+     * Reads the merged ranges of the sheet at {@code index} in a pass over its worksheet part that
+     * skips the cell data (see {@link MergedRangeParser#parse}); a chart sheet has none.
+     */
+    public List<MergedRange> readMergedRanges(int index, int maxMergedRanges) throws IOException {
+        if (sheets.get(index).kind() == SheetKind.CHARTSHEET) {
+            return List.of();
+        }
+        XmlReader xml = openWorksheetPart(index);
+        try {
+            return MergedRangeParser.parse(xml, maxMergedRanges);
+        } finally {
+            xml.close();
+        }
+    }
+
+    private XmlReader openWorksheetPart(int index) throws IOException {
+        SheetInfo info = sheets.get(index);
         String part = sheetParts.get(index);
         if (part == null) {
             throw new XlsxException(XlsxException.Kind.MALFORMED, "xl/workbook.xml",

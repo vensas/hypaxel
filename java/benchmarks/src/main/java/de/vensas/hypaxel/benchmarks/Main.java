@@ -17,7 +17,8 @@ import java.util.Locale;
  * java -jar benchmarks.jar jmh [JMH options]         JMH run (time and allocation per workbook)
  * java -jar benchmarks.jar time VARIANT ROWS         stopwatch run: 2 warm-ups, 5 timed runs
  * java -jar benchmarks.jar once VARIANT ROWS         one run with rows created on demand
- * java -jar benchmarks.jar generate FILE ROWS inline|shared   write the read benchmark's input
+ * java -jar benchmarks.jar generate FILE ROWS inline|shared [merged]   write the read benchmark's input;
+ *                                                    with "merged", the first two cells of every tenth row are merged
  * java -jar benchmarks.jar readtime READER FILE      stopwatch run of a reader: 2 warm-ups, 5 timed runs
  * java -jar benchmarks.jar read READER FILE          one cold read, e.g. for peak memory
  * </pre>
@@ -36,15 +37,15 @@ public final class Main {
             time(Variant.valueOf(args[1]), Integer.parseInt(args[2]));
         } else if (args.length == 3 && args[0].equals("once")) {
             once(args[1], Integer.parseInt(args[2]));
-        } else if (args.length == 4 && args[0].equals("generate")) {
-            generate(Path.of(args[1]), Integer.parseInt(args[2]), StringStorage.valueOf(args[3].toUpperCase(Locale.ROOT)));
+        } else if ((args.length == 4 || args.length == 5 && args[4].equals("merged")) && args[0].equals("generate")) {
+            generate(Path.of(args[1]), Integer.parseInt(args[2]), StringStorage.valueOf(args[3].toUpperCase(Locale.ROOT)), args.length == 5);
         } else if (args.length == 3 && args[0].equals("readtime")) {
             readTime(ReadVariant.valueOf(args[1]), Path.of(args[2]));
         } else if (args.length == 3 && args[0].equals("read")) {
             readOnce(ReadVariant.valueOf(args[1]), Path.of(args[2]));
         } else {
             System.err.println("usage: jmh [options] | time VARIANT ROWS | once VARIANT|BASELINE ROWS");
-            System.err.println("       generate FILE ROWS inline|shared | readtime READER FILE | read READER FILE");
+            System.err.println("       generate FILE ROWS inline|shared [merged] | readtime READER FILE | read READER FILE");
             System.err.println("variants: " + List.of(Variant.values()));
             System.err.println("readers: " + List.of(ReadVariant.values()));
             System.exit(2);
@@ -95,8 +96,11 @@ public final class Main {
         System.out.printf(Locale.ROOT, "%s rows=%d ms=%.0f bytes=%d%n", name, rowCount, (System.nanoTime() - start) / 1e6, size);
     }
 
-    /** Writes the write benchmark's ten columns with Hypaxel, as input for the read benchmark. */
-    private static void generate(Path file, int rowCount, StringStorage storage) throws IOException {
+    /**
+     * Writes the write benchmark's ten columns with Hypaxel, as input for the read benchmark; with
+     * {@code merged}, the first two cells of every tenth row are merged.
+     */
+    private static void generate(Path file, int rowCount, StringStorage storage, boolean merged) throws IOException {
         XlsxOptions options = XlsxOptions.builder().stringStorage(storage).build();
         try (XlsxWriter writer = XlsxWriter.create(file, options)) {
             de.vensas.hypaxel.Worksheet sheet = writer.addWorksheet("Data");
@@ -105,9 +109,12 @@ public final class Main {
                 sheet.write(row.id()).write(row.name()).write(row.category()).write(row.price()).write(row.amount())
                         .write(row.created()).write(row.active()).write(row.quantity()).write(row.comment()).write(row.ratio());
                 sheet.endRow();
+                if (merged && i % 10 == 0) {
+                    sheet.mergeCells(i + 1, 1, i + 1, 2);
+                }
             }
         }
-        System.out.printf(Locale.ROOT, "%s rows=%d storage=%s bytes=%d%n", file, rowCount, storage, Files.size(file));
+        System.out.printf(Locale.ROOT, "%s rows=%d storage=%s merged=%b bytes=%d%n", file, rowCount, storage, merged, Files.size(file));
     }
 
     private static void readTime(ReadVariant variant, Path file) throws IOException {

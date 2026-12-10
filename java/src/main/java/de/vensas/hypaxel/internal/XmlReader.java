@@ -2,6 +2,9 @@ package de.vensas.hypaxel.internal;
 
 import de.vensas.hypaxel.XlsxException;
 import java.io.IOException;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
+import java.nio.ByteOrder;
 import java.util.Arrays;
 
 /**
@@ -714,6 +717,221 @@ public final class XmlReader {
                 return;
             }
         }
+    }
+
+    /** Bytes looked at by {@link #skipToEndTag(byte[])}, so that tests can show the skip stays linear. */
+    long skipScanned;
+
+    private static final VarHandle LONGS = MethodHandles.byteArrayViewVarHandle(long[].class, ByteOrder.LITTLE_ENDIAN);
+    private static final long ONES = 0x0101010101010101L;
+    private static final long HIGHS = 0x8080808080808080L;
+    private static final long BANGS = ONES * '!';
+    private static final long QUESTIONS = ONES * '?';
+
+    /**
+     * Skips the rest of the element whose start tag was just read, up to and including its end tag
+     * {@code </local>} with any prefix, without tokenizing the content. The element must not contain
+     * another element of the same local name.
+     *
+     * <p>Well-formed XML has no {@code <} in text or attribute values, so outside comments, CDATA
+     * sections and processing instructions the first matching end tag closes the element; those
+     * three are stepped over, since their content may hold the end tag literally.
+     *
+     * <p>Cell data has a {@code <} every few bytes, so instead of stopping at each one the scan
+     * looks eight bytes at a time for bytes that are rare in it: the name's first uppercase letter
+     * (the {@code D} of {@code sheetData}) and the {@code !} and {@code ?} that open markup. Only
+     * there does it look back for the {@code </} of a candidate end tag. Every search resumes where
+     * it stopped, so the skip looks at each byte about twice, also on crafted input, and holds no
+     * more than one token.
+     */
+    public void skipToEndTag(byte[] local) throws IOException {
+        int key = 0;
+        while (key < local.length && (local[key] < 'A' || local[key] > 'Z')) {
+            key++;
+        }
+        if (key == local.length) {
+            key = 0;
+        }
+        byte keyByte = local[key];
+        long keys = ONES * (keyByte & 0xFF);
+        // Positions in buf, shifted whenever reading more input moves the buffer: scan is where the
+        // search for rare bytes resumes, ltScanned where the backward search for '<' stopped, lt the
+        // last '<' before ltScanned, and deadLt a '<' whose candidate end tag already failed.
+        int scan = pos;
+        int ltScanned = pos;
+        int lt = -1;
+        int deadLt = -1;
+        while (true) {
+            int hit = indexOfRare(buf, scan, end, keyByte, keys);
+            if (hit < 0) {
+                skipScanned += Math.max(0, end - scan);
+                for (int j = end - 1; j >= ltScanned; j--) {
+                    if (buf[j] == '<') {
+                        lt = j;
+                        break;
+                    }
+                }
+                skipScanned += Math.max(0, end - ltScanned);
+                // Keep what the next input may complete: part of the name, a '<' before markup, an open "</".
+                int keep = Math.max(pos, end - Math.max(key, 1));
+                if (lt >= 0 && lt != deadLt && (lt == end - 1 || buf[lt + 1] == '/')) {
+                    keep = Math.min(keep, lt);
+                }
+                int searched = end;
+                pos = keep;
+                if (!fill()) {
+                    throw unexpectedEof();
+                }
+                int shift = keep - pos;
+                scan = Math.max(scan, searched) - shift;
+                ltScanned = searched - shift;
+                lt = lt >= keep ? lt - shift : -1;
+                deadLt = deadLt >= keep ? deadLt - shift : -1;
+                continue;
+            }
+            skipScanned += hit + 1 - scan;
+            scan = hit + 1;
+            if (buf[hit] != keyByte) {
+                if (hit > pos && buf[hit - 1] == '<') {
+                    pos = hit - 1;
+                    skipScanned += skipMarkup();
+                    scan = pos;
+                    ltScanned = pos;
+                    lt = -1;
+                    deadLt = -1;
+                }
+                continue;
+            }
+            int nameStart = hit - key;
+            if (nameStart < pos + 2) {
+                continue;
+            }
+            if (ltScanned < nameStart) {
+                for (int j = nameStart - 1; j >= ltScanned; j--) {
+                    if (buf[j] == '<') {
+                        lt = j;
+                        break;
+                    }
+                }
+                skipScanned += nameStart - ltScanned;
+                ltScanned = nameStart;
+            }
+            if (lt < 0 || lt == deadLt || lt + 2 > nameStart || buf[lt + 1] != '/') {
+                continue;
+            }
+            if (lt + 2 < nameStart) {
+                if (buf[nameStart - 1] != ':') {
+                    continue;
+                }
+                // A later name after the same '<' would have this prefix's ':' in its own prefix.
+                deadLt = lt;
+                if (!isPrefix(lt + 2, nameStart - 1)) {
+                    continue;
+                }
+            }
+            // Only the candidate end tag matters now; drop what lies before it.
+            pos = lt;
+            int at = nameStart + local.length - lt;
+            boolean more = need(at + 1);
+            int shift = lt - pos;
+            scan -= shift;
+            ltScanned -= shift;
+            lt = pos;
+            deadLt = deadLt >= 0 ? deadLt - shift : -1;
+            nameStart -= shift;
+            if (!more) {
+                throw unexpectedEof();
+            }
+            if (!equal(nameStart, nameStart + local.length, local)) {
+                continue;
+            }
+            while (isWhitespace(buf[pos + at])) {
+                at++;
+                skipScanned++;
+                int before = pos;
+                more = need(at + 1);
+                shift = before - pos;
+                scan -= shift;
+                ltScanned -= shift;
+                lt = pos;
+                deadLt = deadLt >= 0 ? deadLt - shift : -1;
+                if (!more) {
+                    throw unexpectedEof();
+                }
+            }
+            if (buf[pos + at] == '>') {
+                pos += at + 1;
+                depth--;
+                return;
+            }
+        }
+    }
+
+    /** Returns the position of the first {@code key}, {@code !} or {@code ?} in {@code b[from..to)}, or -1. */
+    private static int indexOfRare(byte[] b, int from, int to, byte key, long keys) {
+        int i = from;
+        for (; i + 8 <= to; i += 8) {
+            long word = (long) LONGS.get(b, i);
+            long found = zeroBytes(word ^ keys) | zeroBytes(word ^ BANGS) | zeroBytes(word ^ QUESTIONS);
+            if (found != 0) {
+                // A zero byte may also mark the bytes above it, never those below, so the lowest
+                // marked byte is a real match.
+                return i + (Long.numberOfTrailingZeros(found) >>> 3);
+            }
+        }
+        for (; i < to; i++) {
+            byte c = b[i];
+            if (c == key || c == '!' || c == '?') {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static long zeroBytes(long word) {
+        return (word - ONES) & ~word & HIGHS;
+    }
+
+    /** True if {@code buf[start..end)} can be a namespace prefix: no colon, quote, slash, bracket or white space. */
+    private boolean isPrefix(int start, int end) {
+        skipScanned += end - start;
+        for (int i = start; i < end; i++) {
+            byte c = buf[i];
+            if (c == ':' || c == '/' || c == '<' || c == '>' || c == '"' || c == '\'' || isWhitespace(c)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Consumes the comment, CDATA section or processing instruction at {@code pos}; returns its length. */
+    private int skipMarkup() throws IOException {
+        int open;
+        byte[] close;
+        if (buf[pos + 1] == '?') {
+            open = 2;
+            close = PI_END;
+        } else {
+            need(9);
+            if (startsWith("<!--")) {
+                open = 4;
+                close = COMMENT_END;
+            } else if (startsWith("<![CDATA[")) {
+                open = 9;
+                close = CDATA_END;
+            } else if (startsWith("<!DOCTYPE")) {
+                throw malformed("document type declarations are not allowed");
+            } else {
+                throw malformed("unexpected markup declaration");
+            }
+        }
+        int at = find(close, open);
+        if (at < 0) {
+            throw unexpectedEof();
+        }
+        int length = at + close.length;
+        pos += length;
+        return length;
     }
 
     /**

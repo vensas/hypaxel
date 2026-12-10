@@ -180,7 +180,7 @@ Reading (.NET, Rust, Python, Node.js and browsers, Go, Java): streamed rows of s
 durations recognised from number formats, in both date systems; sheet list with visibility; Excel
 tables, row outline levels, hidden and collapsed rows, row heights, column widths and outline
 settings, so a file written with Hypaxel can be checked with Hypaxel alone; merged ranges (.NET:
-`XlsxReader.GetMergedRanges`, Go: `Reader.MergedRanges`); files
+`XlsxReader.GetMergedRanges`, Go: `Reader.MergedRanges`, Java: `XlsxReader.mergedRanges`); files
 from Excel, LibreOffice and other producers, including Strict Open XML; clear errors for legacy
 `.xls`, encrypted and damaged files; limits for untrusted input.
 
