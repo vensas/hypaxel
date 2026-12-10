@@ -260,12 +260,34 @@ class ReaderLayoutTest {
         byte[] missing = singleSheet("<worksheet " + NS + "><sheetData/></worksheet>", "",
                 "xl/worksheets/_rels/sheet1.xml.rels", sheetRels("../tables/gone.xml"));
         try (XlsxReader reader = XlsxReader.open(missing)) {
-            e = assertThrows(XlsxException.class, () -> reader.tables(0));
-            assertEquals(XlsxException.Kind.MALFORMED, e.kind());
-            assertEquals("xl/tables/gone.xml", e.part());
+            assertEquals(List.of(), reader.tables(0));
             try (SheetReader rows = reader.worksheet(0)) {
                 assertNull(rows.nextRow());
             }
+        }
+    }
+
+    @Test
+    void reportsAMalformedTablePartNextToAMissingOne() throws IOException {
+        byte[] xlsx = singleSheet("<worksheet " + NS + "><sheetData/></worksheet>", "",
+                "xl/worksheets/_rels/sheet1.xml.rels", sheetRels("../tables/table2.xml", "../tables/table1.xml"),
+                "xl/tables/table1.xml", "<table " + NS + " name=\"T\"/>");
+        try (XlsxReader reader = XlsxReader.open(xlsx)) {
+            XlsxException e = assertThrows(XlsxException.class, () -> reader.tables(0));
+            assertEquals(XlsxException.Kind.MALFORMED, e.kind());
+            assertEquals("xl/tables/table1.xml", e.part());
+        }
+    }
+
+    @Test
+    void countsRelationshipsToMissingTablePartsAgainstTheLimit() throws IOException {
+        byte[] xlsx = singleSheet("<worksheet " + NS + "><sheetData/></worksheet>", "",
+                "xl/worksheets/_rels/sheet1.xml.rels", sheetRels("../tables/gone1.xml", "../tables/gone2.xml"));
+        try (XlsxReader reader = XlsxReader.open(xlsx, ReadOptions.builder().maxTables(2).build())) {
+            assertEquals(List.of(), reader.tables(0));
+        }
+        try (XlsxReader reader = XlsxReader.open(xlsx, ReadOptions.builder().maxTables(1).build())) {
+            assertEquals(XlsxException.Kind.LIMIT_EXCEEDED, assertThrows(XlsxException.class, () -> reader.tables(0)).kind());
         }
     }
 
@@ -777,6 +799,22 @@ class ReaderLayoutTest {
         assertSeedLayout(xlsx, include);
         assertEquals(List.of("1:3:0:false:false:-", "2:3:1:false:true:-", "3:3:2:true:false:-", "4:3:1:false:true:30.0",
                 "6:0:0:false:false:45.0", "7:2:0:false:false:-", "8:2:0:false:false:-"), rowSummaries(xlsx, include));
+    }
+
+    /**
+     * {@code testdata/reader/excel-missing-table.xlsx} is {@code excel.xlsx} without the part of its
+     * second table; the sheet still lists the relationship.
+     */
+    @Test
+    void readsTheTablesNextToAMissingTablePart() throws IOException {
+        byte[] xlsx = Files.readAllBytes(Path.of("..", "testdata", "reader", "excel-missing-table.xlsx"));
+        ExcelTable orders = ExcelTable.builder(1, 1, 4, 3).name("Orders").columns("Product", "Units & more", "Price")
+                .style(TableStyle.dark(3)).rowStripes(false).columnStripes(true)
+                .highlightFirstColumn(true).highlightLastColumn(true).build();
+        try (XlsxReader reader = XlsxReader.open(xlsx)) {
+            assertEquals(List.of(orders), reader.tables("Orders"));
+        }
+        assertSeedLayout(xlsx, ReadOptions.DEFAULT);
     }
 
     /**

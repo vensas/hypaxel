@@ -198,12 +198,14 @@ public final class XlsxReader implements Closeable {
      * {@link TableStyle#NONE}, and {@link ExcelTable#totalsRow()} tells whether the last row of the
      * range is a totals row.
      *
-     * <p>A part that the sheet references more than once is read once. A sheet may have at most
+     * <p>A part that the sheet references more than once is read once, and a relationship to a table
+     * part that is missing from the package is skipped. A sheet may have at most
      * {@link ReadOptions#maxTables()} tables (default 4,096), holding at most
      * {@link ReadOptions#maxTableBytes()} of table, column and custom style names between them
      * (default 64 MiB).
      *
-     * @throws XlsxException if a table part is damaged ({@link XlsxException.Kind#MALFORMED}), a
+     * @throws XlsxException if a table part is damaged ({@link XlsxException.Kind#MALFORMED}, with
+     *     {@link XlsxException#part()} naming it), a
      *     limit is exceeded ({@link XlsxException.Kind#LIMIT_EXCEEDED}) or the reader is closed
      *     ({@link XlsxException.Kind#INVALID_STATE})
      */
