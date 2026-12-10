@@ -596,6 +596,7 @@ func readEverything(data []byte, opts ...ReadOption) error {
 		return err
 	}
 	for i := range r.Sheets() {
+		_, _ = r.MergedRangesAt(i)
 		if tables, err := r.TablesAt(i); err == nil {
 			for _, table := range tables {
 				_ = table.Style.String()

@@ -18,7 +18,7 @@ func wantLimit(t *testing.T, err error, option string) {
 
 func TestReadDefaultLimits(t *testing.T) {
 	r := openBytes(t, singleSheet(t, `<worksheet><sheetData/></worksheet>`, ""))
-	want := readConfig{maxSharedStringsBytes: 1 << 30, maxTables: 4096, maxTableBytes: 64 << 20, maxTokenBytes: 16 << 20, maxRowTextBytes: 256 << 20, pipeline: true}
+	want := readConfig{maxSharedStringsBytes: 1 << 30, maxTables: 4096, maxTableBytes: 64 << 20, maxMergedRanges: 1 << 20, maxTokenBytes: 16 << 20, maxRowTextBytes: 256 << 20, pipeline: true}
 	if r.cfg != want {
 		t.Errorf("got %+v, want %+v", r.cfg, want)
 	}
@@ -29,6 +29,7 @@ func TestReadLimitOptionsRejectValuesBelowOne(t *testing.T) {
 	for name, opt := range map[string]ReadOption{
 		"WithMaxTables":       WithMaxTables(0),
 		"WithMaxTableBytes":   WithMaxTableBytes(-1),
+		"WithMaxMergedRanges": WithMaxMergedRanges(0),
 		"WithMaxTokenBytes":   WithMaxTokenBytes(0),
 		"WithMaxRowTextBytes": WithMaxRowTextBytes(0),
 	} {

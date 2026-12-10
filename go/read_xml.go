@@ -463,6 +463,183 @@ func (x *xmlReader) skipElement() error {
 	}
 }
 
+// drain reads the rest of the input without parsing it, so that the ZIP entry checks its size
+// and CRC-32.
+func (x *xmlReader) drain() error {
+	x.pos = x.end
+	if x.eof {
+		return nil
+	}
+	if _, err := io.Copy(io.Discard, x.src); err != nil {
+		return sourceError(x.part, err)
+	}
+	x.pos, x.end, x.eof = 0, 0, true
+	return nil
+}
+
+// skipToEndTag skips the rest of the element whose start tag was just read, up to and including
+// its end tag </local> with any prefix, without tokenizing the content. The element must not
+// contain another element of the same name.
+//
+// Well-formed XML has no '<' in text or attribute values, so outside comments, CDATA sections
+// and processing instructions the first matching end tag closes the element. Those three are
+// stepped over, because their content may hold the end tag literally.
+func (x *xmlReader) skipToEndTag(local string) error {
+	name := []byte(local)
+	// Offsets are relative to pos. Every scan resumes where the previous one stopped, so that
+	// crafted runs of text (many copies of the name, no '<' or '>') still cost linear time.
+	from, clean, ltScanned := 0, 0, 0
+	lt, deadLt, gt := -1, -1, -1
+	for {
+		hay := x.buf[x.pos:x.end]
+		hit := -1
+		if from < len(hay) {
+			if i := bytes.Index(hay[from:], name); i >= 0 {
+				hit = from + i
+			}
+		}
+		limit := len(hay)
+		if hit >= 0 {
+			limit = hit
+		}
+		if clean < limit {
+			if m := markupStart(hay[clean:limit]); m >= 0 {
+				x.pos += clean + m
+				if err := x.skipMarkup(); err != nil {
+					return err
+				}
+				from, clean, ltScanned = 0, 0, 0
+				lt, deadLt, gt = -1, -1, -1
+				continue
+			}
+			if hit >= 0 {
+				clean = limit
+			} else {
+				// The last byte may be a '<' whose '!' or '?' is not read yet.
+				clean = max(clean, limit-1)
+			}
+		}
+		if ltScanned < limit {
+			if i := bytes.LastIndexByte(hay[ltScanned:limit], '<'); i >= 0 {
+				lt = ltScanned + i
+			}
+			ltScanned = limit
+		}
+
+		if hit < 0 {
+			// Keep the last '<' and a partial name at the end in the buffer.
+			advance := max(0, len(hay)-len(name)+1)
+			if lt >= 0 {
+				advance = min(advance, lt)
+			}
+			shift := func(v int) int {
+				if v < advance {
+					return -1
+				}
+				return v - advance
+			}
+			x.pos += advance
+			from = max(0, len(hay)-advance-len(name)+1)
+			clean = max(0, clean-advance)
+			ltScanned = max(0, ltScanned-advance)
+			lt, deadLt, gt = shift(lt), shift(deadLt), shift(gt)
+			ok, err := x.fill()
+			if err != nil {
+				return err
+			}
+			if !ok {
+				return x.unexpectedEOF()
+			}
+			continue
+		}
+
+		from = hit + 1
+		if lt < 0 || lt == deadLt || lt+1 >= hit || hay[lt+1] != '/' {
+			continue
+		}
+		if lt+2 < hit {
+			// A prefix holds no ':' but its last byte, so a later hit after the same '<' cannot
+			// be an end tag.
+			prefix := hay[lt+2 : hit]
+			if prefix[len(prefix)-1] != ':' {
+				continue
+			}
+			deadLt = lt
+			if bytes.ContainsAny(prefix[:len(prefix)-1], ":<>/\"' \t\r\n") {
+				continue
+			}
+		}
+		nameEnd := hit + len(name)
+		if gt < nameEnd {
+			end, err := x.findByte('>', nameEnd)
+			if err != nil {
+				return err
+			}
+			if end < 0 {
+				return x.unexpectedEOF()
+			}
+			gt = end
+		}
+		i := nameEnd
+		for i < gt && isXMLSpace(x.buf[x.pos+i]) {
+			i++
+		}
+		if i == gt {
+			x.pos += gt + 1
+			x.depth--
+			return nil
+		}
+	}
+}
+
+// markupStart returns the offset of the first comment, CDATA section, processing instruction
+// or declaration in b, or -1.
+func markupStart(b []byte) int {
+	m := bytes.Index(b, []byte("<!"))
+	limit := len(b)
+	if m >= 0 {
+		limit = m + 1
+	}
+	if i := bytes.Index(b[:limit], []byte("<?")); i >= 0 {
+		return i
+	}
+	return m
+}
+
+// skipMarkup consumes the comment, CDATA section or processing instruction at pos and rejects
+// a document type declaration, like next.
+func (x *xmlReader) skipMarkup() error {
+	if _, err := x.need(9); err != nil {
+		return err
+	}
+	rest := x.buf[x.pos:x.end]
+	var open int
+	var end []byte
+	switch {
+	case bytes.HasPrefix(rest, []byte("<?")):
+		open, end = 2, seqPIEnd
+	case bytes.HasPrefix(rest, []byte("<!--")):
+		open, end = 4, seqCommentEnd
+	case bytes.HasPrefix(rest, []byte("<![CDATA[")):
+		open, end = 9, seqCDataEnd
+	case bytes.HasPrefix(rest, []byte("<!DOCTYPE")):
+		return x.malformed("document type declarations are not allowed")
+	case len(rest) < 9:
+		return x.unexpectedEOF()
+	default:
+		return x.malformed("unexpected markup declaration")
+	}
+	at, err := x.findSeq(end, open)
+	if err != nil {
+		return err
+	}
+	if at < 0 {
+		return x.unexpectedEOF()
+	}
+	x.pos += at + len(end)
+	return nil
+}
+
 // readText appends the decoded text of the element whose start tag was just read, including
 // text in nested elements, and consumes its end tag.
 func (x *xmlReader) readText(dst []byte, excelEscapes bool) ([]byte, error) {
