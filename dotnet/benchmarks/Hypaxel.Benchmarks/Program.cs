@@ -15,6 +15,12 @@ if (args is ["--read-quick", ..])
     return;
 }
 
+if (args is ["--merged-quick", ..])
+{
+    MergedRangeCases.RunQuick(args.Length > 1 ? int.Parse(args[1]) : 1_000_000, args.Length > 2 ? args[2] : null);
+    return;
+}
+
 if (args is ["--write-rss", var rssCase, var rssRows, var rssPath])
 {
     await WriteRss.RunAsync(rssCase, int.Parse(rssRows), rssPath);
