@@ -146,7 +146,9 @@ try (SheetReader rows = reader.worksheet("Orders")) {
 
 Tables are stored in their own parts and are read only when `tables` is called; reading rows does
 not touch them. They are returned from top to bottom, then left to right, whatever order the file
-lists them in. A table style that is not one of Excel's built-in styles reads as
+lists them in. A table relationship whose part is missing from the package is skipped and the
+sheet's other tables are returned; a table part that exists but is damaged fails with
+`XlsxException` of kind `MALFORMED` whose `part()` names it. A table style that is not one of Excel's built-in styles reads as
 `TableStyle.custom(name)` with the name the file stores (`isCustom()` is true); a table without a
 style reads as `TableStyle.NONE`. `TableStyle.fromName(name)` applies the same mapping. `totalsRow()` tells whether the last row of a table's range is a totals row;
 such a table can be read but not written, so `addTable` rejects it. Row properties are reported for the rows that are returned, that is rows with at

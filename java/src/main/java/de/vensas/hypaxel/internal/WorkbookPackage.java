@@ -150,7 +150,8 @@ public final class WorkbookPackage {
     /**
      * Reads the tables of the sheet at {@code index} from their own parts, from top to bottom, then
      * left to right; at most {@code maxTables}, holding at most {@code maxTableBytes} of names (see
-     * {@link TableParser#parse}).
+     * {@link TableParser#parse}). A relationship to a part missing from the package is skipped, but
+     * still counts against {@code maxTables}.
      */
     public List<ExcelTable> readTables(int index, int maxTables, long maxTableBytes) throws IOException {
         String part = sheetParts.get(index);
@@ -171,7 +172,9 @@ public final class WorkbookPackage {
                 throw new XlsxException(XlsxException.Kind.LIMIT_EXCEEDED, part,
                         "the worksheet has more than " + maxTables + " tables (ReadOptions.maxTables)");
             }
-            targets.add(r.target);
+            if (archive.find(r.target) != null) {
+                targets.add(r.target);
+            }
         }
         List<ExcelTable> tables = new ArrayList<>(targets.size());
         long[] budget = {maxTableBytes};
