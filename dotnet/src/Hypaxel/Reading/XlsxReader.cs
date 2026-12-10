@@ -199,7 +199,7 @@ public sealed class XlsxReader : IDisposable
     /// </summary>
     /// <inheritdoc cref="GetTables(int)" path="/remarks"/>
     /// <exception cref="KeyNotFoundException">No sheet has this name.</exception>
-    /// <exception cref="XlsxReadException">A table part is missing or damaged.</exception>
+    /// <exception cref="XlsxReadException">A table part is damaged.</exception>
     public IReadOnlyList<ExcelTable> GetTables(string name) => GetTables(IndexOf(name));
 
     /// <summary>
@@ -209,14 +209,16 @@ public sealed class XlsxReader : IDisposable
     /// <remarks>
     /// Tables live in their own parts, which are read on each call; reading rows does not touch them.
     /// They are returned from top to bottom, then left to right, whatever order the file lists them in.
-    /// A part that the sheet references more than once is read once. The number of tables and the bytes of
+    /// A part that the sheet references more than once is read once. A relationship to a table part that is
+    /// missing from the package is skipped, while a table part that exists but is damaged throws an
+    /// <see cref="XlsxReadException"/> naming the part. The number of tables and the bytes of
     /// names they hold are limited by <see cref="XlsxReaderOptions.MaxTables"/> and
     /// <see cref="XlsxReaderOptions.MaxTableBytes"/>.
     /// A table style that is not one of Excel's built-in styles is reported as a custom style
     /// (<see cref="TableStyle.IsCustom"/>) with the name the file stores.
     /// </remarks>
     /// <exception cref="ArgumentOutOfRangeException">There is no sheet at this position.</exception>
-    /// <exception cref="XlsxReadException">A table part is missing or damaged, or the tables exceed a limit.</exception>
+    /// <exception cref="XlsxReadException">A table part is damaged, or the tables exceed a limit.</exception>
     public IReadOnlyList<ExcelTable> GetTables(int index)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -251,7 +253,7 @@ public sealed class XlsxReader : IDisposable
         var budget = _options.MaxTableBytes;
         foreach (var target in targets)
         {
-            if (!seen.Add(target))
+            if (!seen.Add(target) || _directory.Find(target) is null)
             {
                 continue;
             }

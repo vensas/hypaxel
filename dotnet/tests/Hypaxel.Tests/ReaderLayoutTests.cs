@@ -461,6 +461,33 @@ public class ReaderLayoutTests
             var e = Assert.Throws<XlsxReadException>(() => reader.GetTables(0));
             Assert.Equal(XlsxReadErrorKind.LimitExceeded, e.Kind);
         }
+
+        var staleOnly = SingleSheet($"""<worksheet xmlns="{Main}"><sheetData/></worksheet>""", "", ("xl/worksheets/_rels/sheet1.xml.rels", rels));
+        using (var reader = Reader(staleOnly))
+        {
+            var e = Assert.Throws<XlsxReadException>(() => reader.GetTables(0));
+            Assert.Equal(XlsxReadErrorKind.LimitExceeded, e.Kind);
+        }
+    }
+
+    [Fact]
+    public void RejectsAMalformedTablePartNextToAMissingOne()
+    {
+        var rels = $"""
+            <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+              <Relationship Id="rId2" Type="{TableRelType}" Target="../tables/table2.xml"/>
+              <Relationship Id="rId1" Type="{TableRelType}" Target="../tables/table1.xml"/>
+            </Relationships>
+            """;
+        var bytes = SingleSheet(
+            $"""<worksheet xmlns="{Main}"><sheetData/></worksheet>""",
+            "",
+            ("xl/worksheets/_rels/sheet1.xml.rels", rels),
+            ("xl/tables/table1.xml", $"""<table xmlns="{Main}" name="T"/>"""));
+        using var reader = Reader(bytes);
+        var e = Assert.Throws<XlsxReadException>(() => reader.GetTables(0));
+        Assert.Equal(XlsxReadErrorKind.Malformed, e.Kind);
+        Assert.Equal("xl/tables/table1.xml", e.Part);
     }
 
     [Fact]
@@ -661,7 +688,7 @@ public class ReaderLayoutTests
     }
 
     [Fact]
-    public void IgnoresOtherRelationshipsAndReportsMissingTableParts()
+    public void IgnoresOtherRelationshipsAndSkipsMissingTableParts()
     {
         const string sheet = $"""<worksheet xmlns="{Main}"><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData></worksheet>""";
         var rels = $"""
@@ -672,9 +699,7 @@ public class ReaderLayoutTests
             </Relationships>
             """;
         using var reader = Reader(SingleSheet(sheet, "", ("xl/worksheets/_rels/sheet1.xml.rels", rels)));
-        var e = Assert.Throws<XlsxReadException>(() => reader.GetTables(0));
-        Assert.Equal(XlsxReadErrorKind.Malformed, e.Kind);
-        Assert.Equal("xl/tables/gone.xml", e.Part);
+        Assert.Empty(reader.GetTables(0));
 
         using var rows = reader.OpenWorksheet(0);
         Assert.True(rows.Read());
@@ -814,6 +839,32 @@ public class ReaderLayoutTests
             ShowRowStripes = false,
         };
         AssertSavedWorkbook("libreoffice.xlsx", orders, plain, defaultHeight: 15.0, secondRowCollapsed: false);
+    }
+
+    /// <summary>
+    /// <c>testdata/reader/excel-missing-table.xlsx</c> is <c>excel.xlsx</c> without the part of its second
+    /// table, whose relationship stays.
+    /// </summary>
+    [Fact]
+    public void ReadsTheTablesNextToAMissingTablePart()
+    {
+        using var reader = XlsxReader.Open(TestData("excel-missing-table.xlsx"));
+        var orders = new ExcelTable(1, 1, 4, 3)
+        {
+            Name = "Orders",
+            Columns = ["Product", "Units & more", "Price"],
+            Style = TableStyle.Dark(3),
+            ShowRowStripes = false,
+            ShowColumnStripes = true,
+            HighlightFirstColumn = true,
+            HighlightLastColumn = true,
+        };
+        Assert.Equal([orders], reader.GetTables("Orders"));
+        Assert.Empty(reader.GetTables("Plain"));
+
+        using var rows = reader.OpenWorksheet("Orders");
+        Assert.True(rows.Read());
+        Assert.Equal(3, rows.Row.Count);
     }
 
     [Fact]

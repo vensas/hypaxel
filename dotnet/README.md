@@ -284,6 +284,9 @@ foreach (var row in reader.OpenWorksheet(1)) { /* ... */ }
   (non-built-in) table style reads as `TableStyle.Custom(name)` with the name the file stores
   (`IsCustom` is true). `HasTotalsRow` tells whether the last row of
   the range is a totals row; such tables can be read but not written, so `AddTable` rejects them.
+  A table relationship whose part is missing from the package is skipped and the sheet's other
+  tables are returned; a table part that exists but is damaged throws an `XlsxReadException`
+  (`Kind` is `Malformed`) whose `Part` names it.
 - **Rows and columns:** each `XlsxRow` carries `OutlineLevel`, `Hidden`, `Collapsed` and `Height`
   (null when the row stores no height). `WorksheetReader` has `ColumnWidths` (runs of columns with
   `FirstColumn`, `LastColumn`, `Width` and `Hidden`, explicit and auto-fitted alike; `Width` is null for
