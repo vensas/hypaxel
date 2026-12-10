@@ -126,12 +126,15 @@ try (Stream<Row> rows = reader.worksheet("Orders").stream()) {   // independent 
 Keep `row.copy()`, `row.toList()` or the values you need. `stream()` yields copies, so they may be
 collected.
 
-Tables, row properties and column widths that the writer can add are read back as well, so a
-workbook written with Hypaxel can be checked with Hypaxel alone:
+Tables, merged ranges, row properties and column widths that the writer can add are read back as
+well, so a workbook written with Hypaxel can be checked with Hypaxel alone:
 
 ```java
 List<ExcelTable> tables = reader.tables("Orders");          // or tables(0); the same class addTable takes
 tables.get(0).name(); tables.get(0).columns(); tables.get(0).style();
+
+List<MergedRange> merged = reader.mergedRanges("Orders");   // or mergedRanges(0); e.g. a title above the table
+merged.get(0).firstRow(); merged.get(0).lastColumn();       // the arguments Worksheet.mergeCells takes
 
 try (SheetReader rows = reader.worksheet("Orders")) {
     List<ColumnWidth> widths = rows.columnWidths();         // known before the first row is read
@@ -157,17 +160,29 @@ height, an empty hidden row), open the workbook with
 `ReadOptions.builder().includeEmptyRows(true).build()`: they come back with `cellCount() == 0` and
 their number and properties. Rows that the file does not store are never returned.
 
+Merged ranges come back as `MergedRange` records (`firstRow()`, `firstColumn()`, `lastRow()`,
+`lastColumn()`, 1-based and inclusive), the arguments `Worksheet.mergeCells` takes. The file stores
+them after the rows, so each `mergedRanges` call decompresses the worksheet part once more and skips
+the cell data without parsing it; reading rows does not look at them, and a damaged `<mergeCells>`
+fails only `mergedRanges`. Reading every row and then the ranges takes 1.00 s for 1M rows, against
+0.69 s for the rows alone and 2.73 s for FastExcel's rows plus `getMergedCells` (see
+[Merged ranges](#merged-ranges)). Ranges are returned from top to bottom, then left to right. A
+reversed range such as `C5:A1` comes back as `A1:C5`, a single-cell range is left out, and a
+reference that cannot be parsed or lies outside the sheet fails with `MALFORMED` naming the part. A
+chart sheet has none. `maxMergedRanges` bounds the ranges of one sheet.
+
 **`XlsxReader`**
 
 | Method | Purpose |
 | --- | --- |
-| `open(Path \| SeekableByteChannel \| byte[] \| InputStream, ReadOptions?)` | Reads the package structure, sheet list and cell formats. `ReadOptions`: `maxSharedStringsBytes` (default 1 GiB), `maxTables` (per worksheet, default 4,096), `maxTableBytes` (table, column and custom style names per worksheet, default 64 MiB), `maxTokenBytes` (default 16 MiB, at least 64 KiB), `maxRowTextBytes` (default 256 MiB), `includeEmptyRows` (default false) |
+| `open(Path \| SeekableByteChannel \| byte[] \| InputStream, ReadOptions?)` | Reads the package structure, sheet list and cell formats. `ReadOptions`: `maxSharedStringsBytes` (default 1 GiB), `maxTables` (per worksheet, default 4,096), `maxTableBytes` (table, column and custom style names per worksheet, default 64 MiB), `maxMergedRanges` (per worksheet, default 1,048,576), `maxTokenBytes` (default 16 MiB, at least 64 KiB), `maxRowTextBytes` (default 256 MiB), `includeEmptyRows` (default false) |
 | `sheets()`, `sheetNames()` | Sheets in workbook order: name, `SheetVisibility` (`VISIBLE`, `HIDDEN`, `VERY_HIDDEN`), `SheetKind` (`WORKSHEET`, `CHARTSHEET`, `OTHER`) |
 | `worksheet(name)` | Sheet by name: exact match first, then ignoring case |
 | `worksheet(index)` | Sheet by 0-based position |
 | `isDate1904()` | Whether the workbook uses the 1904 date system |
 | `sharedStringCount()` | Entries in the shared string table (loads it) |
 | `tables(name)`, `tables(index)` | The sheet's Excel tables as `ExcelTable`: name, range, columns, style, options and `totalsRow()`; read on each call, ordered by position |
+| `mergedRanges(name)`, `mergedRanges(index)` | The sheet's merged ranges as `MergedRange`, ordered by position; read on each call |
 
 **`SheetReader`**
 
@@ -219,7 +234,7 @@ and repeat the error if reading the layout failed.
   `ReadOptions.builder().maxSharedStringsBytes(...)` (default 1 GiB) caps the shared string table.
   A sheet may have at most `maxTables` tables (4,096) holding `maxTableBytes` (64 MiB) of table,
   column and custom style names between them, and a table part that is referenced more than once
-  is read once. Exceeding a limit fails with `LIMIT_EXCEEDED` and a message naming the option. A part may have at most 65,536 relationships to other parts (external links
+  is read once. A sheet may have at most `maxMergedRanges` merged ranges (1,048,576). Exceeding a limit fails with `LIMIT_EXCEEDED` and a message naming the option. A part may have at most 65,536 relationships to other parts (external links
   do not count). Legacy `.xls` files, encrypted workbooks, CSV and
   Word files fail with `XlsxException` of kind `INVALID_FILE`, damaged parts with `MALFORMED` and
   a `part()` such as `xl/worksheets/sheet1.xml`; messages name the part and row. Invalid UTF-8 in
@@ -228,7 +243,7 @@ and repeat the error if reading the layout failed.
   they share the parsed workbook and the shared string table. Each `SheetReader` is used by one
   thread at a time.
 
-Not read (yet): formula text, styles beyond date detection, merged ranges, comments, hyperlinks
+Not read (yet): formula text, styles beyond date detection, comments, hyperlinks
 and other drawing parts.
 
 ## Streaming HTTP responses
@@ -638,6 +653,35 @@ How to read this:
 ./mvnw -q -DskipTests install
 ./mvnw -q -f benchmarks/pom.xml package
 ./benchmarks/read.sh 1000000                        # generates the files, then time and peak memory
+```
+
+#### Merged ranges
+
+The inline-string file above with the first two cells of every tenth row merged: 100,000 merged
+ranges stored after the cell data, a 41.1 MB file. Same machine, method and JDK, against FastExcel
+reader 0.20.3, whose `Sheet.getMergedCells()` returns the ranges it collected while streaming the
+rows. Every case that reads rows prints the same cell checksum, and every case that reads merged
+ranges the same 100,000 ranges (count and a sum over their bounds). Measured with a load average of
+3.0 to 4.0 on the 10-core machine (other sessions running).
+
+| Case | Time | Allocated | Peak RSS |
+| --- | ---: | ---: | ---: |
+| **Hypaxel, every row, then mergedRanges** | **1.00 s** | **340 MB** | **379 MB** |
+| **Hypaxel, mergedRanges only** | **0.28 s** | **18 MB** | **78 MB** |
+| Hypaxel, every row | 0.69 s | 322 MB | 354 MB |
+| FastExcel, every row, then getMergedCells | 2.73 s | 3,937 MB | 733 MB |
+| FastExcel, every row | 2.63 s | 3,937 MB | 731 MB |
+| Inflating the worksheet only (`java.util.zip.ZipFile`) | 0.14 s | 0 MB | 53 MB |
+
+`mergedRanges` reads the worksheet part a second time, so rows plus ranges cost the row pass plus
+0.31 s. Inflating the part's 349 MB of XML alone takes the JDK 0.14 s, half of `mergedRanges`'
+time. The skip looks eight bytes at a time for the bytes that are rare in cell data (the `D` of
+`</sheetData>` and the `!` and `?` that open comments, CDATA and processing instructions) instead of
+stopping at every `<`. FastExcel's ranges come almost for free with its rows, but its rows take 2.63 s, so Hypaxel's two
+passes finish in 37% of its time.
+
+```bash
+./benchmarks/merged.sh 1000000                      # generates the file, then time and peak memory
 ```
 
 ### Why reading is fast

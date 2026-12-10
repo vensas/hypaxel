@@ -26,6 +26,16 @@ Python, Node.js, .NET, Java, Go and PHP).
   normalised, a single-cell range is left out, and a reference that cannot be parsed or lies
   outside the sheet returns `ErrMalformed`. The new option `WithMaxMergedRanges` (default
   1,048,576) bounds the ranges of one sheet.
+- **Java: merged ranges on read** ([#88](https://github.com/vensas/hypaxel/issues/88)).
+  `XlsxReader.mergedRanges(name)` and `mergedRanges(index)` return a sheet's merged ranges as
+  `MergedRange` records (`firstRow`, `firstColumn`, `lastRow`, `lastColumn`, 1-based), the
+  arguments `Worksheet.mergeCells` takes, from top to bottom, then left to right. Each call reads
+  the worksheet part once more and skips the cell data without parsing it: 0.28 s for 1M rows, and
+  1.00 s for every row plus the ranges, against 2.73 s for FastExcel's rows plus `getMergedCells`.
+  Reading rows does not change. A reversed range is normalised, a single-cell range is left out,
+  and a reference that cannot be parsed or lies outside the sheet throws `XlsxException`
+  (`MALFORMED`). The new option `ReadOptions.maxMergedRanges` (default 1,048,576) bounds the
+  ranges of one sheet. The Java benchmarks gain `merged.sh`.
 - **Column visibility on read (.NET, Rust, Python, Node.js, Go, Java)**
   ([#39](https://github.com/vensas/hypaxel/issues/39)). Excel does not show a column with a width
   of 0 even without the hidden flag. Readers now report such a column as not visible, and still
