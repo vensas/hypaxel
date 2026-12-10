@@ -577,6 +577,8 @@ fn rejects_damaged_table_parts() {
         &[("xl/worksheets/_rels/sheet1.xml.rels", rels.as_str()), ("xl/tables/table1.xml", r#"<table name="T" ref="A1"/>"#)],
     );
     assert!(matches!(reader(&many).tables_at(0), Err(Error::LimitExceeded(_))));
+    let stale_only = single_sheet(r#"<worksheet><sheetData/></worksheet>"#, "", &[("xl/worksheets/_rels/sheet1.xml.rels", rels.as_str())]);
+    assert!(matches!(reader(&stale_only).tables_at(0), Err(Error::LimitExceeded(_))));
 
     let stale = r#"<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/table" Target="../tables/table2.xml"/>"#;
     let damaged_next_to_missing = single_sheet(
