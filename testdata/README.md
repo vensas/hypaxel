@@ -9,6 +9,7 @@ The files contain generated data only and no author information. Keep it that wa
 | File | Origin |
 | --- | --- |
 | `reader/excel.xlsx` | Written by Hypaxel (two tables, grouped, hidden and collapsed rows, row heights, column widths, a hidden column), then opened and saved by Microsoft Excel for Mac. The author fields and add-in references were removed from the package afterwards. |
+| `reader/excel-missing-table.xlsx` | `reader/excel.xlsx` with the part `xl/tables/table2.xml` and its content type removed from the package. The sheet `Orders` still lists the relationship `rId2` and its `<tablePart>`, so one table relationship points to a missing part next to the valid table `Orders`. |
 | `reader/libreoffice.xlsx` | The same Hypaxel workbook, converted to XLSX by LibreOffice Calc 25.2 (headless). LibreOffice drops the table styles and stores a height on every row. |
 | `reader/excel-zero-width.xlsx` | Two cells, with column B given a width of 0 and no hidden flag, then opened and saved by Microsoft Excel for Mac. Excel shows the column as hidden and saves it with `hidden="1"` and the width of 0. The author fields, the saved folder path and add-in references were removed from the package afterwards. |
 | `reader/excel-totals.xlsx` | A table of 1,000 rows with a totals row (label, average, sum and count), saved by Microsoft Excel for Mac. The cell values, column names and sheet name were then replaced with generated data, leaving the structure as Excel wrote it; Excel opens the result without repair. |

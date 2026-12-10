@@ -94,7 +94,9 @@ with hypaxel.open_workbook(upload_bytes) as wb:             # path, bytes or bin
   its name, and `add_table` writes a name that is not a built-in one as a custom style (Excel
   applies it only if the workbook defines it). Names starting with `TableStyle` must be built-in,
   so a typo such as `"TableStyleMeduim2"` raises `ValueError`. `totals_row` tells whether the last row of the range is a totals row; such a table can
-  be read but not written.
+  be read but not written. A table relationship whose part is missing from the package is
+  skipped and the sheet's other tables are returned; a table part that exists but is damaged
+  raises `XlsxError` naming the part.
 - **Rows and columns:** the iterator returned by `wb.rows()` describes the row it returned last:
   `row_number`, `outline_level`, `hidden`, `collapsed` and `height` (`None` when the row stores no
   height). Rows that the file stores without values (a spacer row with a height, an empty hidden

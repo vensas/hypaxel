@@ -342,6 +342,18 @@ def test_reads_tables_rows_and_layout_saved_by_other_applications(producer):
         ]
 
 
+def test_skips_a_missing_table_part():
+    # excel-missing-table.xlsx is excel.xlsx without the part of its second table; the relationship stays.
+    with hypaxel.open_workbook(os.path.join(TESTDATA, "excel-missing-table.xlsx")) as wb:
+        assert wb.tables("Orders") == [
+            {"name": "Orders", "first_row": 1, "first_col": 1, "last_row": 4, "last_col": 3,
+             "columns": ["Product", "Units & more", "Price"], "style": "TableStyleDark3",
+             "header_row": True, "autofilter": True, "row_stripes": False, "column_stripes": True,
+             "first_column": True, "last_column": True, "totals_row": False},
+        ]
+        assert wb.tables("Plain") == []
+
+
 def test_tables_with_a_totals_row_cannot_be_written():
     wb = Writer()
     ws = wb.add_worksheet("Data")
