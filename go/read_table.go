@@ -89,7 +89,9 @@ func (r *Reader) Tables(name string) ([]Table, error) {
 //
 // Tables live in their own parts, which are read on each call; reading rows does not touch
 // them. They are returned from top to bottom, then left to right, whatever order the file lists
-// them in, and a part that the sheet references more than once is read once. A style that is not
+// them in, and a part that the sheet references more than once is read once. A relationship to a
+// table part that is missing from the package is skipped, while a table part that exists but is
+// damaged fails with [ErrMalformed] in a [*ReadError] naming the part. A style that is not
 // one of Excel's built-in styles is returned by name, as [TableStyleCustom] gives it, and
 // TotalsRow is set for a table whose last row is a totals row. [WithMaxTables] and
 // [WithMaxTableBytes] bound what one sheet may hold.
@@ -117,7 +119,9 @@ func (r *Reader) TablesAt(index int) ([]Table, error) {
 		}
 		if _, ok := seen[rels[i].target]; !ok {
 			seen[rels[i].target] = struct{}{}
-			targets = append(targets, rels[i].target)
+			if r.find(rels[i].target) != nil {
+				targets = append(targets, rels[i].target)
+			}
 		}
 	}
 	tables := make([]Table, 0, len(targets))

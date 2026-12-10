@@ -227,6 +227,21 @@ func TestReadTableVariants(t *testing.T) {
 	}
 }
 
+func TestReadMalformedTablePartNextToAMissingOne(t *testing.T) {
+	const sheet = `<worksheet><sheetData/></worksheet>`
+	const tableType = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/table"
+	beside := `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+		`<Relationship Id="rId2" Type="` + tableType + `" Target="../tables/table2.xml"/>` +
+		`<Relationship Id="rId1" Type="` + tableType + `" Target="../tables/table1.xml"/></Relationships>`
+	data := singleSheet(t, sheet, "", "xl/worksheets/_rels/sheet1.xml.rels", beside, "xl/tables/table1.xml", `<table displayName="T"/>`)
+	_, err := openBytes(t, data).Tables("S")
+	wantErr(t, err, ErrMalformed)
+	var re *ReadError
+	if !errors.As(err, &re) || re.Part != "xl/tables/table1.xml" {
+		t.Errorf("a malformed table part next to a missing one: got %v, want an error naming xl/tables/table1.xml", err)
+	}
+}
+
 func TestReadMalformedTablesAndLayout(t *testing.T) {
 	const sheet = `<worksheet><sheetData/></worksheet>`
 	for _, c := range []struct{ xml, message string }{
@@ -248,13 +263,18 @@ func TestReadMalformedTablesAndLayout(t *testing.T) {
 
 	missing := singleSheet(t, sheet, "", "xl/worksheets/_rels/sheet1.xml.rels",
 		`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`+tableRel+`</Relationships>`)
-	_, err := openBytes(t, missing).Tables("S")
-	wantErr(t, err, ErrMalformed)
+	tables, err := openBytes(t, missing).Tables("S")
+	noErr(t, err)
+	if len(tables) != 0 {
+		t.Errorf("a missing table part gave %+v, want no tables", tables)
+	}
 
 	many := `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
 		strings.Repeat(tableRel, defaultMaxTables+1) + `</Relationships>`
 	data := singleSheet(t, sheet, "", "xl/worksheets/_rels/sheet1.xml.rels", many, "xl/tables/t.xml", `<table ref="A1"/>`)
 	_, err = openBytes(t, data).Tables("S")
+	wantErr(t, err, ErrLimitExceeded)
+	_, err = openBytes(t, singleSheet(t, sheet, "", "xl/worksheets/_rels/sheet1.xml.rels", many)).Tables("S")
 	wantErr(t, err, ErrLimitExceeded)
 
 	cols := `<worksheet><cols>` + strings.Repeat(`<col min="1" max="1" width="1"/>`, MaxColumns+1) + `</cols><sheetData/></worksheet>`
@@ -455,6 +475,22 @@ func TestReadWorkbookSavedByExcel(t *testing.T) {
 	}
 	if !reflect.DeepEqual(rows, wantRows) {
 		t.Errorf("rows:\n got %+v\nwant %+v", rows, wantRows)
+	}
+}
+
+// excel-missing-table.xlsx is excel.xlsx without the part of its second table; the sheet still
+// lists the relationship.
+func TestReadTablesNextToAMissingTablePart(t *testing.T) {
+	tables, layout, _ := readSavedWorkbook(t, "excel-missing-table.xlsx")
+	want := []Table{
+		{FirstRow: 1, FirstColumn: 1, LastRow: 4, LastColumn: 3, Name: "Orders", Columns: []string{"Product", "Units & more", "Price"},
+			Style: TableStyleDark(3), NoRowStripes: true, ColumnStripes: true, HighlightFirstColumn: true, HighlightLastColumn: true},
+	}
+	if !reflect.DeepEqual(tables, want) {
+		t.Errorf("tables:\n got %+v\nwant %+v", tables, want)
+	}
+	if !reflect.DeepEqual(layout, savedWorkbookLayout) {
+		t.Errorf("layout: got %+v, want %+v", layout, savedWorkbookLayout)
 	}
 }
 
