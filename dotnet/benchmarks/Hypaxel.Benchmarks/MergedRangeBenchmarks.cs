@@ -14,6 +14,7 @@ public static class MergedRangeCases
         ("Hypaxel GetMergedRanges (background inflate)", path => HypaxelMergedRanges(path, new XlsxReaderOptions { BackgroundDecompression = true })),
         ("Hypaxel, all rows", path => ReadCases.HypaxelTyped(path).Cells),
         ("ExcelDataReader MergeCells", ExcelDataReaderMergeCells),
+        ("Inflate only (System.IO.Compression)", InflateOnly),
     ];
 
     public static string Generate(int rows)
@@ -59,6 +60,22 @@ public static class MergedRangeCases
         using var stream = File.OpenRead(path);
         using var reader = global::ExcelDataReader.ExcelReaderFactory.CreateOpenXmlReader(stream);
         return reader.MergeCells.Length;
+    }
+
+    /// <summary>The floor for any merged-range pass: decompresses the worksheet part and returns its size in bytes.</summary>
+    public static long InflateOnly(string path)
+    {
+        using var zip = System.IO.Compression.ZipFile.OpenRead(path);
+        using var part = zip.GetEntry("xl/worksheets/sheet1.xml")!.Open();
+        var buffer = new byte[64 * 1024];
+        long total = 0;
+        int read;
+        while ((read = part.Read(buffer)) > 0)
+        {
+            total += read;
+        }
+
+        return total;
     }
 
     /// <summary>

@@ -3,8 +3,6 @@ namespace Hypaxel.Internal.Reading;
 /// <summary>Reads the <c>&lt;mergeCells&gt;</c> of a worksheet part, skipping the cell data before it.</summary>
 internal static class MergedRangeReader
 {
-    /// <param name="xml">The worksheet part.</param>
-    /// <param name="limit">The configured <see cref="XlsxReaderOptions.MaxMergedRanges"/>.</param>
     public static MergedRange[] Read(Utf8XmlReader xml, int limit)
     {
         var ranges = new List<MergedRange>();

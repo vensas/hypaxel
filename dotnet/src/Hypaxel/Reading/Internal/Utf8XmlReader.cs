@@ -778,8 +778,14 @@ internal sealed class Utf8XmlReader : IDisposable
     /// </remarks>
     public void SkipToEndTag(ReadOnlySpan<byte> localName)
     {
+        // Offsets are relative to _pos. Every scan resumes where the previous one stopped, so that crafted
+        // runs of text (many copies of the name, no '<' or '>') still cost linear time.
         var from = 0;
         var clean = 0;
+        var ltScanned = 0;
+        var lt = -1;
+        var deadLt = -1;
+        var gt = -1;
         while (true)
         {
             var span = _buffer.AsSpan(_pos, _end - _pos);
@@ -795,67 +801,86 @@ internal sealed class Utf8XmlReader : IDisposable
                 {
                     _pos += clean + markup;
                     SkipMarkup();
-                    from = clean = 0;
+                    from = clean = ltScanned = 0;
+                    lt = deadLt = gt = -1;
                     continue;
                 }
 
                 clean = hit >= 0 ? limit : Math.Max(clean, limit - 1);
             }
 
-            if (hit >= 0)
+            if (ltScanned < limit)
             {
-                if (TryConsumeEndTag(from + hit, localName.Length))
+                var last = span[ltScanned..limit].LastIndexOf((byte)'<');
+                if (last >= 0)
                 {
-                    _depth--;
-                    return;
+                    lt = ltScanned + last;
                 }
 
-                from += hit + 1;
+                ltScanned = limit;
+            }
+
+            if (hit < 0)
+            {
+                var advance = Math.Min(lt < 0 ? span.Length : lt, Math.Max(0, span.Length - localName.Length + 1));
+                _pos += advance;
+                from = Math.Max(0, span.Length - advance - localName.Length + 1);
+                clean = Math.Max(0, clean - advance);
+                ltScanned = Math.Max(0, ltScanned - advance);
+                lt = lt < 0 ? -1 : lt - advance;
+                deadLt = deadLt < 0 ? -1 : deadLt - advance;
+                gt = gt < 0 ? -1 : gt - advance;
+                if (!Fill())
+                {
+                    throw UnexpectedEof();
+                }
+
                 continue;
             }
 
-            var keep = span.LastIndexOf((byte)'<');
-            var advance = Math.Min(keep < 0 ? span.Length : keep, Math.Max(0, span.Length - localName.Length + 1));
-            _pos += advance;
-            from = Math.Max(0, span.Length - advance - localName.Length + 1);
-            clean = Math.Max(0, clean - advance);
-            if (!Fill())
+            var at = from + hit;
+            from = at + 1;
+            if (lt < 0 || lt == deadLt || lt + 1 >= at || span[lt + 1] != '/')
             {
-                throw UnexpectedEof();
+                continue;
+            }
+
+            if (lt + 2 < at)
+            {
+                // A prefix may hold no ':' but its last byte, so a later hit after the same '<' cannot be an end tag.
+                var prefix = span[(lt + 2)..at];
+                if (prefix[^1] != ':')
+                {
+                    continue;
+                }
+
+                deadLt = lt;
+                if (prefix[..^1].IndexOfAny(s_prefixStop) >= 0)
+                {
+                    continue;
+                }
+            }
+
+            var nameEnd = at + localName.Length;
+            if (gt < nameEnd)
+            {
+                gt = Find((byte)'>', nameEnd);
+                if (gt < 0)
+                {
+                    throw UnexpectedEof();
+                }
+            }
+
+            if (_buffer.AsSpan(_pos + nameEnd, gt - nameEnd).IndexOfAnyExcept(s_whitespace) < 0)
+            {
+                _pos += gt + 1;
+                _depth--;
+                return;
             }
         }
     }
 
-    /// <summary>If the name found at <paramref name="at"/> (relative to <c>_pos</c>) is in an end tag, consumes up to the end of that tag.</summary>
-    private bool TryConsumeEndTag(int at, int nameLength)
-    {
-        var before = _buffer.AsSpan(_pos, at);
-        var lt = before.LastIndexOf((byte)'<');
-        if (lt < 0 || lt + 1 >= at || before[lt + 1] != '/')
-        {
-            return false;
-        }
-
-        var prefix = before[(lt + 2)..];
-        if (prefix.Length > 0 && (prefix[^1] != ':' || prefix.IndexOfAny(s_tagEndOrQuote) >= 0 || prefix.IndexOfAny(s_whitespace) >= 0))
-        {
-            return false;
-        }
-
-        var gt = Find((byte)'>', at + nameLength);
-        if (gt < 0)
-        {
-            throw UnexpectedEof();
-        }
-
-        if (_buffer.AsSpan(_pos + at + nameLength, gt - at - nameLength).IndexOfAnyExcept(s_whitespace) >= 0)
-        {
-            return false;
-        }
-
-        _pos += gt + 1;
-        return true;
-    }
+    private static readonly SearchValues<byte> s_prefixStop = SearchValues.Create(":<>/\"' \t\r\n\f"u8);
 
     /// <summary>Consumes the comment, CDATA section or processing instruction at <c>_pos</c>; rejects a DTD like <see cref="Next"/>.</summary>
     private void SkipMarkup()

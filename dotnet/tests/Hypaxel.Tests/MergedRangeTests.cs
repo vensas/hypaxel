@@ -227,6 +227,16 @@ public class MergedRangeTests
         Assert.Equal([new MergedRange(2, 2, 3, 3)], ReadPart(xml.Replace("x:", "", StringComparison.Ordinal).Replace("xmlns:x", "xmlns", StringComparison.Ordinal), 16));
     }
 
+    [Fact]
+    public void SkipsLongRunsThatResembleTheEndTag()
+    {
+        foreach (var run in new[] { new string('a', 300_000), string.Concat(Enumerable.Repeat("</sheetData", 30_000)), "</x:" + string.Concat(Enumerable.Repeat("sheetData:", 30_000)), string.Concat(Enumerable.Repeat("</sheetData ", 30_000)) })
+        {
+            var xml = $"""<worksheet><sheetData><row><c t="inlineStr"><is><t>{run}</t></is></c></row></sheetData><mergeCells><mergeCell ref="A1:B1"/></mergeCells></worksheet>""";
+            Assert.Equal([new MergedRange(1, 1, 1, 2)], ReadPart(xml, 64 * 1024));
+        }
+    }
+
     [Theory]
     [InlineData("<sheetData><row>", "end of XML")]
     [InlineData("<sheetData><!-- open", "end of XML")]
