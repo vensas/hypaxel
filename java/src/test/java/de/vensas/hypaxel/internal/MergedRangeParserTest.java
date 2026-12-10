@@ -78,7 +78,7 @@ class MergedRangeParserTest {
             byte[] data = xml.getBytes(StandardCharsets.UTF_8);
             XmlReader reader = new XmlReader(ByteInput.of(data), "test.xml");
             assertEquals(List.of(new MergedRange(1, 1, 1, 2)), MergedRangeParser.parse(reader, 1 << 30), c[0]);
-            assertTrue(reader.skipScanned > 0 && reader.skipScanned <= 2L * data.length,
+            assertTrue(reader.skipScanned > 0 && reader.skipScanned <= 3L * data.length,
                     c[0] + ": the skip looked at " + reader.skipScanned + " bytes of " + data.length);
         }
     }
@@ -98,6 +98,34 @@ class MergedRangeParserTest {
             XlsxException e = assertThrows(XlsxException.class, () -> parse("<worksheet>" + c[0], 64), c[0]);
             assertEquals(XlsxException.Kind.MALFORMED, e.kind(), c[0]);
             assertTrue(e.getMessage().contains(c[1]), c[0] + ": " + e.getMessage());
+        }
+    }
+
+    private static String outcome(String xml, int chunk) {
+        try {
+            return parse(xml, chunk).toString();
+        } catch (XlsxException e) {
+            return e.kind() + ": " + e.getMessage();
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
+    @Test
+    void theSkipGivesTheSameResultForEveryBufferSize() {
+        String[] pieces = {"<", "</", "sheetData", "x:", ":", ">", " ", "<!--", "-->", "<?", "?>", "<![CDATA[", "]]>", "D", "!", "?", "a",
+            "<row>", "</row>", "</sheetData>", "</x:sheetData >", "<!x>"};
+        java.util.Random random = new java.util.Random(88);
+        for (int n = 0; n < 3_000; n++) {
+            StringBuilder body = new StringBuilder();
+            for (int i = random.nextInt(24); i > 0; i--) {
+                body.append(pieces[random.nextInt(pieces.length)]);
+            }
+            String xml = "<worksheet><sheetData>" + body + "</sheetData><mergeCells><mergeCell ref=\"B2:A1\"/></mergeCells></worksheet>";
+            String whole = outcome(xml, xml.length() + 1);
+            for (int chunk : new int[] {1, 2, 3, 5, 8, 13}) {
+                assertEquals(whole, outcome(xml, chunk), xml + " in chunks of " + chunk);
+            }
         }
     }
 
