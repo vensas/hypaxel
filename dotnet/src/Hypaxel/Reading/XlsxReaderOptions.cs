@@ -22,6 +22,12 @@ public sealed class XlsxReaderOptions
     public long MaxTableBytes { get; set; } = 64L * 1024 * 1024;
 
     /// <summary>
+    /// Most merged ranges one worksheet may have, for <see cref="XlsxReader.GetMergedRanges(int)"/>. Default: 1,048,576.
+    /// </summary>
+    /// <remarks>The ranges are returned as a list in memory, 16 bytes each.</remarks>
+    public int MaxMergedRanges { get; set; } = 1 << 20;
+
+    /// <summary>
     /// Largest single XML token (a tag with its attributes, or a run of text) in any part. Default: 16 MiB.
     /// </summary>
     /// <remarks>
@@ -71,6 +77,7 @@ public sealed class XlsxReaderOptions
 
         Positive(MaxTables, nameof(MaxTables));
         Positive(MaxTableBytes, nameof(MaxTableBytes));
+        Positive(MaxMergedRanges, nameof(MaxMergedRanges));
         Positive(MaxTokenBytes, nameof(MaxTokenBytes));
         Positive(MaxRowTextBytes, nameof(MaxRowTextBytes));
     }

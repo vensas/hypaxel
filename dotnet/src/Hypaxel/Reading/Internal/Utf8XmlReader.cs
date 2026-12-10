@@ -767,6 +767,162 @@ internal sealed class Utf8XmlReader : IDisposable
     }
 
     /// <summary>
+    /// Skips the rest of the element whose start tag was just read, up to and including its end tag
+    /// <c>&lt;/<paramref name="localName"/>&gt;</c> (with any prefix), without tokenizing the content.
+    /// The element must not contain another element of the same name.
+    /// </summary>
+    /// <remarks>
+    /// Well-formed XML has no unescaped <c>&lt;</c> in text or attribute values, so outside comments, CDATA
+    /// sections and processing instructions the first matching end tag closes the element. Those three are
+    /// stepped over, because their content may hold the end tag literally.
+    /// </remarks>
+    public void SkipToEndTag(ReadOnlySpan<byte> localName)
+    {
+        // Offsets are relative to _pos. Every scan resumes where the previous one stopped, so that crafted
+        // runs of text (many copies of the name, no '<' or '>') still cost linear time.
+        var from = 0;
+        var clean = 0;
+        var ltScanned = 0;
+        var lt = -1;
+        var deadLt = -1;
+        var gt = -1;
+        while (true)
+        {
+            var span = _buffer.AsSpan(_pos, _end - _pos);
+            var hit = from < span.Length ? span[from..].IndexOf(localName) : -1;
+            var limit = hit >= 0 ? from + hit : span.Length;
+            if (clean < limit)
+            {
+                var region = span[clean..limit];
+                var comment = region.IndexOf("<!"u8);
+                var instruction = region.IndexOf("<?"u8);
+                var markup = comment < 0 ? instruction : instruction < 0 ? comment : Math.Min(comment, instruction);
+                if (markup >= 0)
+                {
+                    _pos += clean + markup;
+                    SkipMarkup();
+                    from = clean = ltScanned = 0;
+                    lt = deadLt = gt = -1;
+                    continue;
+                }
+
+                clean = hit >= 0 ? limit : Math.Max(clean, limit - 1);
+            }
+
+            if (ltScanned < limit)
+            {
+                var last = span[ltScanned..limit].LastIndexOf((byte)'<');
+                if (last >= 0)
+                {
+                    lt = ltScanned + last;
+                }
+
+                ltScanned = limit;
+            }
+
+            if (hit < 0)
+            {
+                var advance = Math.Min(lt < 0 ? span.Length : lt, Math.Max(0, span.Length - localName.Length + 1));
+                _pos += advance;
+                from = Math.Max(0, span.Length - advance - localName.Length + 1);
+                clean = Math.Max(0, clean - advance);
+                ltScanned = Math.Max(0, ltScanned - advance);
+                lt = lt < 0 ? -1 : lt - advance;
+                deadLt = deadLt < 0 ? -1 : deadLt - advance;
+                gt = gt < 0 ? -1 : gt - advance;
+                if (!Fill())
+                {
+                    throw UnexpectedEof();
+                }
+
+                continue;
+            }
+
+            var at = from + hit;
+            from = at + 1;
+            if (lt < 0 || lt == deadLt || lt + 1 >= at || span[lt + 1] != '/')
+            {
+                continue;
+            }
+
+            if (lt + 2 < at)
+            {
+                // A prefix may hold no ':' but its last byte, so a later hit after the same '<' cannot be an end tag.
+                var prefix = span[(lt + 2)..at];
+                if (prefix[^1] != ':')
+                {
+                    continue;
+                }
+
+                deadLt = lt;
+                if (prefix[..^1].IndexOfAny(s_prefixStop) >= 0)
+                {
+                    continue;
+                }
+            }
+
+            var nameEnd = at + localName.Length;
+            if (gt < nameEnd)
+            {
+                gt = Find((byte)'>', nameEnd);
+                if (gt < 0)
+                {
+                    throw UnexpectedEof();
+                }
+            }
+
+            if (_buffer.AsSpan(_pos + nameEnd, gt - nameEnd).IndexOfAnyExcept(s_whitespace) < 0)
+            {
+                _pos += gt + 1;
+                _depth--;
+                return;
+            }
+        }
+    }
+
+    private static readonly SearchValues<byte> s_prefixStop = SearchValues.Create(":<>/\"' \t\r\n\f"u8);
+
+    /// <summary>Consumes the comment, CDATA section or processing instruction at <c>_pos</c>; rejects a DTD like <see cref="Next"/>.</summary>
+    private void SkipMarkup()
+    {
+        Need(9);
+        var rest = _buffer.AsSpan(_pos, _end - _pos);
+        ReadOnlySpan<byte> close;
+        int open;
+        if (rest.StartsWith("<?"u8))
+        {
+            open = 2;
+            close = "?>"u8;
+        }
+        else if (rest.StartsWith("<!--"u8))
+        {
+            open = 4;
+            close = "-->"u8;
+        }
+        else if (rest.StartsWith("<![CDATA["u8))
+        {
+            open = 9;
+            close = "]]>"u8;
+        }
+        else if (rest.StartsWith("<!DOCTYPE"u8))
+        {
+            throw Malformed("Document type declarations (DTDs) are not allowed.");
+        }
+        else
+        {
+            throw Malformed("Unexpected markup declaration.");
+        }
+
+        var end = Find(close, open);
+        if (end < 0)
+        {
+            throw UnexpectedEof();
+        }
+
+        _pos += end + close.Length;
+    }
+
+    /// <summary>
     /// Appends the decoded text of the element whose start tag was just read and consumes its end tag.
     /// Text inside nested elements is included.
     /// </summary>
