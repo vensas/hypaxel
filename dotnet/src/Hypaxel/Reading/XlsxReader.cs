@@ -265,6 +265,57 @@ public sealed class XlsxReader : IDisposable
         return [.. tables.OrderBy(t => t.FirstRow).ThenBy(t => t.FirstColumn)];
     }
 
+    /// <summary>
+    /// The merged ranges of the sheet with this name, matched exactly first and then ignoring case.
+    /// </summary>
+    /// <inheritdoc cref="GetMergedRanges(int)" path="/remarks"/>
+    /// <exception cref="KeyNotFoundException">No sheet has this name.</exception>
+    /// <exception cref="XlsxReadException">The worksheet part is missing or damaged, or the ranges exceed the limit.</exception>
+    public IReadOnlyList<MergedRange> GetMergedRanges(string name) => GetMergedRanges(IndexOf(name));
+
+    /// <summary>
+    /// The merged ranges of the sheet at a 0-based position in <see cref="Sheets"/>, as the
+    /// <see cref="MergedRange"/> values whose fields <see cref="Worksheet.MergeCells"/> accepts.
+    /// </summary>
+    /// <remarks>
+    /// The file stores merged ranges after the rows, so each call decompresses the worksheet part once more
+    /// and skips the cell data without parsing it; reading rows with <see cref="OpenWorksheet(int)"/> does not
+    /// look at them. Ranges are returned from top to bottom, then left to right, whatever order the file lists
+    /// them in. A reversed range such as <c>C5:A1</c> is returned as <c>A1:C5</c>, and a range of a single cell
+    /// is left out, since it merges nothing. A reference that cannot be parsed or lies outside the sheet throws
+    /// an <see cref="XlsxReadException"/>. The number of ranges is limited by
+    /// <see cref="XlsxReaderOptions.MaxMergedRanges"/>. A chart sheet has no merged ranges.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">There is no sheet at this position.</exception>
+    /// <exception cref="XlsxReadException">The worksheet part is missing or damaged, or the ranges exceed the limit.</exception>
+    public IReadOnlyList<MergedRange> GetMergedRanges(int index)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if ((uint)index >= (uint)_sheets.Length)
+        {
+            throw new ArgumentOutOfRangeException(nameof(index), index, $"The workbook has {_sheets.Length} sheet(s).");
+        }
+
+        var info = _sheets[index];
+        if (info.Kind == SheetKind.Chartsheet)
+        {
+            return [];
+        }
+
+        if (info.Part is null)
+        {
+            throw XlsxReadException.Malformed("xl/workbook.xml", $"Sheet '{info.Name}' has no relationship to a worksheet part.");
+        }
+
+        if (_directory.Find(info.Part) is null)
+        {
+            throw XlsxReadException.Malformed(info.Part, $"The worksheet part of sheet '{info.Name}' is missing.");
+        }
+
+        using var xml = OpenXml(info.Part, _options.BackgroundDecompression);
+        return MergedRangeReader.Read(xml, _options.MaxMergedRanges);
+    }
+
     /// <summary>Number of entries in the shared string table (loaded with the first worksheet).</summary>
     public int SharedStringCount => LoadSharedStrings().Length;
 

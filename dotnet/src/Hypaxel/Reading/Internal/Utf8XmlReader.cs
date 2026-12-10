@@ -767,6 +767,137 @@ internal sealed class Utf8XmlReader : IDisposable
     }
 
     /// <summary>
+    /// Skips the rest of the element whose start tag was just read, up to and including its end tag
+    /// <c>&lt;/<paramref name="localName"/>&gt;</c> (with any prefix), without tokenizing the content.
+    /// The element must not contain another element of the same name.
+    /// </summary>
+    /// <remarks>
+    /// Well-formed XML has no unescaped <c>&lt;</c> in text or attribute values, so outside comments, CDATA
+    /// sections and processing instructions the first matching end tag closes the element. Those three are
+    /// stepped over, because their content may hold the end tag literally.
+    /// </remarks>
+    public void SkipToEndTag(ReadOnlySpan<byte> localName)
+    {
+        var from = 0;
+        var clean = 0;
+        while (true)
+        {
+            var span = _buffer.AsSpan(_pos, _end - _pos);
+            var hit = from < span.Length ? span[from..].IndexOf(localName) : -1;
+            var limit = hit >= 0 ? from + hit : span.Length;
+            if (clean < limit)
+            {
+                var region = span[clean..limit];
+                var comment = region.IndexOf("<!"u8);
+                var instruction = region.IndexOf("<?"u8);
+                var markup = comment < 0 ? instruction : instruction < 0 ? comment : Math.Min(comment, instruction);
+                if (markup >= 0)
+                {
+                    _pos += clean + markup;
+                    SkipMarkup();
+                    from = clean = 0;
+                    continue;
+                }
+
+                clean = hit >= 0 ? limit : Math.Max(clean, limit - 1);
+            }
+
+            if (hit >= 0)
+            {
+                if (TryConsumeEndTag(from + hit, localName.Length))
+                {
+                    _depth--;
+                    return;
+                }
+
+                from += hit + 1;
+                continue;
+            }
+
+            var keep = span.LastIndexOf((byte)'<');
+            var advance = Math.Min(keep < 0 ? span.Length : keep, Math.Max(0, span.Length - localName.Length + 1));
+            _pos += advance;
+            from = Math.Max(0, span.Length - advance - localName.Length + 1);
+            clean = Math.Max(0, clean - advance);
+            if (!Fill())
+            {
+                throw UnexpectedEof();
+            }
+        }
+    }
+
+    /// <summary>If the name found at <paramref name="at"/> (relative to <c>_pos</c>) is in an end tag, consumes up to the end of that tag.</summary>
+    private bool TryConsumeEndTag(int at, int nameLength)
+    {
+        var before = _buffer.AsSpan(_pos, at);
+        var lt = before.LastIndexOf((byte)'<');
+        if (lt < 0 || lt + 1 >= at || before[lt + 1] != '/')
+        {
+            return false;
+        }
+
+        var prefix = before[(lt + 2)..];
+        if (prefix.Length > 0 && (prefix[^1] != ':' || prefix.IndexOfAny(s_tagEndOrQuote) >= 0 || prefix.IndexOfAny(s_whitespace) >= 0))
+        {
+            return false;
+        }
+
+        var gt = Find((byte)'>', at + nameLength);
+        if (gt < 0)
+        {
+            throw UnexpectedEof();
+        }
+
+        if (_buffer.AsSpan(_pos + at + nameLength, gt - at - nameLength).IndexOfAnyExcept(s_whitespace) >= 0)
+        {
+            return false;
+        }
+
+        _pos += gt + 1;
+        return true;
+    }
+
+    /// <summary>Consumes the comment, CDATA section or processing instruction at <c>_pos</c>; rejects a DTD like <see cref="Next"/>.</summary>
+    private void SkipMarkup()
+    {
+        Need(9);
+        var rest = _buffer.AsSpan(_pos, _end - _pos);
+        ReadOnlySpan<byte> close;
+        int open;
+        if (rest.StartsWith("<?"u8))
+        {
+            open = 2;
+            close = "?>"u8;
+        }
+        else if (rest.StartsWith("<!--"u8))
+        {
+            open = 4;
+            close = "-->"u8;
+        }
+        else if (rest.StartsWith("<![CDATA["u8))
+        {
+            open = 9;
+            close = "]]>"u8;
+        }
+        else if (rest.StartsWith("<!DOCTYPE"u8))
+        {
+            throw Malformed("Document type declarations (DTDs) are not allowed.");
+        }
+        else
+        {
+            throw Malformed("Unexpected markup declaration.");
+        }
+
+        var end = Find(close, open);
+        if (end < 0)
+        {
+            throw UnexpectedEof();
+        }
+
+        _pos += end + close.Length;
+    }
+
+    /// <summary>
     /// Appends the decoded text of the element whose start tag was just read and consumes its end tag.
     /// Text inside nested elements is included.
     /// </summary>

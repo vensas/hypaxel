@@ -172,7 +172,7 @@ internal static class TableReader
             && firstRow <= lastRow && firstColumn <= lastColumn;
     }
 
-    private static bool TryParseCell(ReadOnlySpan<byte> raw, out int row, out int column)
+    internal static bool TryParseCell(ReadOnlySpan<byte> raw, out int row, out int column)
     {
         row = column = 0;
         var letters = 0;
