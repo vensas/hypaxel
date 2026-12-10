@@ -371,6 +371,9 @@ return rows.Err()
   `TableStyleCustom(name)` with the name as stored, generated names such as `Table1` and `Column1` are filled in, and `NoFilterButtons` is set for a
   table without a header row. `TotalsRow` is set when the last row of the range is a totals row;
   the writer cannot write totals rows and `AddTable` rejects such a table.
+  A table relationship whose part is missing from the package is skipped and the sheet's other
+  tables are returned; a table part that exists but is damaged fails with `ErrMalformed` in a
+  `*ReadError` whose `Part` names it.
 - **Row properties** are those of the rows that `Next` returns; rows without values are skipped
   by default. Open the reader with `WithEmptyRows(true)` to also get the rows that the file stores
   without any value, such as a spacer row with a height or an empty hidden row: they have
