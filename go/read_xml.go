@@ -51,6 +51,9 @@ type xmlReader struct {
 	name  []byte
 	attrs []byte
 	text  []byte
+	// skipScanned counts the bytes that the searches of skipToEndTag looked at, so that tests
+	// can check that the skip stays linear.
+	skipScanned int
 }
 
 func newXMLReader(src io.Reader, part string) *xmlReader {
@@ -487,33 +490,60 @@ func (x *xmlReader) drain() error {
 func (x *xmlReader) skipToEndTag(local string) error {
 	name := []byte(local)
 	key := max(0, bytes.IndexFunc(name, func(r rune) bool { return r >= 'A' && r <= 'Z' }))
-	// Offsets are relative to pos. Every scan resumes where the previous one stopped, so that
-	// crafted runs of text (many copies of the name, no '<' or '>') still cost linear time.
-	from, clean, ltScanned := 0, 0, 0
-	lt, deadLt, gt := -1, -1, -1
+	// Offsets are relative to pos. Each search resumes where it stopped, also after markup is
+	// consumed, so that crafted input (many copies of the name, runs of markup, no '<' or '>')
+	// still costs linear time. A *From offset is where a search resumes; hit and bang are
+	// results found but not used yet, -1 if none.
+	nameFrom, bangFrom, questFrom, ltScanned := 0, 0, 0, 0
+	hit, bang, lt, deadLt, gt := -1, -1, -1, -1, -1
+	// drop shifts the offsets after pos has moved n bytes ahead.
+	drop := func(n int) {
+		resume := func(v int) int { return max(0, v-n) }
+		found := func(v int) int {
+			if v < n {
+				return -1
+			}
+			return v - n
+		}
+		nameFrom, bangFrom, questFrom, ltScanned = resume(nameFrom), resume(bangFrom), resume(questFrom), resume(ltScanned)
+		hit, bang, lt, deadLt, gt = found(hit), found(bang), found(lt), found(deadLt), found(gt)
+	}
 	for {
 		hay := x.buf[x.pos:x.end]
-		hit := indexName(hay, from, name, key)
+		if hit < 0 {
+			from := nameFrom
+			hit, nameFrom = indexName(hay, from, name, key)
+			x.skipScanned += nameFrom - from
+		}
 		limit := len(hay)
 		if hit >= 0 {
 			limit = hit
 		}
-		if clean < limit {
-			if m := markupStart(hay[clean:limit]); m >= 0 {
-				x.pos += clean + m
-				if err := x.skipMarkup(); err != nil {
-					return err
-				}
-				from, clean, ltScanned = 0, 0, 0
-				lt, deadLt, gt = -1, -1, -1
-				continue
+		if bang < 0 {
+			from := bangFrom
+			bang, bangFrom = markupAt(hay, from, limit, '!')
+			x.skipScanned += bangFrom - from
+		}
+		markup := bang
+		end := limit
+		if bang >= 0 {
+			end = bang
+		}
+		quest, next := markupAt(hay, questFrom, end, '?')
+		x.skipScanned += next - questFrom
+		if quest >= 0 {
+			markup = quest
+		} else {
+			questFrom = next
+		}
+		if markup >= 0 {
+			x.pos += markup
+			n, err := x.skipMarkup()
+			if err != nil {
+				return err
 			}
-			if hit >= 0 {
-				clean = limit
-			} else {
-				// The last byte may be a '<' whose '!' or '?' is not read yet.
-				clean = max(clean, limit-1)
-			}
+			drop(markup + n)
+			continue
 		}
 		if ltScanned < limit {
 			if i := bytes.LastIndexByte(hay[ltScanned:limit], '<'); i >= 0 {
@@ -523,22 +553,13 @@ func (x *xmlReader) skipToEndTag(local string) error {
 		}
 
 		if hit < 0 {
-			// Keep the last '<' and a partial name at the end in the buffer.
-			advance := max(0, len(hay)-len(name)+1)
+			// Keep the last '<' and a partial name or markup at the end in the buffer.
+			advance := min(nameFrom, bangFrom, questFrom)
 			if lt >= 0 {
 				advance = min(advance, lt)
 			}
-			shift := func(v int) int {
-				if v < advance {
-					return -1
-				}
-				return v - advance
-			}
 			x.pos += advance
-			from = max(0, len(hay)-advance-len(name)+1)
-			clean = max(0, clean-advance)
-			ltScanned = max(0, ltScanned-advance)
-			lt, deadLt, gt = shift(lt), shift(deadLt), shift(gt)
+			drop(advance)
 			ok, err := x.fill()
 			if err != nil {
 				return err
@@ -549,14 +570,15 @@ func (x *xmlReader) skipToEndTag(local string) error {
 			continue
 		}
 
-		from = hit + 1
-		if lt < 0 || lt == deadLt || lt+1 >= hit || hay[lt+1] != '/' {
+		at := hit
+		hit, nameFrom = -1, at+1
+		if lt < 0 || lt == deadLt || lt+1 >= at || hay[lt+1] != '/' {
 			continue
 		}
-		if lt+2 < hit {
+		if lt+2 < at {
 			// A prefix holds no ':' but its last byte, so a later hit after the same '<' cannot
 			// be an end tag.
-			prefix := hay[lt+2 : hit]
+			prefix := hay[lt+2 : at]
 			if prefix[len(prefix)-1] != ':' {
 				continue
 			}
@@ -565,7 +587,7 @@ func (x *xmlReader) skipToEndTag(local string) error {
 				continue
 			}
 		}
-		nameEnd := hit + len(name)
+		nameEnd := at + len(name)
 		if gt < nameEnd {
 			end, err := x.findByte('>', nameEnd)
 			if err != nil {
@@ -588,61 +610,51 @@ func (x *xmlReader) skipToEndTag(local string) error {
 	}
 }
 
-// indexName returns the offset of the first name in hay at or after from, or -1. It searches
-// for name[key], an uppercase letter where the name has one: in worksheet XML that byte is much
-// rarer than the name's first, and the vectorized byte search is faster than bytes.Index.
-func indexName(hay []byte, from int, name []byte, key int) int {
+// indexName returns the offset of the first name in hay at or after from, or -1 and the offset
+// where a later search resumes. It searches for name[key], an uppercase letter where the name
+// has one: in worksheet XML that byte is much rarer than the name's first, and the vectorized
+// byte search is faster than bytes.Index.
+func indexName(hay []byte, from int, name []byte, key int) (int, int) {
 	for at := from + key; at < len(hay); at++ {
 		i := bytes.IndexByte(hay[at:], name[key])
 		if i < 0 {
-			return -1
+			break
 		}
 		at += i
 		start := at - key
 		if start+len(name) > len(hay) {
-			return -1
+			return -1, start
 		}
 		if bytes.Equal(hay[start:start+len(name)], name) {
-			return start
+			return start, start
 		}
 	}
-	return -1
+	return -1, max(from, len(hay)-key)
 }
 
-// markupStart returns the offset of the first comment, CDATA section, processing instruction
-// or declaration in b, or -1. It searches for the rare '!' and '?' rather than the frequent '<'.
-func markupStart(b []byte) int {
-	m := markupAt(b, '!')
-	end := len(b)
-	if m >= 0 {
-		end = m + 1
-	}
-	if q := markupAt(b[:end], '?'); q >= 0 {
-		return q
-	}
-	return m
-}
-
-// markupAt returns the offset of the first '<' followed by c in b, or -1.
-func markupAt(b []byte, c byte) int {
-	for at := 1; at < len(b); at++ {
-		i := bytes.IndexByte(b[at:], c)
+// markupAt returns the offset of the first '<' followed by c that starts at or after from and
+// before end, or -1 and the offset where a later search resumes. It searches for the rare c
+// rather than the frequent '<'.
+func markupAt(hay []byte, from, end int, c byte) (int, int) {
+	stop := min(end+1, len(hay))
+	for at := from + 1; at < stop; at++ {
+		i := bytes.IndexByte(hay[at:stop], c)
 		if i < 0 {
-			return -1
+			break
 		}
 		at += i
-		if b[at-1] == '<' {
-			return at - 1
+		if hay[at-1] == '<' {
+			return at - 1, at - 1
 		}
 	}
-	return -1
+	return -1, max(from, stop-1)
 }
 
-// skipMarkup consumes the comment, CDATA section or processing instruction at pos and rejects
-// a document type declaration, like next.
-func (x *xmlReader) skipMarkup() error {
+// skipMarkup consumes the comment, CDATA section or processing instruction at pos and returns
+// its length. It rejects a document type declaration, like next.
+func (x *xmlReader) skipMarkup() (int, error) {
 	if _, err := x.need(9); err != nil {
-		return err
+		return 0, err
 	}
 	rest := x.buf[x.pos:x.end]
 	var open int
@@ -655,21 +667,21 @@ func (x *xmlReader) skipMarkup() error {
 	case bytes.HasPrefix(rest, []byte("<![CDATA[")):
 		open, end = 9, seqCDataEnd
 	case bytes.HasPrefix(rest, []byte("<!DOCTYPE")):
-		return x.malformed("document type declarations are not allowed")
+		return 0, x.malformed("document type declarations are not allowed")
 	case len(rest) < 9:
-		return x.unexpectedEOF()
+		return 0, x.unexpectedEOF()
 	default:
-		return x.malformed("unexpected markup declaration")
+		return 0, x.malformed("unexpected markup declaration")
 	}
 	at, err := x.findSeq(end, open)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if at < 0 {
-		return x.unexpectedEOF()
+		return 0, x.unexpectedEOF()
 	}
 	x.pos += at + len(end)
-	return nil
+	return at + len(end), nil
 }
 
 // readText appends the decoded text of the element whose start tag was just read, including

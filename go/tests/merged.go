@@ -23,14 +23,14 @@ type MergedCase struct {
 
 var MergedCases = []MergedCase{
 	{Name: "Hypaxel, MergedRanges", Run: func(path string) (int, error) { return HypaxelMergedRanges(path) }},
-	{Name: "Hypaxel, MergedRanges without concurrent inflate", Run: func(path string) (int, error) {
+	{Name: "Hypaxel, MergedRanges with WithConcurrentInflate(false)", Run: func(path string) (int, error) {
 		return HypaxelMergedRanges(path, hypaxel.WithConcurrentInflate(false))
 	}},
 	{Name: "Hypaxel, reading every row (Rows.Next)", Run: func(path string) (int, error) {
 		c, err := HypaxelRead(path)
 		return c.Rows, err
 	}},
-	{Name: "excelize, GetMergeCells", Run: ExcelizeMergeCells},
+	{Name: "excelize, GetMergeCells (without values)", Run: ExcelizeMergeCells},
 	{Name: "Inflating the worksheet only (archive/zip)", Run: InflateSheet},
 }
 

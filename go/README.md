@@ -609,7 +609,8 @@ tenth row merged: 100,000 merged ranges stored after the cell data, a 71.2 MB fi
 in its own process, best of three (`go run ./cmd/bench merged 1000000`), with the CPU time of that
 run, the bytes it allocated and the peak RSS of the process. Go 1.27.4 and excelize 2.11.1 on the
 M1 Max; the load average was 2.4–2.9 on the 10-core machine during the run. Both merged-range
-readers return the 100,000 ranges, which the harness checks.
+readers return the 100,000 ranges, which the harness checks; its last column shows how many ranges
+(or rows) each case returned.
 
 | Case | Time | CPU time | Allocated | Peak RSS |
 | --- | ---: | ---: | ---: | ---: |

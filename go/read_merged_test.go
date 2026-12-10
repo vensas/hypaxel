@@ -256,17 +256,28 @@ func TestSkipToEndTagFindsTheEndOfSheetDataAcrossBufferBoundaries(t *testing.T) 
 	wantRanges(t, got, MergedRange{2, 2, 3, 3})
 }
 
-func TestSkipToEndTagSkipsLongRunsThatResembleTheEndTag(t *testing.T) {
-	for _, run := range []string{
-		strings.Repeat("a", 300_000),
-		strings.Repeat("</sheetData", 30_000),
-		"</x:" + strings.Repeat("sheetData:", 30_000),
-		strings.Repeat("</sheetData ", 30_000),
+func TestSkipToEndTagStaysLinearOnCraftedInput(t *testing.T) {
+	for _, c := range []struct{ name, text, markup string }{
+		{"text", strings.Repeat("a", 300_000), ""},
+		{"rare bytes", strings.Repeat("D!?", 100_000), ""},
+		{"end tags without '>'", strings.Repeat("</sheetData", 30_000), ""},
+		{"prefixes", "</x:" + strings.Repeat("sheetData:", 30_000), ""},
+		{"end tags with space", strings.Repeat("</sheetData ", 30_000), ""},
+		{"processing instructions", "", strings.Repeat("<?a?>", 400_000)},
+		{"comments", "", strings.Repeat("<!---->", 300_000)},
+		{"CDATA", "", strings.Repeat("<![CDATA[]]>", 200_000)},
+		{"mixed", "", strings.Repeat("<?a?>D<!---->sheetData<![CDATA[]]>!?", 50_000)},
 	} {
-		xml := `<worksheet><sheetData><row><c t="inlineStr"><is><t>` + run + `</t></is></c></row></sheetData><mergeCells><mergeCell ref="A1:B1"/></mergeCells></worksheet>`
-		got, err := readMergedPart(xml, 64<<10)
+		xml := `<worksheet><sheetData><row><c t="inlineStr"><is><t>` + c.text + `</t></is></c></row>` + c.markup +
+			`</sheetData><mergeCells><mergeCell ref="A1:B1"/></mergeCells></worksheet>`
+		x := newXMLReader(strings.NewReader(xml), "test.xml")
+		got, err := readMergedRanges(x, 1<<30)
 		noErr(t, err)
 		wantRanges(t, got, MergedRange{1, 1, 1, 2})
+		// Each of the three searches looks at every byte about once.
+		if x.skipScanned > 4*len(xml) {
+			t.Errorf("%s: the skip looked at %d bytes of %d", c.name, x.skipScanned, len(xml))
+		}
 	}
 }
 
