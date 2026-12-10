@@ -520,13 +520,14 @@ The same 1M rows × 10 columns (inline strings), with the first two cells of eve
 100,000 merged ranges stored after the cell data. One `--merged-quick` stopwatch run on .NET 10.0.13
 (one warm-up, then the best of three, with the CPU time of that run and the allocations of one run),
 against ExcelDataReader 3.9.0; peak RSS from a separate process per case under `/usr/bin/time -l`.
-Both merged-range readers return the 100,000 ranges. The machine was not idle (other processes kept
-the load average above 100); each case uses one thread, and reading every row took 0.75 s, as in the
-idle run above.
+Both merged-range readers return the 100,000 ranges. Measured with a load average of about 10 on the
+10-core machine; each case uses one thread, except `BackgroundDecompression`, which inflates on a
+second one.
 
 | Reader | Time | CPU time | Allocated | Peak RSS |
 | --- | ---: | ---: | ---: | ---: |
 | Hypaxel, `GetMergedRanges` | 0.30 s | 0.31 s | 5.7 MB | 54 MB |
+| Hypaxel, `GetMergedRanges` with `BackgroundDecompression` | 0.27 s | 0.38 s | 5.7 MB | 56 MB |
 | Hypaxel, reading every row (`TryGetText`/`TryGetDouble`) | 0.75 s | 0.75 s | 0.1 MB | 49 MB |
 | ExcelDataReader, `MergeCells` | 1.40 s | 1.40 s | 51.4 MB | 78 MB |
 | Inflating the worksheet only (`System.IO.Compression`) | 0.20 s | 0.20 s | 0.1 MB | |
@@ -534,7 +535,8 @@ idle run above.
 Inflating the worksheet (348,556,916 bytes of XML) is the floor for any pass over it; skipping the
 cell data and reading the 100,000 ranges adds about 0.1 s. The 5.7 MB allocated are the list of
 ranges and its growth. ExcelDataReader reads merged ranges when the reader is opened.
-`BackgroundDecompression` is not in the table: it needs a second idle core.
+`BackgroundDecompression` overlaps inflating with the skip on a second core: 0.03 s faster, at 0.07 s
+more CPU time.
 
 ```bash
 cd dotnet/benchmarks/Hypaxel.Benchmarks

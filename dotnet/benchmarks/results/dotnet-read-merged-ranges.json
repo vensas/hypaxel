@@ -4,7 +4,7 @@
   "group": "Reading",
   "title": ".NET reading merged ranges: 1,000,000 rows",
   "dataset": "1,000,000 rows × 10 columns with inline strings, written by the Hypaxel writer, with the first two cells of every tenth row merged: 100,000 merged ranges stored after the cell data",
-  "method": "Times come from one --merged-quick stopwatch run on .NET 10.0.13, which runs each case with one warm-up and then the best of three runs, with the CPU time of that run (all threads) and the allocations of one run. Peak RSS comes from a separate process per case (--merged-quick 1000000 \"<case>\" under /usr/bin/time -l) and covers the whole process, including the runtime. Both merged-range readers return the 100,000 ranges. The machine was not idle: other processes kept the load average above 100. Each case uses one thread, and reading every row took 0.75 s, as in the idle 1M-row reading run (0.72 s).",
+  "method": "Times come from one --merged-quick stopwatch run on .NET 10.0.13, which runs each case with one warm-up and then the best of three runs, with the CPU time of that run (all threads) and the allocations of one run. Peak RSS comes from a separate process per case (--merged-quick 1000000 \"<case>\" under /usr/bin/time -l) and covers the whole process, including the runtime. Both merged-range readers return the 100,000 ranges. Re-measured with a load average of about 10 on the 10-core machine (other sessions running, none busy); the figures matched an earlier run under a load average above 100 within 0.02 s and 1 MB. Each case uses one thread, except the background-inflate case, which inflates on a second thread.",
   "environment": {
     "hardware": "Apple M1 Max, 10 cores, 64 GB",
     "os": "macOS 26.6",
@@ -54,6 +54,16 @@
       }
     },
     {
+      "label": "Hypaxel, GetMergedRanges with BackgroundDecompression",
+      "subject": true,
+      "values": {
+        "time": 0.27,
+        "cpu": 0.38,
+        "allocated": 5.7,
+        "rss": 56
+      }
+    },
+    {
       "label": "Hypaxel, reading every row (TryGetText/TryGetDouble)",
       "subject": true,
       "values": {
@@ -87,7 +97,7 @@
     "Inflating the worksheet part (348,556,916 bytes of XML) is the floor for any pass over it; GetMergedRanges adds about 0.1 s to skip the cell data and read the 100,000 ranges.",
     "The 5.7 MB allocated by GetMergedRanges are the list of 100,000 ranges (16 bytes each) and its growth.",
     "ExcelDataReader reads merged ranges when the reader is opened, before the first row.",
-    "BackgroundDecompression is not in the table: it needs a second idle core, which the loaded machine did not have."
+    "BackgroundDecompression overlaps inflating with skipping on a second core: 0.03 s faster, at 0.07 s more CPU time."
   ],
   "reproduce": "cd dotnet/benchmarks/Hypaxel.Benchmarks\ndotnet run -c Release -f net10.0 -- --merged-quick 1000000                                 # all cases\ndotnet run -c Release -f net10.0 -- --merged-quick 1000000 \"Hypaxel GetMergedRanges\"     # one case",
   "sourcePath": "dotnet/benchmarks/Hypaxel.Benchmarks/MergedRangeBenchmarks.cs"
