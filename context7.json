@@ -1,0 +1,57 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "Hypaxel",
+  "description": "Streaming Excel (XLSX) writers for .NET, Rust, Python, Node.js, browsers (WebAssembly), Go, Java and PHP, and streaming readers for .NET, Rust, Python, Node.js, browsers (WebAssembly), Go and Java. Memory stays flat whether you export 10 rows or 10 million.",
+  "folders": [
+    "dotnet",
+    "rust",
+    "python",
+    "node",
+    "go",
+    "java",
+    "php"
+  ],
+  "excludeFolders": [
+    "benchmarks",
+    "testdata",
+    "tests",
+    "test",
+    ".github",
+    "docs"
+  ],
+  "excludeFiles": [
+    "CHANGELOG.md",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "CLAUDE.local.md",
+    "CONTRIBUTING.md",
+    "CLA.md",
+    "NOTICE"
+  ],
+  "rules": [
+    "Write rows top to bottom and cells left to right; a writer cannot go back to an earlier row.",
+    "One worksheet is open at a time: adding the next worksheet completes the previous one, so write each sheet completely first.",
+    "Set column widths, frozen panes and the row outline depth in the worksheet options when the sheet is created; they cannot be changed after rows are written.",
+    "Formulas are stored without cached results; Excel recalculates them when the file opens.",
+    "Use one writer per export and register styles on that writer; a writer is not safe for concurrent use.",
+    "For uploads from untrusted sources, lower the reader's shared string cap (default 1 GiB)."
+  ],
+  "previousVersions": [
+    {
+      "tag": "v0.4.0",
+      "title": "Hypaxel 0.4.0"
+    },
+    {
+      "tag": "v0.3.0",
+      "title": "Hypaxel 0.3.0"
+    },
+    {
+      "tag": "v0.2.0",
+      "title": "Hypaxel 0.2.0"
+    },
+    {
+      "tag": "v0.1.0",
+      "title": "Hypaxel 0.1.0"
+    }
+  ]
+}
