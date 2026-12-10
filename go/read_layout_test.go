@@ -227,6 +227,21 @@ func TestReadTableVariants(t *testing.T) {
 	}
 }
 
+func TestReadMalformedTablePartNextToAMissingOne(t *testing.T) {
+	const sheet = `<worksheet><sheetData/></worksheet>`
+	const tableType = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/table"
+	beside := `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+		`<Relationship Id="rId2" Type="` + tableType + `" Target="../tables/table2.xml"/>` +
+		`<Relationship Id="rId1" Type="` + tableType + `" Target="../tables/table1.xml"/></Relationships>`
+	data := singleSheet(t, sheet, "", "xl/worksheets/_rels/sheet1.xml.rels", beside, "xl/tables/table1.xml", `<table displayName="T"/>`)
+	_, err := openBytes(t, data).Tables("S")
+	wantErr(t, err, ErrMalformed)
+	var re *ReadError
+	if !errors.As(err, &re) || re.Part != "xl/tables/table1.xml" {
+		t.Errorf("a malformed table part next to a missing one: got %v, want an error naming xl/tables/table1.xml", err)
+	}
+}
+
 func TestReadMalformedTablesAndLayout(t *testing.T) {
 	const sheet = `<worksheet><sheetData/></worksheet>`
 	for _, c := range []struct{ xml, message string }{
@@ -261,18 +276,6 @@ func TestReadMalformedTablesAndLayout(t *testing.T) {
 	wantErr(t, err, ErrLimitExceeded)
 	_, err = openBytes(t, singleSheet(t, sheet, "", "xl/worksheets/_rels/sheet1.xml.rels", many)).Tables("S")
 	wantErr(t, err, ErrLimitExceeded)
-
-	const tableType = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/table"
-	beside := `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
-		`<Relationship Id="rId2" Type="` + tableType + `" Target="../tables/table2.xml"/>` +
-		`<Relationship Id="rId1" Type="` + tableType + `" Target="../tables/table1.xml"/></Relationships>`
-	data = singleSheet(t, sheet, "", "xl/worksheets/_rels/sheet1.xml.rels", beside, "xl/tables/table1.xml", `<table displayName="T"/>`)
-	_, err = openBytes(t, data).Tables("S")
-	wantErr(t, err, ErrMalformed)
-	var re *ReadError
-	if !errors.As(err, &re) || re.Part != "xl/tables/table1.xml" {
-		t.Errorf("a malformed table part next to a missing one: got %v, want an error naming xl/tables/table1.xml", err)
-	}
 
 	cols := `<worksheet><cols>` + strings.Repeat(`<col min="1" max="1" width="1"/>`, MaxColumns+1) + `</cols><sheetData/></worksheet>`
 	rows, err := openBytes(t, singleSheet(t, cols, "")).Rows("S")
