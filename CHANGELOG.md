@@ -28,15 +28,17 @@ Python, Node.js, .NET, Java, Go and PHP).
 
 ### Changed
 
-- **Rust, Python, Node.js, .NET, Go: a missing table part no longer fails `tables()`**
+- **Rust, Python, Node.js, .NET, Go, Java: a missing table part no longer fails `tables()`**
   ([#49](https://github.com/vensas/hypaxel/issues/49),
   [#50](https://github.com/vensas/hypaxel/issues/50),
-  [#51](https://github.com/vensas/hypaxel/issues/51)). A table relationship that points to a
+  [#51](https://github.com/vensas/hypaxel/issues/51),
+  [#52](https://github.com/vensas/hypaxel/issues/52)). A table relationship that points to a
   part missing from the package is skipped, and the sheet's other tables are returned. A table
   part that exists but is damaged still fails with an error naming the part (Rust:
   `Error::Malformed`; Python and Node.js: `XlsxError`; .NET: `XlsxReader.GetTables` throws
   `XlsxReadException` with `Kind` `Malformed`; Go: `Reader.Tables` and `Reader.TablesAt` return
-  `ErrMalformed` in a `*ReadError` whose `Part` names it). The new test workbook
+  `ErrMalformed` in a `*ReadError` whose `Part` names it; Java: `XlsxReader.tables` throws
+  `XlsxException` of kind `MALFORMED` whose `part()` names it). The new test workbook
   `testdata/reader/excel-missing-table.xlsx` has one such relationship next to a valid table.
 - **Python: `RowIterator.column_widths` returns `ColumnWidth` objects** (breaking). Each run has
   `first_column`, `last_column`, `width`, `hidden` and `visible` instead of being a
