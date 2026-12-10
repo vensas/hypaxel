@@ -206,6 +206,15 @@ func BenchmarkTokenize(b *testing.B) {
 			}
 		}
 	})
+	b.Run("hypaxel-skip-sheetData", func(b *testing.B) {
+		b.SetBytes(int64(len(sheet)))
+		b.ReportAllocs()
+		for b.Loop() {
+			if _, err := readMergedRanges(newXMLReader(bytes.NewReader(sheet), "sheet.xml"), 1); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
 	b.Run("encoding-xml", func(b *testing.B) {
 		b.SetBytes(int64(len(sheet)))
 		b.ReportAllocs()

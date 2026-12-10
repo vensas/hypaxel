@@ -486,18 +486,14 @@ func (x *xmlReader) drain() error {
 // stepped over, because their content may hold the end tag literally.
 func (x *xmlReader) skipToEndTag(local string) error {
 	name := []byte(local)
+	key := max(0, bytes.IndexFunc(name, func(r rune) bool { return r >= 'A' && r <= 'Z' }))
 	// Offsets are relative to pos. Every scan resumes where the previous one stopped, so that
 	// crafted runs of text (many copies of the name, no '<' or '>') still cost linear time.
 	from, clean, ltScanned := 0, 0, 0
 	lt, deadLt, gt := -1, -1, -1
 	for {
 		hay := x.buf[x.pos:x.end]
-		hit := -1
-		if from < len(hay) {
-			if i := bytes.Index(hay[from:], name); i >= 0 {
-				hit = from + i
-			}
-		}
+		hit := indexName(hay, from, name, key)
 		limit := len(hay)
 		if hit >= 0 {
 			limit = hit
@@ -592,18 +588,54 @@ func (x *xmlReader) skipToEndTag(local string) error {
 	}
 }
 
-// markupStart returns the offset of the first comment, CDATA section, processing instruction
-// or declaration in b, or -1.
-func markupStart(b []byte) int {
-	m := bytes.Index(b, []byte("<!"))
-	limit := len(b)
-	if m >= 0 {
-		limit = m + 1
+// indexName returns the offset of the first name in hay at or after from, or -1. It searches
+// for name[key], an uppercase letter where the name has one: in worksheet XML that byte is much
+// rarer than the name's first, and the vectorized byte search is faster than bytes.Index.
+func indexName(hay []byte, from int, name []byte, key int) int {
+	for at := from + key; at < len(hay); at++ {
+		i := bytes.IndexByte(hay[at:], name[key])
+		if i < 0 {
+			return -1
+		}
+		at += i
+		start := at - key
+		if start+len(name) > len(hay) {
+			return -1
+		}
+		if bytes.Equal(hay[start:start+len(name)], name) {
+			return start
+		}
 	}
-	if i := bytes.Index(b[:limit], []byte("<?")); i >= 0 {
-		return i
+	return -1
+}
+
+// markupStart returns the offset of the first comment, CDATA section, processing instruction
+// or declaration in b, or -1. It searches for the rare '!' and '?' rather than the frequent '<'.
+func markupStart(b []byte) int {
+	m := markupAt(b, '!')
+	end := len(b)
+	if m >= 0 {
+		end = m + 1
+	}
+	if q := markupAt(b[:end], '?'); q >= 0 {
+		return q
 	}
 	return m
+}
+
+// markupAt returns the offset of the first '<' followed by c in b, or -1.
+func markupAt(b []byte, c byte) int {
+	for at := 1; at < len(b); at++ {
+		i := bytes.IndexByte(b[at:], c)
+		if i < 0 {
+			return -1
+		}
+		at += i
+		if b[at-1] == '<' {
+			return at - 1
+		}
+	}
+	return -1
 }
 
 // skipMarkup consumes the comment, CDATA section or processing instruction at pos and rejects
