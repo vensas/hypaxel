@@ -491,6 +491,33 @@ export function defineReadSuite(label, api) {
     assert.deepEqual([1, 2, 3].map((c) => layout.columnVisible(c)), [true, false, true])
   })
 
+  test('skips a missing table part', async () => {
+    // excel-missing-table.xlsx is excel.xlsx without the part of its second table; the relationship stays.
+    const bytes = await readFile(new URL('../../testdata/reader/excel-missing-table.xlsx', import.meta.url))
+    const book = openWorkbookSync(bytes)
+    assert.deepEqual(book.tables('Orders'), [
+      {
+        firstRow: 1,
+        firstColumn: 1,
+        lastRow: 4,
+        lastColumn: 3,
+        options: {
+          name: 'Orders',
+          columns: ['Product', 'Units & more', 'Price'],
+          style: 'TableStyleDark3',
+          headerRow: true,
+          autofilter: true,
+          rowStripes: false,
+          columnStripes: true,
+          firstColumn: true,
+          lastColumn: true,
+          totalsRow: false,
+        },
+      },
+    ])
+    assert.deepEqual(book.tables('Plain'), [])
+  })
+
   test('reads a table with a totals row saved by excel', async () => {
     const bytes = await readFile(new URL('../../testdata/reader/excel-totals.xlsx', import.meta.url))
     const book = openWorkbookSync(bytes)
