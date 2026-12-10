@@ -28,6 +28,12 @@ Python, Node.js, .NET, Java, Go and PHP).
 
 ### Changed
 
+- **Rust, Python, Node.js: a missing table part no longer fails `tables()`**
+  ([#49](https://github.com/vensas/hypaxel/issues/49)). A table relationship that points to a
+  part missing from the package is skipped, and the sheet's other tables are returned. A table
+  part that exists but is damaged still fails with an error naming the part (Rust:
+  `Error::Malformed`; Python and Node.js: `XlsxError`). The new test workbook
+  `testdata/reader/excel-missing-table.xlsx` has one such relationship next to a valid table.
 - **Python: `RowIterator.column_widths` returns `ColumnWidth` objects** (breaking). Each run has
   `first_column`, `last_column`, `width`, `hidden` and `visible` instead of being a
   `(first_col, last_col, width, hidden)` tuple; code that unpacks the tuples must read the

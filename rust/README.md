@@ -131,7 +131,9 @@ fn main() -> hypaxel::Result<()> {
   `TableStyle::Custom(name)`, which `add_table` writes back by name (Excel applies it only if the
   workbook defines the style). `TableStyle::from_name` maps a stored name to a style; `TableStyle::parse` does the same for a
   typed name but rejects `TableStyle…` names that are not built-in, which are usually typos. `totals_row` tells whether the last row of the range is a totals row; such
-  a table can be read but not written.
+  a table can be read but not written. A table relationship whose part is missing from the
+  package is skipped and the sheet's other tables are returned; a table part that exists but is
+  damaged gives `Error::Malformed` naming the part.
 - **Rows and columns:** each `Row` has `outline_level()`, `is_hidden()`, `is_collapsed()` and
   `height()` (`None` when the row stores no height). `rows.layout()?` gives the `SheetLayout`:
   `column_widths()` (runs of columns with a first column, last column, width and hidden flag,

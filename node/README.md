@@ -183,7 +183,9 @@ for await (const row of workbook.rows('Orders', { skipEmpty: true })) {
   (non-built-in) table style reads as its name, and `addTable` writes a name that is not a
   built-in one as a custom style (Excel applies it only if the workbook defines it). Names
   starting with `TableStyle` must be built-in, so a typo such as `'TableStyleMeduim2'` throws. `totalsRow` tells whether the last row of the
-  range is a totals row; such a table can be read but not written.
+  range is a totals row; such a table can be read but not written. A table relationship whose
+  part is missing from the package is skipped and the sheet's other tables are returned; a table
+  part that exists but is damaged throws an `XlsxError` naming the part.
 - **Rows and columns:** the object returned by `workbook.rows()` describes the row it returned
   last: `rowNumber`, `outlineLevel`, `hidden`, `collapsed` and `height` (`undefined` when the row
   stores no height). Rows that the file stores without values (a spacer row with a height, an
