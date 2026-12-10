@@ -11,6 +11,12 @@
 // that all readers return the same values:
 //
 //	go run ./cmd/bench read 1000000
+//
+// With "merged", it writes the workload with the first two cells of every tenth row merged and
+// reads the merged ranges with Hypaxel and excelize, against reading every row and inflating
+// the sheet alone, best of three processes per case:
+//
+//	go run ./cmd/bench merged 1000000
 package main
 
 import (
@@ -159,7 +165,84 @@ func runRead(self string, count int) error {
 	return nil
 }
 
+func cpuSeconds() float64 {
+	var usage syscall.Rusage
+	if err := syscall.Getrusage(syscall.RUSAGE_SELF, &usage); err != nil {
+		return 0
+	}
+	return time.Duration(usage.Utime.Nano() + usage.Stime.Nano()).Seconds()
+}
+
+func mergedChild(index int, path string) error {
+	cpu := cpuSeconds()
+	var before runtime.MemStats
+	runtime.ReadMemStats(&before)
+	started := time.Now()
+	n, err := tests.MergedCases[index].Run(path)
+	if err != nil {
+		return err
+	}
+	elapsed := time.Since(started)
+	var after runtime.MemStats
+	runtime.ReadMemStats(&after)
+	fmt.Printf("%d %f %f %f %d\n", elapsed.Microseconds(), cpuSeconds()-cpu,
+		float64(after.TotalAlloc-before.TotalAlloc)/1e6, peakRSS(), n)
+	return nil
+}
+
+type mergedResult struct {
+	micros     int64
+	cpu, alloc float64
+	peak       float64
+	n          int
+}
+
+func runMerged(self string, count int) error {
+	dir, err := os.MkdirTemp("", "hypaxel-merged-bench")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	path, err := tests.WriteMergedInput(dir, count)
+	if err != nil {
+		return err
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%d rows x 10 columns, %d merged ranges, %.1f MB, %s, %s/%s, GOMAXPROCS %d, best of 3 processes\n\n",
+		count, tests.MergedRangeCount(count), float64(info.Size())/(1<<20), runtime.Version(), runtime.GOOS, runtime.GOARCH, runtime.GOMAXPROCS(0))
+	fmt.Println("| Case | Time | CPU time | Allocated | Peak RSS | Result |")
+	fmt.Println("| --- | ---: | ---: | ---: | ---: | ---: |")
+	for i, c := range tests.MergedCases {
+		var best mergedResult
+		for run := range 3 {
+			out, err := exec.Command(self, "--merged-case", strconv.Itoa(i), path).Output()
+			if err != nil {
+				return fmt.Errorf("%s: %w", c.Name, err)
+			}
+			var r mergedResult
+			if _, err := fmt.Sscan(string(out), &r.micros, &r.cpu, &r.alloc, &r.peak, &r.n); err != nil {
+				return fmt.Errorf("%s: %w", c.Name, err)
+			}
+			if run == 0 || r.micros < best.micros {
+				best = r
+			}
+		}
+		fmt.Printf("| %s | %.2f s | %.2f s | %.1f MB | %.0f MB | %d |\n", c.Name, float64(best.micros)/1e6, best.cpu, best.alloc, best.peak, best.n)
+	}
+	return nil
+}
+
 func run() error {
+	if len(os.Args) == 4 && os.Args[1] == "--merged-case" {
+		index, err := strconv.Atoi(os.Args[2])
+		if err != nil || index < 0 || index >= len(tests.MergedCases) {
+			return fmt.Errorf("unknown merged case %q", os.Args[2])
+		}
+		return mergedChild(index, os.Args[3])
+	}
 	if len(os.Args) == 4 && os.Args[1] == "--read-case" {
 		index, err := strconv.Atoi(os.Args[2])
 		if err != nil || index < 0 || index >= len(tests.ReadCases) {
@@ -180,22 +263,25 @@ func run() error {
 	}
 
 	args := os.Args[1:]
-	read := len(args) > 0 && args[0] == "read"
-	if read {
-		args = args[1:]
+	mode := ""
+	if len(args) > 0 && (args[0] == "read" || args[0] == "merged") {
+		mode, args = args[0], args[1:]
 	}
 	count := 100_000
 	if len(args) > 0 {
 		var err error
 		if count, err = strconv.Atoi(args[0]); err != nil || count < 1 {
-			return fmt.Errorf("usage: bench [read] [rows]")
+			return fmt.Errorf("usage: bench [read|merged] [rows]")
 		}
 	}
 	self, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	if read {
+	switch mode {
+	case "merged":
+		return runMerged(self, count)
+	case "read":
 		return runRead(self, count)
 	}
 	fmt.Printf("%d rows x 10 columns, %s, %s/%s\n\n", count, runtime.Version(), runtime.GOOS, runtime.GOARCH)
