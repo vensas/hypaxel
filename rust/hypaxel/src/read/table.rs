@@ -91,6 +91,12 @@ pub(crate) fn is_true(raw: Option<&[u8]>) -> bool {
 
 /// Parses `A1:C10` (or a single cell) into `(first row, first column, last row, last column)`.
 fn parse_range(raw: &[u8]) -> Option<(u32, u32, u32, u32)> {
+    parse_corners(raw).filter(|&(r1, c1, r2, c2)| r1 <= r2 && c1 <= c2)
+}
+
+/// Parses `A1:C10` (or a single cell) into the `(row, column, row, column)` of its two corners, in
+/// the order they are written.
+pub(crate) fn parse_corners(raw: &[u8]) -> Option<(u32, u32, u32, u32)> {
     let raw = raw.trim_ascii();
     let (first, last) = match raw.iter().position(|&b| b == b':') {
         Some(i) => (&raw[..i], &raw[i + 1..]),
@@ -98,7 +104,7 @@ fn parse_range(raw: &[u8]) -> Option<(u32, u32, u32, u32)> {
     };
     let (r1, c1) = parse_cell(first)?;
     let (r2, c2) = parse_cell(last)?;
-    (r1 <= r2 && c1 <= c2).then_some((r1, c1, r2, c2))
+    Some((r1, c1, r2, c2))
 }
 
 fn parse_cell(raw: &[u8]) -> Option<(u32, u32)> {
@@ -132,6 +138,7 @@ mod tests {
         assert_eq!(parse_range(b"A1:C10"), Some((1, 1, 10, 3)));
         assert_eq!(parse_range(b"$B$2:$XFD$1048576"), Some((2, 2, 1_048_576, 16_384)));
         assert_eq!(parse_range(b"d4"), Some((4, 4, 4, 4)));
+        assert_eq!(parse_corners(b"C3:A1"), Some((3, 3, 1, 1)));
         for bad in ["", "A", "1", "A0", "XFE1", "A1048577", "C3:A1", "A1:B", "A1:B2:C3", "1A"] {
             assert_eq!(parse_range(bad.as_bytes()), None, "{bad}");
         }

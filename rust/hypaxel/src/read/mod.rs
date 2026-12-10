@@ -1,5 +1,6 @@
 //! Streaming XLSX reader.
 
+mod merge;
 mod sheet;
 mod sst;
 mod styles;
@@ -14,6 +15,7 @@ use std::io::{BufReader, Read, Seek};
 use std::path::Path;
 use std::sync::Arc;
 
+pub use merge::MergedRange;
 pub use sheet::{Cell, ColumnWidth, Row, Rows, SheetLayout};
 pub use value::{DateKind, ExcelDateTime, Value};
 
@@ -34,6 +36,7 @@ pub struct ReadOptions {
     max_shared_strings_bytes: u64,
     max_tables: usize,
     max_table_bytes: usize,
+    max_merged_ranges: usize,
     max_token_bytes: usize,
     max_row_text_bytes: usize,
     include_empty_rows: bool,
@@ -45,6 +48,7 @@ impl Default for ReadOptions {
             max_shared_strings_bytes: 1 << 30,
             max_tables: 4096,
             max_table_bytes: 64 << 20,
+            max_merged_ranges: 1 << 20,
             max_token_bytes: xml::DEFAULT_MAX_TOKEN,
             max_row_text_bytes: 256 << 20,
             include_empty_rows: false,
@@ -82,6 +86,13 @@ impl ReadOptions {
         self
     }
 
+    /// Most merged ranges read from one worksheet by [`XlsxReader::merged_ranges`] (default
+    /// 1,048,576).
+    pub fn max_merged_ranges(mut self, count: usize) -> Self {
+        self.max_merged_ranges = count;
+        self
+    }
+
     /// Largest single XML token, such as a tag with its attributes or a run of text (default
     /// 16 MiB). Values from 1 to 64 KiB count as 64 KiB, and values above 1 GiB as 1 GiB.
     pub fn max_token_bytes(mut self, bytes: usize) -> Self {
@@ -107,6 +118,7 @@ impl ReadOptions {
         let checks = [
             (self.max_tables, "ReadOptions::max_tables must be at least 1"),
             (self.max_table_bytes, "ReadOptions::max_table_bytes must be at least 1"),
+            (self.max_merged_ranges, "ReadOptions::max_merged_ranges must be at least 1"),
             (self.max_token_bytes, "ReadOptions::max_token_bytes must be at least 1"),
             (self.max_row_text_bytes, "ReadOptions::max_row_text_bytes must be at least 1"),
         ];
@@ -393,6 +405,31 @@ impl<R: Read + Seek> XlsxReader<R> {
         }
         tables.sort_by_key(|t| (t.first_row, t.first_column));
         Ok(tables)
+    }
+
+    /// The merged ranges of the sheet with this name (matched exactly, then ignoring case).
+    pub fn merged_ranges(&mut self, name: &str) -> Result<Vec<MergedRange>> {
+        let index = self.sheet_index(name)?;
+        self.merged_ranges_at(index)
+    }
+
+    /// The merged ranges of the sheet at a 0-based position in [`sheets`](Self::sheets), as the
+    /// ranges that [`Sheet::merge_cells`](crate::Sheet::merge_cells) accepts.
+    ///
+    /// They are read on each call in a pass over the worksheet that skips the cell data; reading
+    /// rows does not touch them, and a damaged merge list does not stop rows from being read. They
+    /// are returned from top to bottom, then left to right. A range stored with its corners
+    /// reversed is normalised and a range of a single cell is left out; a reference that cannot be
+    /// parsed or lies outside the sheet fails with [`Error::Malformed`]. A chart sheet has none.
+    pub fn merged_ranges_at(&mut self, index: usize) -> Result<Vec<MergedRange>> {
+        self.check_index(index)?;
+        let info = &self.meta.sheets[index];
+        let Some(part) = info.part.as_deref().filter(|_| info.kind != SheetKind::Chartsheet) else {
+            return Ok(Vec::new());
+        };
+        let mut package = Package { dir: &self.meta.dir, source: &mut self.source, max_token: self.meta.options.max_token_bytes };
+        let mut xml = package.xml(part)?;
+        merge::parse(&mut xml, self.meta.options.max_merged_ranges)
     }
 
     /// A reader for another handle to the same workbook (e.g. a second `File`), sharing the

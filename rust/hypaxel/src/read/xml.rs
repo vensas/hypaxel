@@ -474,6 +474,47 @@ impl<S: Read> XmlReader<S> {
         }
     }
 
+    /// Skips the rest of the element `name` whose start tag was just read, without tokenising its
+    /// content: only end tags, comments and CDATA sections are recognised, so that a large
+    /// `sheetData` is passed over at the speed of a byte search. An element of the same name nested
+    /// inside it ends the skip early; spreadsheet producers do not nest elements that way.
+    pub fn skip_to_end_of(&mut self, name: &[u8]) -> Result<()> {
+        loop {
+            let lt = self.find(b"<", 0)?.ok_or_else(|| self.unexpected_eof())?;
+            self.pos += lt;
+            if !self.need(2)? {
+                return Err(self.unexpected_eof());
+            }
+            match self.buf[self.pos + 1] {
+                b'/' => {
+                    let close = self.find(b">", 2)?.ok_or_else(|| self.unexpected_eof())?;
+                    let found = local(trim_end(&self.buf[self.pos + 2..self.pos + close])) == name;
+                    self.pos += close + 1;
+                    if found {
+                        self.depth -= 1;
+                        return Ok(());
+                    }
+                }
+                b'!' => {
+                    self.need(9)?;
+                    let rest = &self.buf[self.pos..self.end];
+                    let (open, close) = if rest.starts_with(b"<!--") {
+                        (4, &b"-->"[..])
+                    } else if rest.starts_with(b"<![CDATA[") {
+                        (9, &b"]]>"[..])
+                    } else if rest.starts_with(b"<!DOCTYPE") {
+                        return Err(self.malformed("document type declarations are not allowed"));
+                    } else {
+                        return Err(self.malformed("unexpected markup declaration"));
+                    };
+                    let at = self.find(close, open)?.ok_or_else(|| self.unexpected_eof())?;
+                    self.pos += at + close.len();
+                }
+                _ => self.pos += 1,
+            }
+        }
+    }
+
     /// Appends the decoded text of the element whose start tag was just read and consumes its end
     /// tag. Text inside nested elements is included.
     pub fn read_text_into(&mut self, out: &mut String, excel_escapes: bool) -> Result<()> {
@@ -764,6 +805,25 @@ mod tests {
             let (cell, r) = scan(other);
             assert!(cell.is_none(), "{other}");
             assert_eq!(r.pos, 0);
+        }
+    }
+
+    #[test]
+    fn skips_to_the_end_of_an_element_without_tokenising_it() {
+        let xml = "<w><x:sheetData><row><c t=\"inlineStr\"><is><t>a > b</t></is></c></row><!-- </sheetData> --><c><v><![CDATA[</x:sheetData>]]></v></c></x:sheetData ><m/></w>";
+        let mut r = XmlReader::new(xml.as_bytes(), "t");
+        r.buf = vec![0; 8];
+        assert!(matches!(r.next().unwrap(), Event::Start(t) if t.name == b"w"));
+        assert!(matches!(r.next().unwrap(), Event::Start(t) if t.name == b"sheetData"));
+        r.skip_to_end_of(b"sheetData").unwrap();
+        assert!(matches!(r.next().unwrap(), Event::Empty(t) if t.name == b"m"));
+        assert!(matches!(r.next().unwrap(), Event::End(b"w")));
+        assert!(matches!(r.next().unwrap(), Event::Eof));
+
+        for bad in ["<s><row>", "<s><!-- open", "<s><![CDATA[open", "<s><!DOCTYPE x>", "<s><!ELEMENT x>", "<s><"] {
+            let mut r = XmlReader::new(bad.as_bytes(), "t");
+            r.next().unwrap();
+            assert!(r.skip_to_end_of(b"s").is_err(), "{bad}");
         }
     }
 
