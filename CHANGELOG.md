@@ -16,6 +16,8 @@ Python, Node.js, .NET, Java, Go and PHP).
   not change. A reversed range is normalised, a single-cell range is left out, and a reference that
   cannot be parsed or lies outside the sheet throws `XlsxReadException` (`Malformed`). The new
   option `XlsxReaderOptions.MaxMergedRanges` (default 1,048,576) bounds the ranges of one sheet.
+  The skip stays linear on crafted cell data, including long runs of comments, CDATA sections and
+  processing instructions ([#95](https://github.com/vensas/hypaxel/issues/95)).
 - **Go: merged ranges on read** ([#87](https://github.com/vensas/hypaxel/issues/87)).
   `Reader.MergedRanges(name)` and `MergedRangesAt(index)` return a sheet's merged ranges as
   `MergedRange` values (`FirstRow`, `FirstColumn`, `LastRow`, `LastColumn`, 1-based), the
