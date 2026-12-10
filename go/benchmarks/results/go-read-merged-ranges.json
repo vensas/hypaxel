@@ -1,0 +1,105 @@
+{
+  "id": "go-read-merged-ranges",
+  "language": "go",
+  "group": "Reading",
+  "title": "Go reading merged ranges: 1,000,000 rows",
+  "dataset": "1,000,000 rows × 10 columns with inline strings and a cell reference on every cell, written by the Hypaxel writer, with the first two cells of every tenth row merged: 100,000 merged ranges stored after the cell data, a 71.2 MB file",
+  "method": "go run ./cmd/bench merged 1000000 runs each case in its own process, best of three, with the CPU time of that run (all threads, from getrusage), the bytes it allocated (runtime.MemStats.TotalAlloc) and the peak RSS of the whole process. Both merged-range readers return the 100,000 ranges, which the harness checks. Measured with a load average of 2.4 to 2.9 on the 10-core machine.",
+  "environment": {
+    "hardware": "Apple M1 Max, 10 cores, 64 GB",
+    "os": "macOS 26.6",
+    "runtime": "Go 1.27.4"
+  },
+  "versions": [
+    "excelize 2.11.1"
+  ],
+  "metrics": [
+    {
+      "id": "time",
+      "label": "Time",
+      "unit": "s",
+      "lowerIsBetter": true
+    },
+    {
+      "id": "cpu",
+      "label": "CPU time",
+      "unit": "s",
+      "lowerIsBetter": true
+    },
+    {
+      "id": "allocated",
+      "label": "Allocated",
+      "unit": "MB",
+      "lowerIsBetter": true,
+      "memoryKind": "allocated"
+    },
+    {
+      "id": "rss",
+      "label": "Peak RSS",
+      "unit": "MB",
+      "lowerIsBetter": true,
+      "memoryKind": "peakRss"
+    }
+  ],
+  "chartMetric": "time",
+  "rows": [
+    {
+      "label": "Hypaxel, MergedRanges",
+      "subject": true,
+      "values": {
+        "time": 1.17,
+        "cpu": 1.3,
+        "allocated": 19.0,
+        "rss": 27
+      }
+    },
+    {
+      "label": "Hypaxel, MergedRanges with WithConcurrentInflate(false)",
+      "subject": true,
+      "values": {
+        "time": 1.17,
+        "cpu": 1.17,
+        "allocated": 18.7,
+        "rss": 26
+      }
+    },
+    {
+      "label": "Hypaxel, reading every row (Rows.Next)",
+      "subject": true,
+      "values": {
+        "time": 1.16,
+        "cpu": 2.24,
+        "allocated": 50.6,
+        "rss": 21
+      }
+    },
+    {
+      "label": "excelize, GetMergeCells (without values)",
+      "subject": false,
+      "values": {
+        "time": 70.07,
+        "cpu": 75.2,
+        "allocated": 17894,
+        "rss": 7983
+      }
+    },
+    {
+      "label": "Inflating the worksheet only (archive/zip)",
+      "subject": false,
+      "values": {
+        "time": 1.11,
+        "cpu": 1.12,
+        "allocated": 2.0,
+        "rss": 18
+      }
+    }
+  ],
+  "notes": [
+    "Inflating the worksheet is the floor for any pass over it, and in Go it takes as long as parsing every row on a second core. Skipping the cell data and reading the ranges adds about 0.06 s, so MergedRanges takes as long as reading every row, with about half the CPU time.",
+    "Concurrent inflate does not help here, because the skip runs faster than inflate (about 15 GB/s on decompressed XML).",
+    "The 19 MB allocated are mostly the slice of 100,000 ranges (32 bytes each) and its growth.",
+    "excelize loads the whole worksheet into memory before it returns the ranges."
+  ],
+  "reproduce": "cd go/tests\ngo test -run '^$' -bench MergedRanges -benchmem                          # merged ranges, 100,000 rows\ngo run ./cmd/bench merged 1000000                                        # time, CPU time and peak RSS",
+  "sourcePath": "go/tests/merged.go"
+}

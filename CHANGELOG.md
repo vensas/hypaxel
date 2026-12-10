@@ -16,6 +16,16 @@ Python, Node.js, .NET, Java, Go and PHP).
   not change. A reversed range is normalised, a single-cell range is left out, and a reference that
   cannot be parsed or lies outside the sheet throws `XlsxReadException` (`Malformed`). The new
   option `XlsxReaderOptions.MaxMergedRanges` (default 1,048,576) bounds the ranges of one sheet.
+- **Go: merged ranges on read** ([#87](https://github.com/vensas/hypaxel/issues/87)).
+  `Reader.MergedRanges(name)` and `MergedRangesAt(index)` return a sheet's merged ranges as
+  `MergedRange` values (`FirstRow`, `FirstColumn`, `LastRow`, `LastColumn`, 1-based), the
+  arguments `Sheet.MergeCells` takes, from top to bottom, then left to right. Each call reads the
+  worksheet part once more and skips the cell data without parsing it: 1.17 s for 1M rows, as long
+  as reading every row (Go's inflate is the floor, 1.11 s) at about half the CPU time, against
+  70 s and 8 GB for excelize's `GetMergeCells`. Reading rows does not change. A reversed range is
+  normalised, a single-cell range is left out, and a reference that cannot be parsed or lies
+  outside the sheet returns `ErrMalformed`. The new option `WithMaxMergedRanges` (default
+  1,048,576) bounds the ranges of one sheet.
 - **Column visibility on read (.NET, Rust, Python, Node.js, Go, Java)**
   ([#39](https://github.com/vensas/hypaxel/issues/39)). Excel does not show a column with a width
   of 0 even without the hidden flag. Readers now report such a column as not visible, and still
