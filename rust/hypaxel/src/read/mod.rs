@@ -367,7 +367,9 @@ impl<R: Read + Seek> XlsxReader<R> {
     ///
     /// Tables live in their own parts, which are read on each call; reading rows does not touch
     /// them. They are returned from top to bottom, then left to right, whatever order the file
-    /// lists them in. A part that the sheet references more than once is read once. A table style that is not one
+    /// lists them in. A part that the sheet references more than once is read once. A relationship to
+    /// a table part that is missing from the package is skipped, while a table part that exists but
+    /// is malformed fails with [`Error::Malformed`] naming the part. A table style that is not one
     /// of Excel's built-in styles is reported as [`TableStyle::Custom`](crate::TableStyle::Custom).
     pub fn tables_at(&mut self, index: usize) -> Result<Vec<Table>> {
         self.check_index(index)?;
@@ -382,7 +384,7 @@ impl<R: Read + Seek> XlsxReader<R> {
             return Err(Error::LimitExceeded(format!("{part} has more than {max_tables} tables (ReadOptions::max_tables)")));
         }
         let mut seen = HashSet::new();
-        targets.retain(|target| seen.insert(*target));
+        targets.retain(|target| seen.insert(*target) && package.dir.find(target).is_some());
         let mut tables = Vec::with_capacity(targets.len());
         let mut budget = self.meta.options.max_table_bytes;
         for target in targets {

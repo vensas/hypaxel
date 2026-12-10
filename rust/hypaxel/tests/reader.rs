@@ -578,13 +578,25 @@ fn rejects_damaged_table_parts() {
     );
     assert!(matches!(reader(&many).tables_at(0), Err(Error::LimitExceeded(_))));
 
+    let stale = r#"<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/table" Target="../tables/table2.xml"/>"#;
+    let damaged_next_to_missing = single_sheet(
+        r#"<worksheet><sheetData/></worksheet>"#,
+        "",
+        &[
+            ("xl/worksheets/_rels/sheet1.xml.rels", format!("<Relationships>{stale}{TABLE_REL}</Relationships>").as_str()),
+            ("xl/tables/table1.xml", r#"<table name="T"/>"#),
+        ],
+    );
+    let err = reader(&damaged_next_to_missing).tables_at(0).unwrap_err();
+    assert!(matches!(&err, Error::Malformed { part, .. } if part == "xl/tables/table1.xml"), "{err}");
+
     let dangling = single_sheet(
         r#"<worksheet><sheetData/></worksheet>"#,
         "",
         &[("xl/worksheets/_rels/sheet1.xml.rels", format!("<Relationships>{TABLE_REL}</Relationships>").as_str())],
     );
     let mut reader = reader(&dangling);
-    assert!(matches!(reader.tables_at(0), Err(Error::Malformed { .. })));
+    assert_eq!(reader.tables_at(0).unwrap(), []);
     assert!(reader.worksheet_at(0).unwrap().next_row().unwrap().is_none());
 
     let cols = r#"<col min="1" max="1" width="1"/>"#.repeat(16_385);
@@ -683,6 +695,25 @@ fn reads_tables_rows_and_layout_saved_by_excel() {
             (8, 2, 0, false, false, None),
         ]
     );
+}
+
+/// `testdata/reader/excel-missing-table.xlsx` is `excel.xlsx` without the part of its second table,
+/// whose relationship stays.
+#[test]
+fn reads_the_tables_next_to_a_missing_table_part() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../testdata/reader/excel-missing-table.xlsx");
+    let mut reader = XlsxReader::open(path).unwrap();
+    let orders = Table::new(1, 1, 4, 3)
+        .name("Orders")
+        .columns(["Product", "Units & more", "Price"])
+        .style(TableStyle::Dark(3))
+        .row_stripes(false)
+        .column_stripes(true)
+        .highlight_first_column(true)
+        .highlight_last_column(true);
+    assert_eq!(reader.tables("Orders").unwrap(), [orders]);
+    assert!(reader.tables("Plain").unwrap().is_empty());
+    assert_eq!(reader.worksheet("Orders").unwrap().next_row().unwrap().unwrap().len(), 3);
 }
 
 /// `testdata/reader/libreoffice.xlsx` is the same workbook saved by LibreOffice Calc, which drops
