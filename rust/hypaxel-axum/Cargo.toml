@@ -22,7 +22,7 @@ tokio-util = { version = "0.7.20", default-features = false, features = ["io"] }
 
 [dev-dependencies]
 axum = "0.8.9"
-calamine = "0.38.0"
+calamine = "0.39.0"
 chrono = { version = "0.4.45", features = ["serde"] }
 futures-util = "0.3.34"
 http-body-util = "0.1.5"
