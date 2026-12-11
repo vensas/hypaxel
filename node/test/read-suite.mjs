@@ -754,6 +754,64 @@ export function defineReadSuite(label, api) {
     )
   })
 
+  for (const producer of ['excel', 'libreoffice']) {
+    test(`reads merged ranges saved by ${producer}`, async () => {
+      // Excel keeps the file's unsorted order, LibreOffice sorts; both read the same.
+      const bytes = await readFile(new URL(`../../testdata/reader/${producer}-merges.xlsx`, import.meta.url))
+      const book = openWorkbookSync(bytes)
+      const range = (firstRow, firstColumn, lastRow, lastColumn) => ({ firstRow, firstColumn, lastRow, lastColumn })
+      assert.deepEqual(book.mergedRanges('Sales'), [range(1, 1, 1, 7), range(2, 2, 2, 4), range(2, 5, 2, 7)])
+      assert.deepEqual(book.mergedRanges(1), [range(1, 1, 4, 1), range(1, 4, 3, 6), range(6, 2, 6, 3)])
+      assert.deepEqual(book.mergedRanges(), book.mergedRanges('sales'))
+      assert.ok(Object.isFrozen(book.mergedRanges()[0]))
+      assert.equal(book.tables('Sales').length, 1)
+      assert.notEqual(book.rows('Sales').toArray()[0][0], null)
+      assert.throws(() => book.mergedRanges('Missing'), (e) => e instanceof XlsxError && /no worksheet/.test(e.message))
+      assert.throws(() => book.mergedRanges(2), XlsxError)
+    })
+  }
+
+  test('reads the merged title of a workbook exported by numbers', async () => {
+    const bytes = await readFile(new URL('../../testdata/reader/numbers.xlsx', import.meta.url))
+    assert.deepEqual(openWorkbookSync(bytes).mergedRanges(), [{ firstRow: 2, firstColumn: 1, lastRow: 2, lastColumn: 5 }])
+  })
+
+  test('writes merged ranges read from a workbook', async () => {
+    const source = openWorkbookSync(await readFile(new URL('../../testdata/reader/excel-merges.xlsx', import.meta.url)))
+    const merges = source.sheetNames.map((name) => [name, source.mergedRanges(name)])
+    const writer = new Writer()
+    for (const [name, ranges] of merges) {
+      const sheet = writer.addWorksheet(name)
+      for (const r of ranges) sheet.mergeCells(r.firstRow, r.firstColumn, r.lastRow, r.lastColumn)
+    }
+    const copy = openWorkbookSync(writer.finish())
+    assert.deepEqual(copy.sheetNames.map((name) => [name, copy.mergedRanges(name)]), merges)
+  })
+
+  test('normalises reversed merged ranges, skips single cells and applies maxMergedRanges', async () => {
+    const sheet = (mergeCells) =>
+      sheetPackage(`<worksheet><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>${mergeCells}<pageMargins left="0.7"/></worksheet>`)
+    const bytes = await sheet('<mergeCells count="4"><mergeCell ref="C5:A1"/><mergeCell ref="B7"/><mergeCell ref="D2:D2"/><mergeCell ref="A9:B9"/></mergeCells>')
+    assert.deepEqual(openWorkbookSync(bytes).mergedRanges(), [
+      { firstRow: 1, firstColumn: 1, lastRow: 5, lastColumn: 3 },
+      { firstRow: 9, firstColumn: 1, lastRow: 9, lastColumn: 2 },
+    ])
+    assert.deepEqual(openWorkbookSync(bytes).rows().toArray(), [[1]])
+    assert.equal(openWorkbookSync(bytes, { maxMergedRanges: 2 }).mergedRanges().length, 2)
+    assert.throws(
+      () => openWorkbookSync(bytes, { maxMergedRanges: 1 }).mergedRanges(),
+      (e) => e instanceof XlsxError && /maxMergedRanges/.test(e.message) && !/ReadOptions/.test(e.message),
+    )
+    for (const value of [0, -1, Number.NaN]) {
+      assert.throws(() => openWorkbookSync(bytes, { maxMergedRanges: value }), (e) => e instanceof XlsxError && /maxMergedRanges/.test(e.message))
+    }
+
+    assert.deepEqual(openWorkbookSync(await sheet('')).mergedRanges(), [])
+    const damaged = openWorkbookSync(await sheet('<mergeCells><mergeCell ref="nonsense"/></mergeCells>'))
+    assert.throws(() => damaged.mergedRanges(), (e) => e instanceof XlsxError && /merged range/.test(e.message))
+    assert.deepEqual(damaged.rows().toArray(), [[1]])
+  })
+
   test('applies configured limits', async () => {
     const text = 'x'.repeat(100_000)
     const cell = `<c t="inlineStr"><is><t>${text}</t></is></c>`
