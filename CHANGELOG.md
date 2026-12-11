@@ -112,6 +112,14 @@ Python, Node.js, .NET, Java, Go and PHP).
   check and one worksheet-part check. New tests pin their errors: an index out of range, a sheet
   without a worksheet relationship and a missing worksheet part.
 
+### Fixed
+
+- **.NET: merged ranges that start in the same cell keep the file's order**
+  ([#106](https://github.com/vensas/hypaxel/issues/106)). `XlsxReader.GetMergedRanges` sorted
+  with an unstable sort, so overlapping ranges that start in the same cell (only crafted files
+  have them; Excel does not allow overlapping merges) could come back in another order. They now
+  keep the order of the file, as in Rust, Go and Java. Other results do not change.
+
 ## 0.5.0 (2026-11-22)
 
 ### Added

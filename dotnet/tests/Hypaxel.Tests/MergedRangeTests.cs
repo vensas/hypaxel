@@ -85,6 +85,22 @@ public class MergedRangeTests
         Assert.Equal([new(1, 1, 5, 3), new(2, 1, 3, 2), new(10, 1, 10, 2)], reader.GetMergedRanges(0));
     }
 
+    [Fact]
+    public void KeepsTheFileOrderOfRangesThatStartInTheSameCell()
+    {
+        MergedRange[] sameStart =
+        [
+            new(1, 1, 2, 2), new(1, 1, 1, 3), new(1, 1, 3, 1),
+            .. Enumerable.Range(1, 40).Select(i => new MergedRange(1, 1, (i * 13 % 41) + 2, (i * 7 % 41) + 2)),
+        ];
+        MergedRange[] later = [new(2, 3, 2, 4), new(5, 1, 5, 2), new(1, 2, 1, 4)];
+        var merges = string.Concat(later.Take(2).Concat(sameStart.Take(20)).Concat(later.Skip(2)).Concat(sameStart.Skip(20))
+            .Select(r => $"""<mergeCell ref="{CellReference.ToRange(r.FirstRow, r.FirstColumn, r.LastRow, r.LastColumn)}"/>"""));
+
+        using var reader = Reader(SheetWithMerges(merges));
+        Assert.Equal([.. sameStart, later[2], later[0], later[1]], reader.GetMergedRanges(0));
+    }
+
     [Theory]
     [InlineData("""<mergeCell/>""")]
     [InlineData("""<mergeCell ref=""/>""")]
