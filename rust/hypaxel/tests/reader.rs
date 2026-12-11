@@ -1145,3 +1145,165 @@ fn applies_configured_limits() {
     let err = first_row(ReadOptions::new().max_row_text_bytes(199_999)).unwrap_err();
     assert!(matches!(&err, Error::LimitExceeded(m) if m.contains("max_row_text_bytes")), "{err}");
 }
+
+fn merged(ranges: &[MergedRange]) -> Vec<(u32, u32, u32, u32)> {
+    ranges.iter().map(|m| (m.first_row(), m.first_column(), m.last_row(), m.last_column())).collect()
+}
+
+fn testdata(name: &str) -> String {
+    format!("{}/../../testdata/reader/{name}", env!("CARGO_MANIFEST_DIR"))
+}
+
+/// `excel-merges.xlsx` lists each sheet's merges out of order, `libreoffice-merges.xlsx` sorted;
+/// both read the same.
+#[test]
+fn reads_merged_ranges_saved_by_excel_libreoffice_and_numbers() {
+    for file in ["excel-merges.xlsx", "libreoffice-merges.xlsx"] {
+        let mut reader = XlsxReader::open(testdata(file)).unwrap();
+        assert_eq!(merged(&reader.merged_ranges("Sales").unwrap()), [(1, 1, 1, 7), (2, 2, 2, 4), (2, 5, 2, 7)], "{file}");
+        assert_eq!(merged(&reader.merged_ranges_at(1).unwrap()), [(1, 1, 4, 1), (1, 4, 3, 6), (6, 2, 6, 3)], "{file}");
+        assert_eq!(reader.tables("Sales").unwrap().len(), 1, "{file}: the merges sit above a table");
+        let mut rows = reader.worksheet("Sales").unwrap();
+        assert_eq!(rows.next_row().unwrap().unwrap().number(), 1, "{file}: rows still read after merged_ranges");
+        assert!(matches!(reader.merged_ranges("Missing"), Err(Error::SheetNotFound(_))));
+        assert!(matches!(reader.merged_ranges_at(2), Err(Error::SheetNotFound(_))));
+    }
+
+    let mut reader = XlsxReader::open(testdata("numbers.xlsx")).unwrap();
+    assert_eq!(merged(&reader.merged_ranges_at(0).unwrap()), [(2, 1, 2, 5)]);
+    assert_eq!(merged(&reader.merged_ranges("table and chart").unwrap()), [(2, 1, 2, 5)]);
+}
+
+#[test]
+fn writes_merged_ranges_read_from_a_workbook_and_reads_them_back() {
+    let mut source = XlsxReader::open(testdata("excel-merges.xlsx")).unwrap();
+    let names: Vec<String> = source.sheet_names().map(str::to_string).collect();
+    let sheets: Vec<(String, Vec<MergedRange>)> =
+        names.into_iter().map(|name| (name.clone(), source.merged_ranges(&name).unwrap())).collect();
+    assert!(sheets.iter().all(|(_, ranges)| !ranges.is_empty()));
+
+    let bytes = write(|w| {
+        for (name, ranges) in &sheets {
+            let mut sheet = w.add_worksheet(name)?;
+            for m in ranges {
+                sheet.merge_cells(m.first_row(), m.first_column(), m.last_row(), m.last_column())?;
+            }
+        }
+        Ok(())
+    });
+    let mut copy = reader(&bytes);
+    for (name, ranges) in &sheets {
+        assert_eq!(&copy.merged_ranges(name).unwrap(), ranges, "{name}");
+    }
+}
+
+fn merges_sheet(merge_cells: &str) -> Vec<u8> {
+    single_sheet(
+        &format!(
+            r#"<worksheet><sheetData><row r="1"><c r="A1"><v>1</v></c></row><row r="2"><c r="A2"><v>2</v></c></row></sheetData>{merge_cells}<pageMargins left="0.7"/></worksheet>"#
+        ),
+        "",
+        &[],
+    )
+}
+
+#[test]
+fn normalises_reversed_skips_single_cell_and_rejects_invalid_merged_ranges() {
+    let bytes = merges_sheet(
+        r#"<x:mergeCells xmlns:x="urn:x" count="5"><x:mergeCell ref="C3:A1"/><x:mergeCell ref="B5"/><x:mergeCell ref="$D$9:$D$9"/><x:mergeCell ref=" E7:D8 "></x:mergeCell><x:mergeCell ref="A10:B10"><x:extLst/></x:mergeCell></x:mergeCells>"#,
+    );
+    assert_eq!(merged(&reader(&bytes).merged_ranges("S").unwrap()), [(1, 1, 3, 3), (7, 4, 8, 5), (10, 1, 10, 2)]);
+
+    for bad in ["A1:", "A0:B2", "A1:XFE1", "A1:A1048577", "1A:B2", "A1:B2:C3", ""] {
+        let bytes = merges_sheet(&format!(r#"<mergeCells><mergeCell ref="{bad}"/></mergeCells>"#));
+        let err = reader(&bytes).merged_ranges("S").unwrap_err();
+        assert!(
+            matches!(&err, Error::Malformed { part, message } if part == "xl/worksheets/sheet1.xml" && message.contains("merged range")),
+            "{bad}: {err}"
+        );
+    }
+    let err = reader(&merges_sheet("<mergeCells><mergeCell/></mergeCells>")).merged_ranges("S").unwrap_err();
+    assert!(matches!(err, Error::Malformed { .. }), "{err}");
+
+    let empty = single_sheet("<worksheet><sheetData/></worksheet>", "", &[]);
+    assert!(reader(&empty).merged_ranges("S").unwrap().is_empty());
+    let bare = single_sheet("<worksheet/>", "", &[]);
+    assert!(reader(&bare).merged_ranges("S").unwrap().is_empty());
+}
+
+#[test]
+fn rejects_more_merged_ranges_than_the_limit() {
+    let open = |bytes: &[u8], options: ReadOptions| XlsxReader::with_options(Cursor::new(bytes.to_vec()), &options).unwrap();
+    let three = merges_sheet(
+        r#"<mergeCells><mergeCell ref="A1:B1"/><mergeCell ref="A2:A2"/><mergeCell ref="A3:B3"/><mergeCell ref="A4:B4"/></mergeCells>"#,
+    );
+    assert_eq!(open(&three, ReadOptions::new().max_merged_ranges(3)).merged_ranges_at(0).unwrap().len(), 3, "single cells do not count");
+    let err = open(&three, ReadOptions::new().max_merged_ranges(2)).merged_ranges_at(0).unwrap_err();
+    assert!(matches!(&err, Error::LimitExceeded(m) if m.contains("ReadOptions::max_merged_ranges")), "{err}");
+    let err = XlsxReader::with_options(Cursor::new(three), &ReadOptions::new().max_merged_ranges(0)).unwrap_err();
+    assert!(matches!(&err, Error::InvalidArgument(m) if m.contains("max_merged_ranges")), "{err}");
+
+    let mut cells = String::with_capacity(32 << 20);
+    for row in 1..=1_048_576u32 {
+        use std::fmt::Write;
+        write!(cells, r#"<mergeCell ref="A{row}:B{row}"/>"#).unwrap();
+    }
+    let at_limit = stored_single_sheet(&format!("<worksheet><sheetData/><mergeCells>{cells}</mergeCells></worksheet>"));
+    assert_eq!(reader(&at_limit).merged_ranges_at(0).unwrap().len(), 1_048_576, "the default allows 1,048,576");
+    cells.push_str(r#"<mergeCell ref="C1:D1"/>"#);
+    let over = stored_single_sheet(&format!("<worksheet><sheetData/><mergeCells>{cells}</mergeCells></worksheet>"));
+    assert!(matches!(reader(&over).merged_ranges_at(0), Err(Error::LimitExceeded(_))), "the default rejects 1,048,577");
+}
+
+#[test]
+fn reads_every_row_of_a_sheet_whose_merge_list_is_malformed() {
+    for merge_cells in [
+        r#"<mergeCells><mergeCell ref="not a range"/></mergeCells>"#,
+        r#"<mergeCells><mergeCell ref="A1:B1"/><mergeCell ref="A1:B1048577"/></mergeCells>"#,
+        r#"<mergeCells><mergeCell ref="A1:B1">"#,
+    ] {
+        let bytes = merges_sheet(merge_cells);
+        assert_eq!(dump(&bytes, "S"), [(1, vec!["1".to_string()]), (2, vec!["2".to_string()])], "{merge_cells}");
+        let mut book = reader(&bytes);
+        let mut rows = book.worksheet_at(0).unwrap();
+        rows.layout().unwrap();
+        while rows.next_row().unwrap().is_some() {}
+        assert!(matches!(book.merged_ranges_at(0), Err(Error::Malformed { .. })), "{merge_cells}");
+    }
+}
+
+#[test]
+fn reports_a_missing_worksheet_part_and_gives_chart_sheets_no_merged_ranges() {
+    let workbook = r#"<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Gone" sheetId="1" r:id="rId1"/><sheet name="Chart" sheetId="2" r:id="rId2"/><sheet name="NoRel" sheetId="3"/></sheets></workbook>"#;
+    let rels = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chartsheet" Target="chartsheets/sheet1.xml"/></Relationships>"#;
+    let bytes = package(&[("_rels/.rels", ROOT_RELS), ("xl/workbook.xml", workbook), ("xl/_rels/workbook.xml.rels", rels)]);
+    let mut book = reader(&bytes);
+    let err = book.merged_ranges("Gone").unwrap_err();
+    assert!(
+        matches!(&err, Error::Malformed { part, message } if part == "xl/worksheets/sheet1.xml" && message.contains("missing")),
+        "{err}"
+    );
+    let err = book.merged_ranges("NoRel").unwrap_err();
+    assert!(matches!(&err, Error::Malformed { part, .. } if part == "xl/workbook.xml"), "{err}");
+    assert!(book.merged_ranges("Chart").unwrap().is_empty());
+}
+
+#[test]
+fn skips_the_cell_data_of_a_large_written_sheet() {
+    let bytes = write(|w| {
+        let mut sheet = w.add_worksheet("Data")?;
+        sheet.merge_cells(1, 1, 1, 3)?;
+        for i in 0..20_000 {
+            sheet.add_row((r#"text </sheetData> & <mergeCell ref="A1:Z9"/>"#, i as f64 * 0.5))?;
+        }
+        sheet.merge_cells(20_000, 2, 20_001, 3)?;
+        Ok(())
+    });
+    assert_eq!(merged(&reader(&bytes).merged_ranges_at(0).unwrap()), [(1, 1, 1, 3), (20_000, 2, 20_001, 3)]);
+}
+
+#[test]
+fn keeps_the_file_order_of_merged_ranges_that_start_in_the_same_cell() {
+    let bytes = merges_sheet(r#"<mergeCells><mergeCell ref="B2:C2"/><mergeCell ref="A1:A3"/><mergeCell ref="B2:B4"/></mergeCells>"#);
+    assert_eq!(merged(&reader(&bytes).merged_ranges("S").unwrap()), [(1, 1, 3, 1), (2, 2, 2, 3), (2, 2, 4, 2)]);
+}

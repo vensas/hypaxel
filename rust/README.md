@@ -134,6 +134,15 @@ fn main() -> hypaxel::Result<()> {
   a table can be read but not written. A table relationship whose part is missing from the
   package is skipped and the sheet's other tables are returned; a table part that exists but is
   damaged gives `Error::Malformed` naming the part.
+- **Merged ranges:** `reader.merged_ranges("Orders")?` (or `merged_ranges_at(0)`) returns the
+  sheet's merged ranges as `MergedRange` values (`first_row()`, `first_column()`, `last_row()`,
+  `last_column()`, 1-based), the arguments that `merge_cells` takes, from top to bottom, then left
+  to right. The file stores them after the rows, so each call decompresses the worksheet once more
+  and skips the cell data without parsing it; reading rows does not look at them, and a damaged
+  merge list does not stop rows from being read. A range stored reversed (`C5:A1`) is returned as
+  `A1:C5`, and a range of a single cell is left out. A reference that cannot be parsed or lies
+  outside the sheet gives `Error::Malformed`. `ReadOptions::max_merged_ranges` (default 1,048,576)
+  bounds the ranges of one sheet. A chart sheet has none.
 - **Rows and columns:** each `Row` has `outline_level()`, `is_hidden()`, `is_collapsed()` and
   `height()` (`None` when the row stores no height). `rows.layout()?` gives the `SheetLayout`:
   `column_widths()` (runs of columns with a first column, last column, width and hidden flag,
@@ -155,8 +164,7 @@ fn main() -> hypaxel::Result<()> {
   }
   ```
 
-Not read (yet): formulas' text, styles beyond date detection, merged ranges, comments and
-hyperlinks.
+Not read (yet): formulas' text, styles beyond date detection, comments and hyperlinks.
 
 ## Serde records
 
@@ -350,6 +358,30 @@ parser. Row buffers are reused, so reading allocates nothing per cell.
 ```bash
 cargo run --release -p hypaxel --example read_bench -- generate data.xlsx 1000000 inline
 cargo run --release -p hypaxel --example read_bench -- hypaxel data.xlsx     # or calamine, calamine-stream
+```
+
+#### Merged ranges
+
+The same 1M rows with inline strings, with the first two cells of every tenth row merged: 100,000
+merged ranges stored after the cell data, a 49.9 MB file. Each case runs in its own process under
+`/usr/bin/time -l`, best of three. calamine 0.39, Rust 1.100 `--release`, on the M1 Max (10 cores);
+the load average was 24.2–26.0 during the run (other sessions running). Both merged-range
+readers return the same 100,000 ranges, which the checksum shows.
+
+| Case | Time | Peak RSS |
+| --- | ---: | ---: |
+| **hypaxel** `merged_ranges_at` | **0.22 s** | **8.6 MB** |
+| hypaxel, reading every row (`next_row`) | 0.75 s | 6.9 MB |
+| calamine `merge_cells_by_sheet_name` | 1.70 s | 8.9 MB |
+| calamine `worksheet_cells_reader`, every cell | 2.20 s | 7.3 MB |
+
+`merged_ranges_at` decompresses the worksheet (350 MB of XML) and searches it for the end of the
+cell data instead of parsing each cell, so it takes less than a third of the time of reading every
+row. calamine reads every XML event of the worksheet with quick-xml until it reaches the merge list.
+
+```bash
+cargo run --release -p hypaxel --example read_bench -- generate-merges merged.xlsx 1000000
+cargo run --release -p hypaxel --example read_bench -- hypaxel-merges merged.xlsx    # or calamine-merges, hypaxel, calamine-stream
 ```
 
 ### Why it's fast

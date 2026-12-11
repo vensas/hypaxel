@@ -38,6 +38,17 @@ Python, Node.js, .NET, Java, Go and PHP).
   and a reference that cannot be parsed or lies outside the sheet throws `XlsxException`
   (`MALFORMED`). The new option `ReadOptions.maxMergedRanges` (default 1,048,576) bounds the
   ranges of one sheet. The Java benchmarks gain `merged.sh`.
+- **Rust: merged ranges on read** ([#83](https://github.com/vensas/hypaxel/issues/83)).
+  `XlsxReader::merged_ranges(name)` and `merged_ranges_at(index)` return a sheet's merged ranges as
+  `MergedRange` values (`first_row()`, `first_column()`, `last_row()`, `last_column()`, 1-based),
+  the arguments `Sheet::merge_cells` takes, from top to bottom, then left to right. Each call reads
+  the worksheet part once more and skips the cell data without parsing it, in linear time also on
+  crafted input: 0.22 s for 1M rows, against 0.75 s to read every row and 1.70 s for calamine's
+  `merge_cells_by_sheet_name`. Reading rows does not change. A reversed range is normalised, a
+  single-cell range is left out, and a reference that cannot be parsed or lies outside the sheet
+  returns `Error::Malformed`. The new option `ReadOptions::max_merged_ranges` (default 1,048,576)
+  bounds the ranges of one sheet. The reader benchmark gains `generate-merges`, `hypaxel-merges`
+  and `calamine-merges`. Python and Node.js do not expose it yet.
 - **Column visibility on read (.NET, Rust, Python, Node.js, Go, Java)**
   ([#39](https://github.com/vensas/hypaxel/issues/39)). Excel does not show a column with a width
   of 0 even without the hidden flag. Readers now report such a column as not visible, and still
