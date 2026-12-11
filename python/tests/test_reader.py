@@ -525,3 +525,59 @@ def test_applies_configured_limits():
         wb.tables()
     with hypaxel.open_workbook(tables, max_table_bytes=10) as wb, pytest.raises(XlsxError, match="max_table_bytes"):
         wb.tables()
+
+
+@pytest.mark.parametrize("producer", ["excel", "libreoffice"])
+def test_reads_merged_ranges_saved_by_other_applications(producer):
+    # Excel keeps the file's (unsorted) order, LibreOffice sorts; both read the same.
+    with hypaxel.open_workbook(os.path.join(TESTDATA, f"{producer}-merges.xlsx")) as wb:
+        assert wb.merged_ranges("Sales") == [(1, 1, 1, 7), (2, 2, 2, 4), (2, 5, 2, 7)]
+        assert wb.merged_ranges(1) == [(1, 1, 4, 1), (1, 4, 3, 6), (6, 2, 6, 3)]
+        assert wb.merged_ranges() == wb.merged_ranges("sales")
+        assert len(wb.tables("Sales")) == 1
+        assert next(iter(wb.rows("Sales")))[0] is not None
+        with pytest.raises(XlsxError, match='no worksheet "Missing"'):
+            wb.merged_ranges("Missing")
+        with pytest.raises(XlsxError, match="no worksheet at index 2"):
+            wb.merged_ranges(2)
+    with hypaxel.open_workbook(os.path.join(TESTDATA, "numbers.xlsx")) as wb:
+        assert wb.merged_ranges() == [(2, 1, 2, 5)]
+
+
+def test_writes_merged_ranges_read_from_a_workbook():
+    with hypaxel.open_workbook(os.path.join(TESTDATA, "excel-merges.xlsx")) as wb:
+        sheets = {name: wb.merged_ranges(name) for name in wb.sheet_names}
+
+    def fill(w):
+        for name, ranges in sheets.items():
+            ws = w.add_worksheet(name)
+            for merged in ranges:
+                ws.merge_cells(*merged)
+
+    with hypaxel.open_workbook(build(fill)) as wb:
+        assert {name: wb.merged_ranges(name) for name in wb.sheet_names} == sheets
+
+
+def _merges_sheet(merge_cells: str) -> bytes:
+    return _sheet_package(f'<worksheet><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>{merge_cells}<pageMargins left="0.7"/></worksheet>')
+
+
+def test_merged_ranges_are_normalised_skipped_and_limited():
+    data = _merges_sheet('<mergeCells count="4"><mergeCell ref="C5:A1"/><mergeCell ref="B7"/><mergeCell ref="D2:D2"/><mergeCell ref="A9:B9"/></mergeCells>')
+    with hypaxel.open_workbook(data) as wb:
+        assert wb.merged_ranges() == [(1, 1, 5, 3), (9, 1, 9, 2)]
+        assert hypaxel.read_rows(data) == [[1]]
+    with hypaxel.open_workbook(data, max_merged_ranges=2) as wb:
+        assert len(wb.merged_ranges()) == 2
+    with hypaxel.open_workbook(data, max_merged_ranges=1) as wb, pytest.raises(XlsxError, match="max_merged_ranges"):
+        wb.merged_ranges()
+    for value in [0, -1]:
+        with pytest.raises(ValueError, match="max_merged_ranges must be at least 1"):
+            hypaxel.open_workbook(data, max_merged_ranges=value)
+
+    with hypaxel.open_workbook(_merges_sheet("")) as wb:
+        assert wb.merged_ranges() == []
+    with hypaxel.open_workbook(_merges_sheet('<mergeCells><mergeCell ref="nonsense"/></mergeCells>')) as wb:
+        with pytest.raises(XlsxError, match="merged range"):
+            wb.merged_ranges()
+        assert list(wb.rows()) == [[1]]

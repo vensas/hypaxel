@@ -1,0 +1,64 @@
+{
+  "id": "python-read-merged-ranges",
+  "language": "python",
+  "group": "Reading",
+  "title": "Python reading merged ranges: 1,000,000 rows",
+  "dataset": "1,000,000 rows x 10 columns with inline strings, written by the Hypaxel writer, with the first two cells of every tenth row merged: 100,000 merged ranges stored after the cell data, a 53.7 MB file",
+  "method": "benchmarks/merged_bench.py runs each case in its own process, best of three; peak RSS covers the whole process; imports are not timed. Both merged-range readers return the same 100,000 ranges, which the printed checksum shows. Measured with a load average of 29-32 on the 10-core machine (other sessions running).",
+  "environment": {
+    "hardware": "Apple M1 Max, 10 cores",
+    "os": "macOS 26.6",
+    "runtime": "Python 3.12"
+  },
+  "versions": [
+    "python-calamine 0.10.0"
+  ],
+  "metrics": [
+    {
+      "id": "time",
+      "label": "Time",
+      "unit": "s",
+      "lowerIsBetter": true
+    },
+    {
+      "id": "rss",
+      "label": "Peak RSS",
+      "unit": "MB",
+      "lowerIsBetter": true,
+      "memoryKind": "peakRss"
+    }
+  ],
+  "chartMetric": "time",
+  "rows": [
+    {
+      "label": "hypaxel merged_ranges",
+      "subject": true,
+      "values": {
+        "time": 0.27,
+        "rss": 41
+      }
+    },
+    {
+      "label": "hypaxel iter_rows, every row",
+      "subject": false,
+      "values": {
+        "time": 2.13,
+        "rss": 23
+      }
+    },
+    {
+      "label": "python-calamine merged_cell_ranges",
+      "subject": false,
+      "values": {
+        "time": 5.56,
+        "rss": 809
+      }
+    }
+  ],
+  "notes": [
+    "merged_ranges decompresses the worksheet and searches it for the end of the cell data instead of parsing each cell.",
+    "python-calamine has no call that reads only the merged ranges: get_sheet_by_index loads every cell of the sheet into memory first."
+  ],
+  "reproduce": "uv pip install python-calamine\npython benchmarks/merged_bench.py 1000000",
+  "sourcePath": "python/benchmarks"
+}

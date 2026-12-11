@@ -224,6 +224,7 @@ impl Reader {
         include_empty_rows = false,
         max_tables = 4096,
         max_table_bytes = 64 << 20,
+        max_merged_ranges = 1 << 20,
         max_token_bytes = 16 << 20,
         max_row_text_bytes = 256 << 20,
     ))]
@@ -235,6 +236,7 @@ impl Reader {
         include_empty_rows: bool,
         max_tables: i64,
         max_table_bytes: i64,
+        max_merged_ranges: i64,
         max_token_bytes: i64,
         max_row_text_bytes: i64,
     ) -> PyResult<Self> {
@@ -244,9 +246,10 @@ impl Reader {
             }
             Ok(usize::try_from(value).unwrap_or(usize::MAX))
         };
-        let (max_tables, max_table_bytes, max_token_bytes, max_row_text_bytes) = (
+        let (max_tables, max_table_bytes, max_merged_ranges, max_token_bytes, max_row_text_bytes) = (
             limit(max_tables, "max_tables")?,
             limit(max_table_bytes, "max_table_bytes")?,
+            limit(max_merged_ranges, "max_merged_ranges")?,
             limit(max_token_bytes, "max_token_bytes")?,
             limit(max_row_text_bytes, "max_row_text_bytes")?,
         );
@@ -256,6 +259,7 @@ impl Reader {
             .include_empty_rows(include_empty_rows)
             .max_tables(max_tables)
             .max_table_bytes(max_table_bytes)
+            .max_merged_ranges(max_merged_ranges)
             .max_token_bytes(max_token_bytes)
             .max_row_text_bytes(max_row_text_bytes);
         let handle = origin.open();
@@ -333,6 +337,17 @@ impl Reader {
                 Ok(d)
             })
             .collect()
+    }
+
+    /// The merged ranges of a sheet (name or 0-based index) as ``(first_row, first_col, last_row,
+    /// last_col)`` tuples (1-based), the arguments :meth:`Worksheet.merge_cells` takes, from top to
+    /// bottom, then left to right. Each call reads the sheet once more, skipping the cell data.
+    #[pyo3(signature = (sheet = None))]
+    fn merged_ranges(&mut self, py: Python<'_>, sheet: Option<&Bound<'_, PyAny>>) -> PyResult<Vec<(u32, u32, u32, u32)>> {
+        let index = self.sheet_or_first(sheet)?;
+        let reader = self.reader()?;
+        let ranges = py.detach(|| reader.merged_ranges_at(index)).map_err(read_err)?;
+        Ok(ranges.iter().map(|m| (m.first_row(), m.first_column(), m.last_row(), m.last_column())).collect())
     }
 
     /// Iterates over the rows of a sheet (name or 0-based index) as lists.

@@ -97,6 +97,14 @@ with hypaxel.open_workbook(upload_bytes) as wb:             # path, bytes or bin
   be read but not written. A table relationship whose part is missing from the package is
   skipped and the sheet's other tables are returned; a table part that exists but is damaged
   raises `XlsxError` naming the part.
+- **Merged ranges:** `wb.merged_ranges("Orders")` returns the sheet's merged ranges as
+  `(first_row, first_col, last_row, last_col)` tuples (1-based), the arguments `merge_cells`
+  takes, from top to bottom, then left to right, so `ws.merge_cells(*r)` writes one back. The file
+  stores them after the rows, so each call reads the sheet once more and skips the cell data
+  without parsing it; reading rows does not look at them, and a damaged merge list does not stop
+  rows from being read. A range stored reversed (`C5:A1`) is returned as `(1, 1, 5, 3)`, and a
+  range of a single cell is left out. A reference that cannot be parsed or lies outside the sheet
+  raises `XlsxError`. A chart sheet has none.
 - **Rows and columns:** the iterator returned by `wb.rows()` describes the row it returned last:
   `row_number`, `outline_level`, `hidden`, `collapsed` and `height` (`None` when the row stores no
   height). Rows that the file stores without values (a spacer row with a height, an empty hidden
@@ -112,6 +120,7 @@ with hypaxel.open_workbook(upload_bytes) as wb:             # path, bytes or bin
   ```python
   with hypaxel.open_workbook("orders.xlsx") as wb:
       table = wb.tables("Orders")[0]                       # table["name"], table["columns"], ...
+      merged = wb.merged_ranges("Orders")                  # [(1, 1, 1, 4), ...]
       rows = wb.rows("Orders")
       width = rows.column_width(2)                         # None = default width
       for row in rows:
@@ -126,7 +135,8 @@ with hypaxel.open_workbook(upload_bytes) as wb:             # path, bytes or bin
   in memory once. Beyond that, memory is bounded by the workbook's shared string table and one
   row. For untrusted uploads, `open_workbook` caps what a workbook can make the reader hold:
   `max_shared_strings_bytes=` (default 1 GiB) for the shared string table, `max_tables=` (4,096)
-  and `max_table_bytes=` (64 MiB of names) for the tables of one sheet, `max_token_bytes=`
+  and `max_table_bytes=` (64 MiB of names) for the tables of one sheet, `max_merged_ranges=`
+  (1,048,576) for the merged ranges of one sheet, `max_token_bytes=`
   (16 MiB, at least 64 KiB) for one XML token and `max_row_text_bytes=` (256 MiB) for one row.
   Exceeding one raises `XlsxError` naming the option.
 - **Errors:** `FileNotFoundError` for missing files and `XlsxError` for everything else. Messages
@@ -224,9 +234,10 @@ def export():
 | `Worksheet.merge_cells(r1, c1, r2, c2)`, `autofilter(r1, c1, r2, c2)` | ranges (1-based, inclusive) |
 | `Worksheet.add_table(r1, c1, r2, c2, *, columns=, name=, style="TableStyleMedium2", header_row=, autofilter=, row_stripes=, column_stripes=, first_column=, last_column=)` | Excel table; `columns` must equal the header texts |
 | `Formula("SUM(A1:A9)")`, `Styled(value, style)` | special cell values |
-| `open_workbook(source, *, max_shared_strings_bytes=1 GiB, include_empty_rows=False, max_tables=4096, max_table_bytes=64 MiB, max_token_bytes=16 MiB, max_row_text_bytes=256 MiB)` → `Reader` | `source`: path, bytes or binary file object; a context manager |
+| `open_workbook(source, *, max_shared_strings_bytes=1 GiB, include_empty_rows=False, max_tables=4096, max_table_bytes=64 MiB, max_merged_ranges=1048576, max_token_bytes=16 MiB, max_row_text_bytes=256 MiB)` → `Reader` | `source`: path, bytes or binary file object; a context manager |
 | `Reader.sheet_names`, `Reader.sheets`, `Reader.date_1904`, `Reader.rows(sheet=0, *, skip_empty=False)`, `Reader.close()` | `rows` iterates lists; several iterators can be open at once |
 | `Reader.tables(sheet=0)` | the sheet's Excel tables as dicts with `add_table`'s keys |
+| `Reader.merged_ranges(sheet=0)` | the sheet's merged ranges as `(r1, c1, r2, c2)` tuples, `merge_cells`'s arguments |
 | `RowIterator.row_number`, `outline_level`, `hidden`, `collapsed`, `height` | properties of the row returned last |
 | `RowIterator.column_widths`, `column_width(col)`, `column_hidden(col)`, `column_visible(col)`, `outline_summary_above`, `row_outline_levels` | sheet layout, available before the first row |
 | `iter_rows` / `read_rows`, `iter_records` / `read_records`, `read_dataframe` | one-call readers; see [Reading](#reading) |
@@ -352,6 +363,26 @@ memory hardly depends on the number of sheets, and it reads a single sheet witho
 others. openpyxl's default mode builds every cell of every sheet as an object, which takes over
 6 GB here even when only one sheet is needed.
 
+### Reading merged ranges
+
+1,000,000 rows of the same 10 columns with inline strings, with the first two cells of every tenth
+row merged: 100,000 merged ranges stored after the cell data, a 53.7 MB file. Each case runs in its
+own process, best of three; peak RSS covers the whole process; imports are not timed. Both
+merged-range readers return the same 100,000 ranges, which the printed checksum shows. Python
+3.12, hypaxel 0.5.0 (this branch), python-calamine 0.10.0, on the M1 Max (10 cores); the load
+average was 29–32 during the run (other sessions running), so the times are slower than on an idle
+machine. Run it yourself with `python benchmarks/merged_bench.py 1000000`.
+
+| Case | seconds | peak RSS |
+| --- | ---: | ---: |
+| **hypaxel** `merged_ranges` | **0.27** | 41 MB |
+| hypaxel `iter_rows`, every row | 2.13 | 23 MB |
+| python-calamine `merged_cell_ranges` | 5.56 | 809 MB |
+
+`merged_ranges` decompresses the worksheet and searches it for the end of the cell data instead of
+parsing each cell. python-calamine has no call that reads only the merged ranges:
+`get_sheet_by_index` loads every cell of the sheet into memory first.
+
 ## Notes and limits
 
 - **Write order:** rows are written top to bottom, and one worksheet at a time. Column widths
@@ -363,14 +394,14 @@ others. openpyxl's default mode builds every cell of every sheet as an object, w
 - **GIL:** the GIL is held while writing (values are read from Python objects), so use threads
   for parallel exports of separate files.
 - **Reading:** cached formula results are read, not formula text. Styles (other than date
-  detection), merged ranges, comments and hyperlinks are not read.
+  detection), comments and hyperlinks are not read.
 
 ## Development
 
 ```bash
 cd python
 uv venv && uv pip install maturin pytest pytest-asyncio pandas polars numpy openpyxl xlsxwriter fastapi httpx pydantic
-# read benchmark extras: uv pip install python-calamine fastexcel pyarrow
+# read benchmark extras (read_bench.py, multisheet_read_bench.py, merged_bench.py): uv pip install python-calamine fastexcel pyarrow
 .venv/bin/maturin develop --release
 .venv/bin/python -m pytest
 ```

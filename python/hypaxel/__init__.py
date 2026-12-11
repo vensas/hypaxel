@@ -485,6 +485,7 @@ def open_workbook(
     include_empty_rows: bool = False,
     max_tables: int = 4096,
     max_table_bytes: int = 64 << 20,
+    max_merged_ranges: int = 1 << 20,
     max_token_bytes: int = 16 << 20,
     max_row_text_bytes: int = 256 << 20,
 ) -> Reader:
@@ -505,8 +506,8 @@ def open_workbook(
     value are returned too.
 
     The ``max_*`` options cap what an untrusted workbook can make the reader hold: the shared
-    string table, the tables of one sheet (count and bytes of names), one XML token (at least
-    64 KiB) and the text of one row. Exceeding one raises :class:`XlsxError` naming the option.
+    string table, the tables of one sheet (count and bytes of names), the merged ranges of one
+    sheet, one XML token (at least 64 KiB) and the text of one row. Exceeding one raises :class:`XlsxError` naming the option.
     """
     return Reader(
         source,
@@ -514,6 +515,7 @@ def open_workbook(
         include_empty_rows=include_empty_rows,
         max_tables=max_tables,
         max_table_bytes=max_table_bytes,
+        max_merged_ranges=max_merged_ranges,
         max_token_bytes=max_token_bytes,
         max_row_text_bytes=max_row_text_bytes,
     )
