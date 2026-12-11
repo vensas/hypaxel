@@ -67,8 +67,7 @@ internal static class MergedRangeReader
             }
         }
 
-        ranges.Sort(static (a, b) => a.FirstRow != b.FirstRow ? a.FirstRow.CompareTo(b.FirstRow) : a.FirstColumn.CompareTo(b.FirstColumn));
-        return [.. ranges];
+        return [.. ranges.OrderBy(static r => r.FirstRow).ThenBy(static r => r.FirstColumn)];
     }
 
     private static void Add(Utf8XmlReader xml, List<MergedRange> ranges, int limit)
