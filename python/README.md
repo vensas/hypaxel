@@ -370,14 +370,14 @@ row merged: 100,000 merged ranges stored after the cell data, a 53.7 MB file. Ea
 own process, best of three; peak RSS covers the whole process; imports are not timed. Both
 merged-range readers return the same 100,000 ranges, which the printed checksum shows. Python
 3.12, hypaxel 0.5.0 (this branch), python-calamine 0.10.0, on the M1 Max (10 cores); the load
-average was 69–74 during the run (other sessions running), so the times are slower than on an idle
+average was 29–32 during the run (other sessions running), so the times are slower than on an idle
 machine. Run it yourself with `python benchmarks/merged_bench.py 1000000`.
 
 | Case | seconds | peak RSS |
 | --- | ---: | ---: |
-| **hypaxel** `merged_ranges` | **0.40** | 42 MB |
-| hypaxel `iter_rows`, every row | 2.58 | 23 MB |
-| python-calamine `merged_cell_ranges` | 8.34 | 807 MB |
+| **hypaxel** `merged_ranges` | **0.27** | 41 MB |
+| hypaxel `iter_rows`, every row | 2.13 | 23 MB |
+| python-calamine `merged_cell_ranges` | 5.56 | 809 MB |
 
 `merged_ranges` decompresses the worksheet and searches it for the end of the cell data instead of
 parsing each cell. python-calamine has no call that reads only the merged ranges:

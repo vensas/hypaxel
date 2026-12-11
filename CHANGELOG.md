@@ -11,8 +11,8 @@ Python, Node.js, .NET, Java, Go and PHP).
   `Reader.merged_ranges(sheet)` (name or 0-based index, the first sheet by default) returns a
   sheet's merged ranges as `(first_row, first_col, last_row, last_col)` tuples (1-based), the
   arguments `Worksheet.merge_cells` takes, from top to bottom, then left to right, read by the
-  Rust core in a pass that skips the cell data: 0.40 s for 1M rows, against 2.58 s to read every
-  row and 8.34 s for python-calamine's `merged_cell_ranges`. Reading rows does not change. A
+  Rust core in a pass that skips the cell data: 0.27 s for 1M rows, against 2.13 s to read every
+  row and 5.56 s for python-calamine's `merged_cell_ranges`. Reading rows does not change. A
   reversed range is normalised, a single-cell range is left out, and a reference that cannot be
   parsed or lies outside the sheet raises `XlsxError`. The new option `max_merged_ranges` of
   `open_workbook` and `Reader` (default 1,048,576) bounds the ranges of one sheet. The Python
