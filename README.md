@@ -181,8 +181,8 @@ durations recognised from number formats, in both date systems; sheet list with 
 tables, row outline levels, hidden and collapsed rows, row heights, column widths and outline
 settings, so a file written with Hypaxel can be checked with Hypaxel alone; merged ranges (.NET:
 `XlsxReader.GetMergedRanges`, Rust: `XlsxReader::merged_ranges`, Python: `Reader.merged_ranges`,
-Go: `Reader.MergedRanges`, Java: `XlsxReader.mergedRanges`); files
-from Excel, LibreOffice and other producers, including Strict Open XML; clear errors for legacy
+Node.js and browsers: `Workbook.mergedRanges`, Go: `Reader.MergedRanges`, Java:
+`XlsxReader.mergedRanges`); files from Excel, LibreOffice and other producers, including Strict Open XML; clear errors for legacy
 `.xls`, encrypted and damaged files; limits for untrusted input.
 
 ## Repository layout
