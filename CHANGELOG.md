@@ -75,6 +75,11 @@ Python, Node.js, .NET, Java, Go and PHP).
   `first_column`, `last_column`, `width`, `hidden` and `visible` instead of being a
   `(first_col, last_col, width, hidden)` tuple; code that unpacks the tuples must read the
   attributes instead.
+- **.NET, Go: one sheet lookup in the readers** ([#101](https://github.com/vensas/hypaxel/issues/101)).
+  Internal cleanup, no change in behaviour. `XlsxReader.OpenWorksheet`, `GetTables` and
+  `GetMergedRanges` (.NET) and `Reader.RowsAt`, `TablesAt` and `MergedRangesAt` (Go) share one index
+  check and one worksheet-part check. New tests pin their errors: an index out of range, a sheet
+  without a worksheet relationship and a missing worksheet part.
 
 ## 0.5.0 (2026-11-22)
 

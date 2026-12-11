@@ -168,30 +168,15 @@ public sealed class XlsxReader : IDisposable
     /// <exception cref="XlsxReadException">The sheet is a chart sheet, or its part is missing or damaged.</exception>
     public WorksheetReader OpenWorksheet(int index)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        if ((uint)index >= (uint)_sheets.Length)
-        {
-            throw new ArgumentOutOfRangeException(nameof(index), index, $"The workbook has {_sheets.Length} sheet(s).");
-        }
-
-        var info = _sheets[index];
+        var info = SheetAt(index);
         if (info.Kind == SheetKind.Chartsheet)
         {
             throw XlsxReadException.Unsupported(info.Part, $"'{info.Name}' is a chart sheet and has no cells.");
         }
 
-        if (info.Part is null)
-        {
-            throw XlsxReadException.Malformed("xl/workbook.xml", $"Sheet '{info.Name}' has no relationship to a worksheet part.");
-        }
-
-        if (_directory.Find(info.Part) is null)
-        {
-            throw XlsxReadException.Malformed(info.Part, $"The worksheet part of sheet '{info.Name}' is missing.");
-        }
-
+        var part = WorksheetPart(info);
         var sharedStrings = LoadSharedStrings();
-        return new WorksheetReader(info.Name, OpenXml(info.Part, _options.BackgroundDecompression), sharedStrings, _styles, Is1904DateSystem, _options.IncludeEmptyRows, _options.MaxRowTextBytes);
+        return new WorksheetReader(info.Name, OpenXml(part, _options.BackgroundDecompression), sharedStrings, _styles, Is1904DateSystem, _options.IncludeEmptyRows, _options.MaxRowTextBytes);
     }
 
     /// <summary>
@@ -221,13 +206,7 @@ public sealed class XlsxReader : IDisposable
     /// <exception cref="XlsxReadException">A table part is damaged, or the tables exceed a limit.</exception>
     public IReadOnlyList<ExcelTable> GetTables(int index)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-        if ((uint)index >= (uint)_sheets.Length)
-        {
-            throw new ArgumentOutOfRangeException(nameof(index), index, $"The workbook has {_sheets.Length} sheet(s).");
-        }
-
-        var part = _sheets[index].Part;
+        var part = SheetAt(index).Part;
         var rels = part is null ? null : ReadRelationships(RelationshipsPath(part));
         if (rels is null)
         {
@@ -290,18 +269,32 @@ public sealed class XlsxReader : IDisposable
     /// <exception cref="XlsxReadException">The worksheet part is missing or damaged, or the ranges exceed the limit.</exception>
     public IReadOnlyList<MergedRange> GetMergedRanges(int index)
     {
+        var info = SheetAt(index);
+        if (info.Kind == SheetKind.Chartsheet)
+        {
+            return [];
+        }
+
+        using var xml = OpenXml(WorksheetPart(info), _options.BackgroundDecompression);
+        return MergedRangeReader.Read(xml, _options.MaxMergedRanges);
+    }
+
+    /// <summary>Number of entries in the shared string table (loaded with the first worksheet).</summary>
+    public int SharedStringCount => LoadSharedStrings().Length;
+
+    private SheetInfo SheetAt(int index)
+    {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if ((uint)index >= (uint)_sheets.Length)
         {
             throw new ArgumentOutOfRangeException(nameof(index), index, $"The workbook has {_sheets.Length} sheet(s).");
         }
 
-        var info = _sheets[index];
-        if (info.Kind == SheetKind.Chartsheet)
-        {
-            return [];
-        }
+        return _sheets[index];
+    }
 
+    private string WorksheetPart(SheetInfo info)
+    {
         if (info.Part is null)
         {
             throw XlsxReadException.Malformed("xl/workbook.xml", $"Sheet '{info.Name}' has no relationship to a worksheet part.");
@@ -312,12 +305,8 @@ public sealed class XlsxReader : IDisposable
             throw XlsxReadException.Malformed(info.Part, $"The worksheet part of sheet '{info.Name}' is missing.");
         }
 
-        using var xml = OpenXml(info.Part, _options.BackgroundDecompression);
-        return MergedRangeReader.Read(xml, _options.MaxMergedRanges);
+        return info.Part;
     }
-
-    /// <summary>Number of entries in the shared string table (loaded with the first worksheet).</summary>
-    public int SharedStringCount => LoadSharedStrings().Length;
 
     private string[] LoadSharedStrings()
     {
