@@ -35,11 +35,13 @@ func TestSheetLookupRejectsAnIndexOutOfRange(t *testing.T) {
 	r := sheetLookupReader(t)
 	for name, lookup := range sheetLookups {
 		for _, index := range []int{2, -1} {
-			err := lookup(r, index)
-			wantErr(t, err, ErrSheetNotFound)
-			if want := fmt.Sprintf("hypaxel: sheet not found: no sheet at index %d", index); err.Error() != want {
-				t.Errorf("%s at %d: got %q, want %q", name, index, err.Error(), want)
-			}
+			t.Run(fmt.Sprintf("%s/%d", name, index), func(t *testing.T) {
+				err := lookup(r, index)
+				wantErr(t, err, ErrSheetNotFound)
+				if want := fmt.Sprintf("hypaxel: sheet not found: no sheet at index %d", index); err.Error() != want {
+					t.Errorf("got %q, want %q", err.Error(), want)
+				}
+			})
 		}
 	}
 }
@@ -56,15 +58,17 @@ func TestSheetLookupReportsMissingWorksheetParts(t *testing.T) {
 	}
 	for _, name := range []string{"rows", "merged ranges"} {
 		for _, c := range cases {
-			err := sheetLookups[name](r, c.index)
-			wantErr(t, err, ErrMalformed)
-			var re *ReadError
-			if !errors.As(err, &re) {
-				t.Fatalf("%s at %d: got %T, want *ReadError", name, c.index, err)
-			}
-			if re.Part != c.part || re.Message != c.message {
-				t.Errorf("%s at %d: got part %q message %q, want %q %q", name, c.index, re.Part, re.Message, c.part, c.message)
-			}
+			t.Run(fmt.Sprintf("%s/%d", name, c.index), func(t *testing.T) {
+				err := sheetLookups[name](r, c.index)
+				wantErr(t, err, ErrMalformed)
+				var re *ReadError
+				if !errors.As(err, &re) {
+					t.Fatalf("got %T, want *ReadError", err)
+				}
+				if re.Part != c.part || re.Message != c.message {
+					t.Errorf("got part %q message %q, want %q %q", re.Part, re.Message, c.part, c.message)
+				}
+			})
 		}
 	}
 }
