@@ -1,0 +1,72 @@
+{
+  "id": "rust-read-merged-ranges",
+  "language": "rust",
+  "group": "Reading",
+  "title": "Rust reading merged ranges: 1,000,000 rows",
+  "dataset": "1,000,000 rows x 10 columns with inline strings, written by the Hypaxel writer, with the first two cells of every tenth row merged: 100,000 merged ranges stored after the cell data, a 49.9 MB file",
+  "method": "examples/read_bench.rs runs each case in its own process under /usr/bin/time -l, best of three, with the peak RSS of the process. Both merged-range readers return the same 100,000 ranges, which the printed checksum shows. Measured with a load average of 24.2–26.0 on the 10-core machine (other sessions running).",
+  "environment": {
+    "hardware": "Apple M1 Max, 10 cores, 64 GB",
+    "os": "macOS 26.6",
+    "runtime": "Rust 1.100, --release"
+  },
+  "versions": [
+    "calamine 0.39"
+  ],
+  "metrics": [
+    {
+      "id": "time",
+      "label": "Time",
+      "unit": "s",
+      "lowerIsBetter": true
+    },
+    {
+      "id": "rss",
+      "label": "Peak RSS",
+      "unit": "MB",
+      "lowerIsBetter": true,
+      "memoryKind": "peakRss"
+    }
+  ],
+  "chartMetric": "time",
+  "rows": [
+    {
+      "label": "hypaxel merged_ranges_at",
+      "subject": true,
+      "values": {
+        "time": 0.22,
+        "rss": 8.6
+      }
+    },
+    {
+      "label": "hypaxel, reading every row (next_row)",
+      "subject": false,
+      "values": {
+        "time": 0.75,
+        "rss": 6.9
+      }
+    },
+    {
+      "label": "calamine merge_cells_by_sheet_name",
+      "subject": false,
+      "values": {
+        "time": 1.7,
+        "rss": 8.9
+      }
+    },
+    {
+      "label": "calamine worksheet_cells_reader, every cell",
+      "subject": false,
+      "values": {
+        "time": 2.2,
+        "rss": 7.3
+      }
+    }
+  ],
+  "notes": [
+    "merged_ranges_at decompresses the worksheet (350 MB of XML) and searches it for the end of the cell data instead of parsing each cell.",
+    "calamine reads every XML event of the worksheet with quick-xml until it reaches the merge list."
+  ],
+  "reproduce": "cargo run --release -p hypaxel --example read_bench -- generate-merges merged.xlsx 1000000\ncargo run --release -p hypaxel --example read_bench -- hypaxel-merges merged.xlsx    # or calamine-merges, hypaxel, calamine-stream",
+  "sourcePath": "rust/hypaxel/examples"
+}
