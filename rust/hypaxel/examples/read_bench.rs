@@ -4,6 +4,10 @@
 //! - `hypaxel <file>`, `calamine <file>` (whole-sheet `Range`) and `calamine-stream <file>`
 //!   (`worksheet_cells_reader`) read every cell of the first sheet and print a checksum, so the
 //!   readers can be checked against each other.
+//! - `generate-merges <file> <rows>` writes the same dataset with inline strings, with the first
+//!   two cells of every 10th row merged
+//! - `hypaxel-merges <file>` (`merged_ranges_at`) and `calamine-merges <file>`
+//!   (`merge_cells_by_sheet_name`) read the merged ranges of the first sheet and print a checksum
 //!
 //! Run each reader in its own process (e.g. under `/usr/bin/time -l`) to measure peak memory.
 
@@ -39,7 +43,7 @@ impl Checksum {
     }
 }
 
-fn generate(path: &str, rows: u32, storage: StringStorage) {
+fn generate(path: &str, rows: u32, storage: StringStorage, merge_every: Option<u32>) {
     let start = NaiveDate::from_ymd_opt(2024, 1, 1).unwrap().and_hms_opt(0, 0, 0).unwrap();
     let names: Vec<String> = (0..5000).map(|i| format!("Customer {i}")).collect();
     let file = std::io::BufWriter::new(std::fs::File::create(path).unwrap());
@@ -63,6 +67,9 @@ fn generate(path: &str, rows: u32, storage: StringStorage) {
             i as f64 / 7.0,
         ))
         .unwrap();
+        if merge_every.is_some_and(|n| i % n == 0) {
+            s.merge_cells(i + 1, 1, i + 1, 2).unwrap();
+        }
     }
     w.finish().unwrap();
 }
@@ -124,6 +131,39 @@ fn read_calamine_stream(path: &str) -> Checksum {
     sum
 }
 
+/// Count and coordinate sum of merged ranges (1-based), comparable across readers.
+#[derive(Debug, Default, PartialEq)]
+struct MergeChecksum {
+    ranges: u64,
+    coordinates: u64,
+}
+
+impl MergeChecksum {
+    fn add(&mut self, r1: u32, c1: u32, r2: u32, c2: u32) {
+        self.ranges += 1;
+        self.coordinates += (r1 + c1 + r2 + c2) as u64;
+    }
+}
+
+fn merges_hypaxel(path: &str) -> MergeChecksum {
+    let mut sum = MergeChecksum::default();
+    let mut reader = XlsxReader::open(path).unwrap();
+    for m in reader.merged_ranges_at(0).unwrap() {
+        sum.add(m.first_row(), m.first_column(), m.last_row(), m.last_column());
+    }
+    sum
+}
+
+fn merges_calamine(path: &str) -> MergeChecksum {
+    let mut sum = MergeChecksum::default();
+    let mut book: Xlsx<_> = open_workbook(path).unwrap();
+    let name = book.sheet_names()[0].clone();
+    for d in book.merge_cells_by_sheet_name(&name).unwrap() {
+        sum.add(d.start.0 + 1, d.start.1 + 1, d.end.0 + 1, d.end.1 + 1);
+    }
+    sum
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let command = args.first().map(String::as_str).unwrap_or("");
@@ -131,16 +171,25 @@ fn main() {
     if command == "generate" {
         let rows = args.get(2).and_then(|n| n.parse().ok()).unwrap_or(1_000_000);
         let storage = if args.get(3).map(String::as_str) == Some("shared") { StringStorage::Shared } else { StringStorage::Inline };
-        generate(path, rows, storage);
+        generate(path, rows, storage, None);
+        return;
+    }
+    if command == "generate-merges" {
+        let rows = args.get(2).and_then(|n| n.parse().ok()).unwrap_or(1_000_000);
+        generate(path, rows, StringStorage::Inline, Some(10));
         return;
     }
     let started = Instant::now();
-    let sum = match command {
-        "hypaxel" => read_hypaxel(path),
-        "calamine" => read_calamine(path),
-        "calamine-stream" => read_calamine_stream(path),
+    let sum: Box<dyn std::fmt::Debug> = match command {
+        "hypaxel" => Box::new(read_hypaxel(path)),
+        "calamine" => Box::new(read_calamine(path)),
+        "calamine-stream" => Box::new(read_calamine_stream(path)),
+        "hypaxel-merges" => Box::new(merges_hypaxel(path)),
+        "calamine-merges" => Box::new(merges_calamine(path)),
         _ => {
-            eprintln!("usage: read_bench generate <file> <rows> <inline|shared> | hypaxel|calamine|calamine-stream <file>");
+            eprintln!(
+                "usage: read_bench generate <file> <rows> <inline|shared> | generate-merges <file> <rows> | hypaxel|calamine|calamine-stream|hypaxel-merges|calamine-merges <file>"
+            );
             std::process::exit(2);
         }
     };
