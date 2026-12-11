@@ -76,6 +76,9 @@ internal sealed class Utf8XmlReader : IDisposable
     private int _valueStart;
     private int _valueLength;
 
+    /// <summary>Bytes the searches of <see cref="SkipToEndTag"/> looked at, so that tests can check that the skip stays linear.</summary>
+    internal long SkipScanned { get; private set; }
+
     public Utf8XmlReader(Stream source, string part, int initialBuffer = InitialBuffer, int maxToken = DefaultMaxToken)
     {
         _source = source;
@@ -778,35 +781,60 @@ internal sealed class Utf8XmlReader : IDisposable
     /// </remarks>
     public void SkipToEndTag(ReadOnlySpan<byte> localName)
     {
-        // Offsets are relative to _pos. Every scan resumes where the previous one stopped, so that crafted
-        // runs of text (many copies of the name, no '<' or '>') still cost linear time.
-        var from = 0;
-        var clean = 0;
-        var ltScanned = 0;
-        var lt = -1;
-        var deadLt = -1;
-        var gt = -1;
+        // Offsets are relative to _pos. Each search resumes where it stopped, also after markup is consumed,
+        // so that crafted input (many copies of the name, runs of markup, no '<' or '>') still costs linear
+        // time. A *From offset is where a search resumes; hit and bang are results found but not used yet.
+        int nameFrom = 0, bangFrom = 0, questFrom = 0, ltScanned = 0;
+        int hit = -1, bang = -1, lt = -1, deadLt = -1, gt = -1;
+
+        void Drop(int n)
+        {
+            nameFrom = Math.Max(0, nameFrom - n);
+            bangFrom = Math.Max(0, bangFrom - n);
+            questFrom = Math.Max(0, questFrom - n);
+            ltScanned = Math.Max(0, ltScanned - n);
+            hit = hit < n ? -1 : hit - n;
+            bang = bang < n ? -1 : bang - n;
+            lt = lt < n ? -1 : lt - n;
+            deadLt = deadLt < n ? -1 : deadLt - n;
+            gt = gt < n ? -1 : gt - n;
+        }
+
         while (true)
         {
             var span = _buffer.AsSpan(_pos, _end - _pos);
-            var hit = from < span.Length ? span[from..].IndexOf(localName) : -1;
-            var limit = hit >= 0 ? from + hit : span.Length;
-            if (clean < limit)
+            if (hit < 0)
             {
-                var region = span[clean..limit];
-                var comment = region.IndexOf("<!"u8);
-                var instruction = region.IndexOf("<?"u8);
-                var markup = comment < 0 ? instruction : instruction < 0 ? comment : Math.Min(comment, instruction);
-                if (markup >= 0)
-                {
-                    _pos += clean + markup;
-                    SkipMarkup();
-                    from = clean = ltScanned = 0;
-                    lt = deadLt = gt = -1;
-                    continue;
-                }
+                var from = nameFrom;
+                (hit, nameFrom) = IndexName(span, from, localName);
+                SkipScanned += nameFrom - from;
+            }
 
-                clean = hit >= 0 ? limit : Math.Max(clean, limit - 1);
+            var limit = hit >= 0 ? hit : span.Length;
+            if (bang < 0)
+            {
+                var from = bangFrom;
+                (bang, bangFrom) = MarkupAt(span, from, limit, (byte)'!');
+                SkipScanned += bangFrom - from;
+            }
+
+            var markup = bang;
+            var (quest, next) = MarkupAt(span, questFrom, bang >= 0 ? bang : limit, (byte)'?');
+            SkipScanned += next - questFrom;
+            if (quest >= 0)
+            {
+                markup = quest;
+            }
+            else
+            {
+                questFrom = next;
+            }
+
+            if (markup >= 0)
+            {
+                _pos += markup;
+                Drop(markup + SkipMarkup());
+                continue;
             }
 
             if (ltScanned < limit)
@@ -822,14 +850,15 @@ internal sealed class Utf8XmlReader : IDisposable
 
             if (hit < 0)
             {
-                var advance = Math.Min(lt < 0 ? span.Length : lt, Math.Max(0, span.Length - localName.Length + 1));
+                // Keep the last '<' and a partial name or markup at the end in the buffer.
+                var advance = Math.Min(Math.Min(nameFrom, bangFrom), questFrom);
+                if (lt >= 0)
+                {
+                    advance = Math.Min(advance, lt);
+                }
+
                 _pos += advance;
-                from = Math.Max(0, span.Length - advance - localName.Length + 1);
-                clean = Math.Max(0, clean - advance);
-                ltScanned = Math.Max(0, ltScanned - advance);
-                lt = lt < 0 ? -1 : lt - advance;
-                deadLt = deadLt < 0 ? -1 : deadLt - advance;
-                gt = gt < 0 ? -1 : gt - advance;
+                Drop(advance);
                 if (!Fill())
                 {
                     throw UnexpectedEof();
@@ -838,8 +867,9 @@ internal sealed class Utf8XmlReader : IDisposable
                 continue;
             }
 
-            var at = from + hit;
-            from = at + 1;
+            var at = hit;
+            hit = -1;
+            nameFrom = at + 1;
             if (lt < 0 || lt == deadLt || lt + 1 >= at || span[lt + 1] != '/')
             {
                 continue;
@@ -880,10 +910,46 @@ internal sealed class Utf8XmlReader : IDisposable
         }
     }
 
+    /// <summary>Returns the offset of the first <paramref name="name"/> at or after <paramref name="from"/>, or -1 and the offset where a later search resumes.</summary>
+    private static (int Found, int Resume) IndexName(ReadOnlySpan<byte> span, int from, ReadOnlySpan<byte> name)
+    {
+        var i = from < span.Length ? span[from..].IndexOf(name) : -1;
+        return i >= 0 ? (from + i, from + i) : (-1, Math.Max(from, span.Length - name.Length + 1));
+    }
+
+    /// <summary>
+    /// Returns the offset of the first <c>&lt;</c> followed by <paramref name="c"/> that starts at or after
+    /// <paramref name="from"/> and before <paramref name="end"/>, or -1 and the offset where a later search
+    /// resumes. It searches for the rare <paramref name="c"/> rather than the frequent <c>&lt;</c>.
+    /// </summary>
+    private static (int Found, int Resume) MarkupAt(ReadOnlySpan<byte> span, int from, int end, byte c)
+    {
+        var stop = Math.Min(end + 1, span.Length);
+        for (var at = from + 1; at < stop; at++)
+        {
+            var i = span[at..stop].IndexOf(c);
+            if (i < 0)
+            {
+                break;
+            }
+
+            at += i;
+            if (span[at - 1] == '<')
+            {
+                return (at - 1, at - 1);
+            }
+        }
+
+        return (-1, Math.Max(from, stop - 1));
+    }
+
     private static readonly SearchValues<byte> s_prefixStop = SearchValues.Create(":<>/\"' \t\r\n\f"u8);
 
-    /// <summary>Consumes the comment, CDATA section or processing instruction at <c>_pos</c>; rejects a DTD like <see cref="Next"/>.</summary>
-    private void SkipMarkup()
+    /// <summary>
+    /// Consumes the comment, CDATA section or processing instruction at <c>_pos</c> and returns its length;
+    /// rejects a DTD like <see cref="Next"/>.
+    /// </summary>
+    private int SkipMarkup()
     {
         Need(9);
         var rest = _buffer.AsSpan(_pos, _end - _pos);
@@ -920,6 +986,7 @@ internal sealed class Utf8XmlReader : IDisposable
         }
 
         _pos += end + close.Length;
+        return end + close.Length;
     }
 
     /// <summary>
