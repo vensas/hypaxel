@@ -1,7 +1,6 @@
 package hypaxel
 
 import (
-	"fmt"
 	"math"
 	"sort"
 	"strconv"
@@ -96,10 +95,11 @@ func (r *Reader) Tables(name string) ([]Table, error) {
 // TotalsRow is set for a table whose last row is a totals row. [WithMaxTables] and
 // [WithMaxTableBytes] bound what one sheet may hold.
 func (r *Reader) TablesAt(index int) ([]Table, error) {
-	if index < 0 || index >= len(r.sheets) {
-		return nil, fmt.Errorf("%w: no sheet at index %d", ErrSheetNotFound, index)
+	info, err := r.sheetAt(index)
+	if err != nil {
+		return nil, err
 	}
-	part := r.sheets[index].part
+	part := info.part
 	if part == "" {
 		return nil, nil
 	}

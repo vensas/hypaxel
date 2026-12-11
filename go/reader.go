@@ -352,26 +352,41 @@ func (r *Reader) sheetIndex(name string) (int, error) {
 	return 0, fmt.Errorf("%w: %q", ErrSheetNotFound, name)
 }
 
+func (r *Reader) sheetAt(index int) (SheetInfo, error) {
+	if index < 0 || index >= len(r.sheets) {
+		return SheetInfo{}, fmt.Errorf("%w: no sheet at index %d", ErrSheetNotFound, index)
+	}
+	return r.sheets[index], nil
+}
+
+func (r *Reader) worksheetPart(info SheetInfo) (string, error) {
+	if info.part == "" {
+		return "", partError("xl/workbook.xml", ErrMalformed, "sheet %q has no relationship to a worksheet part", info.Name)
+	}
+	if r.find(info.part) == nil {
+		return "", partError(info.part, ErrMalformed, "the worksheet part of sheet %q is missing", info.Name)
+	}
+	return info.part, nil
+}
+
 // RowsAt streams the rows of the sheet at a 0-based position in [Reader.Sheets].
 func (r *Reader) RowsAt(index int) (*Rows, error) {
-	if index < 0 || index >= len(r.sheets) {
-		return nil, fmt.Errorf("%w: no sheet at index %d", ErrSheetNotFound, index)
+	info, err := r.sheetAt(index)
+	if err != nil {
+		return nil, err
 	}
-	info := r.sheets[index]
 	if info.Kind == SheetKindChartsheet {
 		return nil, partError(info.part, ErrUnsupported, "sheet %q is a chart sheet and has no cells", info.Name)
 	}
-	if info.part == "" {
-		return nil, partError("xl/workbook.xml", ErrMalformed, "sheet %q has no relationship to a worksheet part", info.Name)
-	}
-	if r.find(info.part) == nil {
-		return nil, partError(info.part, ErrMalformed, "the worksheet part of sheet %q is missing", info.Name)
+	part, err := r.worksheetPart(info)
+	if err != nil {
+		return nil, err
 	}
 	sst, err := r.sst()
 	if err != nil {
 		return nil, err
 	}
-	x, rc, err := r.open(info.part)
+	x, rc, err := r.open(part)
 	if err != nil {
 		return nil, err
 	}

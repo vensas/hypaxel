@@ -2,7 +2,6 @@ package hypaxel
 
 import (
 	"cmp"
-	"fmt"
 	"slices"
 	"strings"
 )
@@ -35,20 +34,18 @@ func (r *Reader) MergedRanges(name string) ([]MergedRange, error) {
 // sheet fails with [ErrMalformed] in a [*ReadError] naming the part. [WithMaxMergedRanges]
 // bounds the number of ranges. A chart sheet has no merged ranges.
 func (r *Reader) MergedRangesAt(index int) ([]MergedRange, error) {
-	if index < 0 || index >= len(r.sheets) {
-		return nil, fmt.Errorf("%w: no sheet at index %d", ErrSheetNotFound, index)
+	info, err := r.sheetAt(index)
+	if err != nil {
+		return nil, err
 	}
-	info := r.sheets[index]
 	if info.Kind == SheetKindChartsheet {
 		return nil, nil
 	}
-	if info.part == "" {
-		return nil, partError("xl/workbook.xml", ErrMalformed, "sheet %q has no relationship to a worksheet part", info.Name)
+	part, err := r.worksheetPart(info)
+	if err != nil {
+		return nil, err
 	}
-	if r.find(info.part) == nil {
-		return nil, partError(info.part, ErrMalformed, "the worksheet part of sheet %q is missing", info.Name)
-	}
-	x, rc, err := r.open(info.part)
+	x, rc, err := r.open(part)
 	if err != nil {
 		return nil, err
 	}
