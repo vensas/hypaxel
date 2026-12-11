@@ -79,6 +79,7 @@ fn read_error(e: hypaxel::Error) -> Error {
                 ("ReadOptions::max_shared_strings_bytes", "maxSharedStringsBytes"),
                 ("ReadOptions::max_tables", "maxTables"),
                 ("ReadOptions::max_table_bytes", "maxTableBytes"),
+                ("ReadOptions::max_merged_ranges", "maxMergedRanges"),
                 ("ReadOptions::max_token_bytes", "maxTokenBytes"),
                 ("ReadOptions::max_row_text_bytes", "maxRowTextBytes"),
             ] {
@@ -194,6 +195,7 @@ pub struct ReadConfig {
     pub include_empty_rows: Option<bool>,
     pub max_tables: Option<f64>,
     pub max_table_bytes: Option<f64>,
+    pub max_merged_ranges: Option<f64>,
     pub max_token_bytes: Option<f64>,
     pub max_row_text_bytes: Option<f64>,
 }
@@ -219,6 +221,9 @@ impl ReadConfig {
         }
         if let Some(n) = limit(self.max_table_bytes, "maxTableBytes")? {
             options = options.max_table_bytes(n);
+        }
+        if let Some(n) = limit(self.max_merged_ranges, "maxMergedRanges")? {
+            options = options.max_merged_ranges(n);
         }
         if let Some(n) = limit(self.max_token_bytes, "maxTokenBytes")? {
             options = options.max_token_bytes(n);
@@ -349,6 +354,16 @@ impl Workbook {
         let mut reader = self.reader.lock().map_err(|_| failed("the workbook is unusable after an earlier failure"))?;
         let tables = reader.tables_at(index as usize).map_err(read_error)?;
         Ok(tables.into_iter().map(TableEntry::from).collect())
+    }
+
+    /// The merged ranges of the sheet at a 0-based index, four numbers per range (first row, first
+    /// column, last row, last column), from top to bottom, then left to right. Each call reads the
+    /// sheet once more, skipping the cell data.
+    pub fn merged_ranges(&self, index: u32) -> Result<Vec<u32>> {
+        self.check_index(index)?;
+        let mut reader = self.reader.lock().map_err(|_| failed("the workbook is unusable after an earlier failure"))?;
+        let ranges = reader.merged_ranges_at(index as usize).map_err(read_error)?;
+        Ok(ranges.iter().flat_map(|m| [m.first_row(), m.first_column(), m.last_row(), m.last_column()]).collect())
     }
 
     /// A stream over the rows of the sheet at a 0-based index. The sheet is opened, and the shared
@@ -782,6 +797,28 @@ mod tests {
         assert_eq!((c.u8(), c.u8()), (TAG_ROW_PROPS, 1));
         assert_eq!((c.u8(), c.u32(), c.u32(), c.u8(), c.f64()), (TAG_ROW, 3, 1, TAG_NUMBER, 2.0));
         assert_eq!(c.pos, out.len());
+    }
+
+    #[test]
+    fn lists_merged_ranges_in_order_and_names_their_limit() {
+        let mut writer = XlsxWriter::new(Vec::new());
+        let mut sheet = writer.add_worksheet("Data").unwrap();
+        sheet.add_row((1,)).unwrap();
+        sheet.merge_cells(4, 2, 5, 3).unwrap();
+        sheet.merge_cells(1, 1, 1, 4).unwrap();
+        let bytes = writer.finish().unwrap();
+
+        let book = Workbook::open_bytes(bytes.clone(), &ReadConfig::default()).unwrap();
+        assert_eq!(book.merged_ranges(0).unwrap(), vec![1, 1, 1, 4, 4, 2, 5, 3]);
+        assert!(matches!(book.merged_ranges(1), Err(Error::Invalid(_))));
+
+        let config = ReadConfig { max_merged_ranges: Some(1.0), ..Default::default() };
+        let book = Workbook::open_bytes(bytes.clone(), &config).unwrap();
+        assert!(matches!(book.merged_ranges(0), Err(Error::Failed(m)) if m.contains("maxMergedRanges") && !m.contains("ReadOptions")));
+        for bad in [0.0, -1.0, f64::NAN] {
+            let config = ReadConfig { max_merged_ranges: Some(bad), ..Default::default() };
+            assert!(matches!(Workbook::open_bytes(bytes.clone(), &config), Err(Error::Invalid(m)) if m.contains("maxMergedRanges")));
+        }
     }
 
     #[test]

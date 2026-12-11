@@ -1,0 +1,73 @@
+{
+  "id": "nodejs-read-merged-ranges",
+  "language": "nodejs",
+  "group": "Reading",
+  "title": "Node.js reading merged ranges: 1,000,000 rows",
+  "dataset": "1,000,000 rows x 10 columns with inline strings, written by the Hypaxel writer, with the first two cells of every tenth row merged: 100,000 merged ranges stored after the cell data, a 51.2 MB file",
+  "method": "benchmarks/merged_bench.mjs runs each case in its own process, best of three; peak RSS covers the whole process, including Node.js itself; module loading is not timed. Every merged-range reader returns the same 100,000 ranges, which the printed checksum shows. Measured with a load average of 10-16 on the 10-core machine (other sessions running).",
+  "environment": {
+    "hardware": "Apple M1 Max, 10 cores",
+    "os": "macOS 26.6",
+    "runtime": "Node.js 26.13.1"
+  },
+  "versions": [
+    "SheetJS 0.20.3"
+  ],
+  "metrics": [
+    {
+      "id": "time",
+      "label": "Time",
+      "unit": "s",
+      "lowerIsBetter": true
+    },
+    {
+      "id": "rss",
+      "label": "Peak RSS",
+      "unit": "MB",
+      "lowerIsBetter": true,
+      "memoryKind": "peakRss"
+    }
+  ],
+  "chartMetric": "time",
+  "rows": [
+    {
+      "label": "hypaxel mergedRanges",
+      "subject": true,
+      "values": {
+        "time": 0.25,
+        "rss": 88
+      }
+    },
+    {
+      "label": "hypaxel (WebAssembly) mergedRanges",
+      "subject": true,
+      "values": {
+        "time": 0.79,
+        "rss": 200
+      }
+    },
+    {
+      "label": "hypaxel rows, every row",
+      "subject": false,
+      "values": {
+        "time": 1.45,
+        "rss": 80
+      }
+    },
+    {
+      "label": "SheetJS read, !merges",
+      "subject": false,
+      "values": {
+        "time": 18.02,
+        "rss": 2084
+      }
+    }
+  ],
+  "notes": [
+    "mergedRanges decompresses the worksheet and searches it for the end of the cell data instead of parsing each cell.",
+    "The WebAssembly case reads the file into memory and copies it into WebAssembly memory first; its time includes compiling the module.",
+    "SheetJS has no call that reads only the merged ranges: XLSX.readFile parses every cell of the sheet into memory first. It ran with --max-old-space-size=16384."
+  ],
+  "reproduce": "npm ci && npm run build\nnode benchmarks/merged_bench.mjs 1000000",
+  "sourcePath": "node/benchmarks"
+}

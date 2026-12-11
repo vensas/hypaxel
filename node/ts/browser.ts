@@ -63,6 +63,7 @@ export {
   Workbook,
   type BytesSource,
   type ColumnWidth,
+  type MergedRange,
   type ReadOptions,
   type ReadRecord,
   type ReadTable,

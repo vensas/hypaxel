@@ -243,6 +243,7 @@ export interface EngineReadOptions {
   includeEmptyRows?: boolean
   maxTables?: number
   maxTableBytes?: number
+  maxMergedRanges?: number
   maxTokenBytes?: number
   maxRowTextBytes?: number
 }
@@ -252,6 +253,8 @@ export interface EngineWorkbook {
   sheets(): EngineSheetInfo[]
   readonly date1904: boolean
   tables(index: number): EngineTable[]
+  /** Four numbers per range: first row, first column, last row, last column. */
+  mergedRanges(index: number): Uint32Array
   rows(index: number): EngineRows
   close(): void
 }

@@ -186,6 +186,13 @@ for await (const row of workbook.rows('Orders', { skipEmpty: true })) {
   range is a totals row; such a table can be read but not written. A table relationship whose
   part is missing from the package is skipped and the sheet's other tables are returned; a table
   part that exists but is damaged throws an `XlsxError` naming the part.
+- **Merged ranges:** `workbook.mergedRanges('Orders')` returns the sheet's merged ranges as
+  `{ firstRow, firstColumn, lastRow, lastColumn }` (1-based), the arguments `mergeCells` takes,
+  from top to bottom, then left to right. The file stores them after the rows, so each call reads
+  the sheet once more and skips the cell data without parsing it; reading rows does not look at
+  them, and a damaged merge list does not stop rows from being read. A range stored reversed
+  (`C5:A1`) is returned as `A1:C5`, and a range of a single cell is left out. A reference that
+  cannot be parsed or lies outside the sheet throws an `XlsxError`. A chart sheet has none.
 - **Rows and columns:** the object returned by `workbook.rows()` describes the row it returned
   last: `rowNumber`, `outlineLevel`, `hidden`, `collapsed` and `height` (`undefined` when the row
   stores no height). Rows that the file stores without values (a spacer row with a height, an
@@ -201,6 +208,7 @@ for await (const row of workbook.rows('Orders', { skipEmpty: true })) {
 
   ```ts
   const [table] = workbook.tables('Orders')                // table.options.name, .columns, .style, ...
+  const merged = workbook.mergedRanges('Orders')           // [{ firstRow: 1, firstColumn: 1, lastRow: 1, lastColumn: 4 }, ...]
   const rows = workbook.rows('Orders')
   const width = rows.layout().columnWidth(2)               // undefined = default width
   for (const row of rows) {
@@ -222,6 +230,7 @@ for await (const row of workbook.rows('Orders', { skipEmpty: true })) {
   batch of rows (about 64 KB). For untrusted uploads, the read options cap what a workbook can make
   the reader hold: `maxSharedStringsBytes` (default 1 GiB) for the shared string table,
   `maxTables` (4,096) and `maxTableBytes` (64 MiB of names) for the tables of one sheet,
+  `maxMergedRanges` (1,048,576) for the merged ranges of one sheet,
   `maxTokenBytes` (16 MiB, at least 64 KiB) for one XML token and `maxRowTextBytes` (256 MiB) for
   one row. Exceeding one throws an `XlsxError` naming the option. Several sheets, or the same sheet twice, can be read at the same time.
 - **Closing:** `workbook.close()` (or `using`) releases the file; rows already started keep
@@ -381,6 +390,32 @@ Node.js; it holds the file in WebAssembly memory as well as in a `Buffer`.
 ```bash
 node benchmarks/read_bench.mjs                    # 100,000 rows, shared strings
 node benchmarks/read_bench.mjs 1000000 --inline   # 1,000,000 rows, inline strings
+```
+
+### Merged ranges
+
+The read benchmark's 10 columns with inline strings, 1,000,000 rows, with the first two cells of
+every tenth row merged: 100,000 merged ranges stored after the cell data, a 51.2 MB file. Each
+case runs in its own process, best of three; every merged-range reader returns the same 100,000
+ranges, which the printed checksum shows. Peak RSS includes Node.js itself.
+
+Measured on an Apple M1 Max (10 cores, macOS 26.6) with Node.js 26.13.1 against SheetJS 0.20.3,
+with a load average of 10-16 from other work on the machine, so treat the times as upper bounds.
+
+| Case | 1M rows | Peak RSS |
+| --- | ---: | ---: |
+| hypaxel mergedRanges | 0.25 s | 88 MB |
+| hypaxel (WebAssembly) mergedRanges | 0.79 s | 200 MB |
+| hypaxel rows, every row | 1.45 s | 80 MB |
+| SheetJS read, !merges | 18.02 s | 2,084 MB |
+
+`mergedRanges` decompresses the worksheet and searches it for the end of the cell data instead
+of parsing each cell. SheetJS has no call that reads only the merged ranges: `XLSX.readFile`
+parses every cell into memory first, so it ran with `--max-old-space-size=16384`. The
+WebAssembly case copies the file into WebAssembly memory and includes compiling the module.
+
+```bash
+node benchmarks/merged_bench.mjs 1000000
 ```
 
 ### Browsers

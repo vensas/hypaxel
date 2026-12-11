@@ -7,6 +7,16 @@ Python, Node.js, .NET, Java, Go and PHP).
 
 ### Added
 
+- **Node.js and browsers: merged ranges on read** ([#85](https://github.com/vensas/hypaxel/issues/85)).
+  `Workbook.mergedRanges(sheet)` (name or 0-based index, the first sheet by default) returns a
+  sheet's merged ranges as frozen `MergedRange` objects (`firstRow`, `firstColumn`, `lastRow`,
+  `lastColumn`, 1-based), the arguments `Worksheet.mergeCells` takes, from top to bottom, then
+  left to right, on the native engine and on WebAssembly. The Rust core reads them in a pass that
+  skips the cell data: 0.25 s for 1M rows (0.79 s on WebAssembly), against 1.45 s to read every
+  row and 18.0 s for SheetJS's `!merges`. Reading rows does not change. A reversed range is
+  normalised, a single-cell range is left out, and a reference that cannot be parsed or lies
+  outside the sheet throws `XlsxError`. The new read option `maxMergedRanges` (default
+  1,048,576) bounds the ranges of one sheet. The Node.js benchmarks gain `merged_bench.mjs`.
 - **Python: merged ranges on read** ([#84](https://github.com/vensas/hypaxel/issues/84)).
   `Reader.merged_ranges(sheet)` (name or 0-based index, the first sheet by default) returns a
   sheet's merged ranges as `(first_row, first_col, last_row, last_col)` tuples (1-based), the
@@ -58,7 +68,7 @@ Python, Node.js, .NET, Java, Go and PHP).
   single-cell range is left out, and a reference that cannot be parsed or lies outside the sheet
   returns `Error::Malformed`. The new option `ReadOptions::max_merged_ranges` (default 1,048,576)
   bounds the ranges of one sheet. The reader benchmark gains `generate-merges`, `hypaxel-merges`
-  and `calamine-merges`. Node.js does not expose it yet.
+  and `calamine-merges`.
 - **Column visibility on read (.NET, Rust, Python, Node.js, Go, Java)**
   ([#39](https://github.com/vensas/hypaxel/issues/39)). Excel does not show a column with a width
   of 0 even without the hidden flag. Readers now report such a column as not visible, and still

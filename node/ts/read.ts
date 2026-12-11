@@ -35,6 +35,8 @@ export interface ReadOptions {
    * custom style names, counting 32 bytes per column on top of its name.
    */
   maxTableBytes?: number
+  /** Most merged ranges read from one worksheet by {@link Workbook.mergedRanges} (default 1,048,576). */
+  maxMergedRanges?: number
   /**
    * Largest single XML token, such as a tag with its attributes or a run of text, in bytes
    * (default 16 MiB). Values below 64 KiB count as 64 KiB.
@@ -80,6 +82,14 @@ export interface ReadTable {
    * `'none'`.
    */
   readonly options: Readonly<Required<TableOptions>>
+}
+
+/** A range of merged cells (1-based, inclusive): the arguments of the writer's `mergeCells`. */
+export interface MergedRange {
+  readonly firstRow: number
+  readonly firstColumn: number
+  readonly lastRow: number
+  readonly lastColumn: number
 }
 
 /** A run of adjacent columns (1-based, inclusive) that share one width and hidden flag. */
@@ -713,6 +723,24 @@ export class Workbook {
   }
 
   /**
+   * The merged ranges of a sheet (default: the first), from top to bottom, then left to right. The
+   * file stores them after the rows, so each call reads the sheet once more and skips the cell data
+   * without parsing it; reading rows does not look at them. A range stored reversed (`C5:A1`) is
+   * returned as `A1:C5`, and a range of a single cell is left out. A reference that cannot be
+   * parsed or lies outside the sheet throws an {@link XlsxError}. A chart sheet has none.
+   */
+  mergedRanges(sheet: SheetRef = 0): MergedRange[] {
+    const engine = this.#open()
+    const index = this.#index(sheet)
+    const flat = guard(() => engine.mergedRanges(index))
+    const ranges: MergedRange[] = new Array(flat.length / 4)
+    for (let i = 0, j = 0; j < flat.length; i++, j += 4) {
+      ranges[i] = Object.freeze({ firstRow: flat[j]!, firstColumn: flat[j + 1]!, lastRow: flat[j + 2]!, lastColumn: flat[j + 3]! })
+    }
+    return ranges
+  }
+
+  /**
    * The rows below the header row as records keyed by its texts. Empty header cells are named
    * `column_<n>`, repeated names get `_2`, `_3`, …, and rows without values are skipped.
    */
@@ -835,6 +863,7 @@ export function engineOptions(options: ReadOptions): EngineReadOptions {
     includeEmptyRows: options.includeEmptyRows,
     maxTables: options.maxTables,
     maxTableBytes: options.maxTableBytes,
+    maxMergedRanges: options.maxMergedRanges,
     maxTokenBytes: options.maxTokenBytes,
     maxRowTextBytes: options.maxRowTextBytes,
   }

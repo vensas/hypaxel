@@ -19,6 +19,7 @@ pub struct NativeReadOptions {
     pub include_empty_rows: Option<bool>,
     pub max_tables: Option<f64>,
     pub max_table_bytes: Option<f64>,
+    pub max_merged_ranges: Option<f64>,
     pub max_token_bytes: Option<f64>,
     pub max_row_text_bytes: Option<f64>,
 }
@@ -30,6 +31,7 @@ impl From<NativeReadOptions> for ReadConfig {
             include_empty_rows: o.include_empty_rows,
             max_tables: o.max_tables,
             max_table_bytes: o.max_table_bytes,
+            max_merged_ranges: o.max_merged_ranges,
             max_token_bytes: o.max_token_bytes,
             max_row_text_bytes: o.max_row_text_bytes,
         }
@@ -124,6 +126,12 @@ impl NativeWorkbook {
                 totals_row: t.totals_row,
             })
             .collect())
+    }
+
+    /// The merged ranges of the sheet at a 0-based index, four numbers per range.
+    #[napi]
+    pub fn merged_ranges(&self, index: u32) -> Result<Uint32Array> {
+        Ok(Uint32Array::new(self.inner()?.merged_ranges(index).map_err(to_napi)?))
     }
 
     /// Rows of the sheet at a 0-based index.

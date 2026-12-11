@@ -143,6 +143,12 @@ impl WasmWorkbook {
         serde_wasm_bindgen::to_value(&tables).map_err(|e| JsError::new(&e.to_string()))
     }
 
+    /// The merged ranges of the sheet at a 0-based index, four numbers per range.
+    #[wasm_bindgen(js_name = mergedRanges)]
+    pub fn merged_ranges(&self, index: u32) -> Result<Vec<u32>, JsError> {
+        self.inner()?.merged_ranges(index).map_err(to_js)
+    }
+
     /// Rows of the sheet at a 0-based index.
     pub fn rows(&self, index: u32) -> Result<WasmRows, JsError> {
         Ok(WasmRows { inner: self.inner()?.rows(index).map_err(to_js)? })
