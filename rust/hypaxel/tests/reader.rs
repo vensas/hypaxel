@@ -1271,3 +1271,33 @@ fn reads_every_row_of_a_sheet_whose_merge_list_is_malformed() {
         assert!(matches!(book.merged_ranges_at(0), Err(Error::Malformed { .. })), "{merge_cells}");
     }
 }
+
+#[test]
+fn reports_a_missing_worksheet_part_and_gives_chart_sheets_no_merged_ranges() {
+    let workbook = r#"<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Gone" sheetId="1" r:id="rId1"/><sheet name="Chart" sheetId="2" r:id="rId2"/></sheets></workbook>"#;
+    let rels = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chartsheet" Target="chartsheets/sheet1.xml"/></Relationships>"#;
+    let bytes = package(&[("_rels/.rels", ROOT_RELS), ("xl/workbook.xml", workbook), ("xl/_rels/workbook.xml.rels", rels)]);
+    let mut book = reader(&bytes);
+    assert!(matches!(book.merged_ranges("Gone"), Err(Error::Malformed { .. })));
+    assert!(book.merged_ranges("Chart").unwrap().is_empty());
+}
+
+#[test]
+fn skips_the_cell_data_of_a_large_written_sheet() {
+    let bytes = write(|w| {
+        let mut sheet = w.add_worksheet("Data")?;
+        sheet.merge_cells(1, 1, 1, 3)?;
+        for i in 0..20_000 {
+            sheet.add_row((r#"text </sheetData> & <mergeCell ref="A1:Z9"/>"#, i as f64 * 0.5))?;
+        }
+        sheet.merge_cells(20_000, 2, 20_001, 3)?;
+        Ok(())
+    });
+    assert_eq!(merged(&reader(&bytes).merged_ranges_at(0).unwrap()), [(1, 1, 1, 3), (20_000, 2, 20_001, 3)]);
+}
+
+#[test]
+fn keeps_the_file_order_of_merged_ranges_that_start_in_the_same_cell() {
+    let bytes = merges_sheet(r#"<mergeCells><mergeCell ref="B2:C2"/><mergeCell ref="A1:A3"/><mergeCell ref="B2:B4"/></mergeCells>"#);
+    assert_eq!(merged(&reader(&bytes).merged_ranges("S").unwrap()), [(1, 1, 3, 1), (2, 2, 2, 3), (2, 2, 4, 2)]);
+}

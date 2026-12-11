@@ -34,7 +34,8 @@ impl MergedRange {
     }
 }
 
-/// Reads the `<mergeCells>` of a worksheet part, sorted from top to bottom, then left to right.
+/// Reads the `<mergeCells>` of a worksheet part, sorted from top to bottom, then left to right;
+/// ranges with the same first cell keep the order of the file.
 pub(crate) fn parse<S: Read>(xml: &mut XmlReader<S>, max: usize) -> Result<Vec<MergedRange>> {
     let mut ranges = Vec::new();
     let mut root = true;
@@ -62,7 +63,7 @@ pub(crate) fn parse<S: Read>(xml: &mut XmlReader<S>, max: usize) -> Result<Vec<M
             _ => {}
         }
     }
-    ranges.sort_unstable();
+    ranges.sort_by_key(|m| (m.first_row, m.first_column));
     Ok(ranges)
 }
 

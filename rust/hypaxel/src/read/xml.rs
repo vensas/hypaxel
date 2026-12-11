@@ -6,10 +6,20 @@
 
 use std::io::Read;
 
-use memchr::{memchr, memchr2, memchr3, memmem};
+use memchr::{memchr, memchr2, memchr3, memmem, memrchr};
 
 use super::zip::unwrap_io;
 use crate::error::{Error, Result};
+
+/// Adds to the bytes counted by tests of [`XmlReader::skip_to_end_of`].
+macro_rules! scanned {
+    ($reader:ident, $bytes:expr) => {
+        #[cfg(test)]
+        {
+            $reader.skip_scanned += $bytes;
+        }
+    };
+}
 
 const INITIAL_BUFFER: usize = 64 * 1024;
 /// Default for the largest single token (a tag or a run of text). Excel limits cell text to 32,767
@@ -70,6 +80,9 @@ pub(crate) struct XmlReader<S> {
     depth: usize,
     started: bool,
     max_token: usize,
+    /// Bytes the searches of `skip_to_end_of` looked at, so that tests can check it stays linear.
+    #[cfg(test)]
+    skip_scanned: usize,
 }
 
 fn local(name: &[u8]) -> &[u8] {
@@ -91,6 +104,8 @@ impl<S> XmlReader<S> {
             depth: 0,
             started: false,
             max_token: DEFAULT_MAX_TOKEN,
+            #[cfg(test)]
+            skip_scanned: 0,
         }
     }
 
@@ -474,45 +489,160 @@ impl<S: Read> XmlReader<S> {
         }
     }
 
-    /// Skips the rest of the element `name` whose start tag was just read, without tokenising its
-    /// content: only end tags, comments and CDATA sections are recognised, so that a large
-    /// `sheetData` is passed over at the speed of a byte search. An element of the same name nested
-    /// inside it ends the skip early; spreadsheet producers do not nest elements that way.
+    /// Skips the rest of the element `name` whose start tag was just read, up to and including its
+    /// end tag `</name>` with any prefix, without tokenising the content. The element must not
+    /// contain another element of the same local name.
+    ///
+    /// Well-formed XML has no `<` in text or attribute values, so outside comments, CDATA sections
+    /// and processing instructions the first matching end tag closes the element; those three are
+    /// stepped over, since their content may hold the end tag literally. Cell data has a `<` every
+    /// few bytes, so instead of stopping at each one the skip searches for the name and for the
+    /// `!` and `?` that open markup, and only at a name looks back for the `</` of an end tag.
+    /// Every search resumes where it stopped, so crafted input still costs linear time.
     pub fn skip_to_end_of(&mut self, name: &[u8]) -> Result<()> {
+        let finder = memmem::Finder::new(name);
+        // Offsets relative to `pos`: where the name and markup searches resume, the name found but
+        // not used yet, how far the backward search for `<` has looked, the last `<` before that,
+        // and a `<` whose candidate end tag already failed on its prefix.
+        let mut name_from = 0;
+        let mut mark_from = 1;
+        let mut hit: Option<usize> = None;
+        let mut lt_scanned = 0;
+        let mut lt: Option<usize> = None;
+        let mut dead_lt: Option<usize> = None;
         loop {
-            let lt = self.find(b"<", 0)?.ok_or_else(|| self.unexpected_eof())?;
-            self.pos += lt;
-            if !self.need(2)? {
-                return Err(self.unexpected_eof());
+            let hay = &self.buf[self.pos..self.end];
+            if hit.is_none() {
+                let found = finder.find(hay.get(name_from..).unwrap_or_default()).map(|i| name_from + i);
+                let next = found.unwrap_or_else(|| hay.len().saturating_sub(name.len() - 1).max(name_from));
+                scanned!(self, next - name_from);
+                hit = found;
+                name_from = next;
             }
-            match self.buf[self.pos + 1] {
-                b'/' => {
-                    let close = self.find(b">", 2)?.ok_or_else(|| self.unexpected_eof())?;
-                    let found = local(trim_end(&self.buf[self.pos + 2..self.pos + close])) == name;
-                    self.pos += close + 1;
-                    if found {
+            let limit = hit.unwrap_or(hay.len());
+            let mut markup = None;
+            while mark_from < limit {
+                match memchr2(b'!', b'?', &hay[mark_from..limit]) {
+                    Some(i) => {
+                        let at = mark_from + i;
+                        scanned!(self, i + 1);
+                        mark_from = at + 1;
+                        if hay[at - 1] == b'<' {
+                            markup = Some(at - 1);
+                            break;
+                        }
+                    }
+                    None => {
+                        scanned!(self, limit - mark_from);
+                        mark_from = limit;
+                    }
+                }
+            }
+            if let Some(at) = markup {
+                self.pos += at;
+                let len = self.skip_markup()?;
+                scanned!(self, len);
+                let shift = at + len;
+                self.pos += len;
+                name_from = name_from.saturating_sub(shift);
+                hit = hit.and_then(|h| h.checked_sub(shift));
+                mark_from = 1;
+                lt_scanned = 0;
+                lt = None;
+                dead_lt = None;
+                continue;
+            }
+            if lt_scanned < limit {
+                if let Some(i) = memrchr(b'<', &hay[lt_scanned..limit]) {
+                    lt = Some(lt_scanned + i);
+                }
+                scanned!(self, limit - lt_scanned);
+                lt_scanned = limit;
+            }
+
+            let Some(at) = hit.take() else {
+                // Keep what more input may complete: part of the name, a `<` before markup, an
+                // open `</`.
+                let mut keep = name_from.min(mark_from - 1);
+                if let Some(l) = lt.filter(|&l| Some(l) != dead_lt && (l + 1 == hay.len() || hay[l + 1] == b'/')) {
+                    keep = keep.min(l);
+                }
+                self.pos += keep;
+                name_from -= keep;
+                mark_from -= keep;
+                lt_scanned -= keep;
+                lt = lt.and_then(|l| l.checked_sub(keep));
+                dead_lt = dead_lt.and_then(|l| l.checked_sub(keep));
+                if !self.fill()? {
+                    return Err(self.unexpected_eof());
+                }
+                continue;
+            };
+            name_from = at + 1;
+            let Some(l) = lt.filter(|&l| Some(l) != dead_lt && l + 2 <= at && hay[l + 1] == b'/') else {
+                continue;
+            };
+            if l + 2 < at {
+                // A prefix holds no `:` but its last byte, so a later name after the same `<`
+                // cannot be an end tag.
+                let prefix = &hay[l + 2..at];
+                if prefix[prefix.len() - 1] != b':' {
+                    continue;
+                }
+                dead_lt = Some(l);
+                scanned!(self, prefix.len());
+                if prefix[..prefix.len() - 1].iter().any(|b| b":<>/\"' \t\r\n".contains(b)) {
+                    continue;
+                }
+            }
+            // Only the candidate end tag matters now; drop what lies before it.
+            self.pos += l;
+            name_from -= l;
+            mark_from = mark_from.saturating_sub(l).max(1);
+            lt_scanned -= l;
+            lt = Some(0);
+            dead_lt = dead_lt.and_then(|d| d.checked_sub(l));
+            let mut i = at - l + name.len();
+            loop {
+                if !self.need(i + 1)? {
+                    return Err(self.unexpected_eof());
+                }
+                match self.buf[self.pos + i] {
+                    b' ' | b'\t' | b'\r' | b'\n' => {
+                        scanned!(self, 1);
+                        i += 1;
+                    }
+                    b'>' => {
+                        self.pos += i + 1;
                         self.depth -= 1;
                         return Ok(());
                     }
+                    _ => break,
                 }
-                b'!' => {
-                    self.need(9)?;
-                    let rest = &self.buf[self.pos..self.end];
-                    let (open, close) = if rest.starts_with(b"<!--") {
-                        (4, &b"-->"[..])
-                    } else if rest.starts_with(b"<![CDATA[") {
-                        (9, &b"]]>"[..])
-                    } else if rest.starts_with(b"<!DOCTYPE") {
-                        return Err(self.malformed("document type declarations are not allowed"));
-                    } else {
-                        return Err(self.malformed("unexpected markup declaration"));
-                    };
-                    let at = self.find(close, open)?.ok_or_else(|| self.unexpected_eof())?;
-                    self.pos += at + close.len();
-                }
-                _ => self.pos += 1,
             }
         }
+    }
+
+    /// Consumes the comment, CDATA section or processing instruction at `pos` and returns its
+    /// length. Rejects a document type declaration, like [`next`](Self::next).
+    fn skip_markup(&mut self) -> Result<usize> {
+        self.need(9)?;
+        let rest = &self.buf[self.pos..self.end];
+        let (open, close) = if rest.starts_with(b"<?") {
+            (2, &b"?>"[..])
+        } else if rest.starts_with(b"<!--") {
+            (4, &b"-->"[..])
+        } else if rest.starts_with(b"<![CDATA[") {
+            (9, &b"]]>"[..])
+        } else if rest.starts_with(b"<!DOCTYPE") {
+            return Err(self.malformed("document type declarations are not allowed"));
+        } else if rest.len() < 9 {
+            return Err(self.unexpected_eof());
+        } else {
+            return Err(self.malformed("unexpected markup declaration"));
+        };
+        let at = self.find(close, open)?.ok_or_else(|| self.unexpected_eof())?;
+        Ok(at + close.len())
     }
 
     /// Appends the decoded text of the element whose start tag was just read and consumes its end
@@ -810,7 +940,7 @@ mod tests {
 
     #[test]
     fn skips_to_the_end_of_an_element_without_tokenising_it() {
-        let xml = "<w><x:sheetData><row><c t=\"inlineStr\"><is><t>a > b</t></is></c></row><!-- </sheetData> --><c><v><![CDATA[</x:sheetData>]]></v></c></x:sheetData ><m/></w>";
+        let xml = "<w><x:sheetData><row><c t=\"inlineStr\"><is><t>a > b</t></is></c></row><!-- </sheetData> --><?p </sheetData>?><c><v><![CDATA[</x:sheetData>]]></v></c></x:sheetData ><m/></w>";
         let mut r = XmlReader::new(xml.as_bytes(), "t");
         r.buf = vec![0; 8];
         assert!(matches!(r.next().unwrap(), Event::Start(t) if t.name == b"w"));
@@ -819,11 +949,105 @@ mod tests {
         assert!(matches!(r.next().unwrap(), Event::Empty(t) if t.name == b"m"));
         assert!(matches!(r.next().unwrap(), Event::End(b"w")));
         assert!(matches!(r.next().unwrap(), Event::Eof));
+    }
 
-        for bad in ["<s><row>", "<s><!-- open", "<s><![CDATA[open", "<s><!DOCTYPE x>", "<s><!ELEMENT x>", "<s><"] {
-            let mut r = XmlReader::new(bad.as_bytes(), "t");
-            r.next().unwrap();
-            assert!(r.skip_to_end_of(b"s").is_err(), "{bad}");
+    /// Returns at most `n` bytes per read, so that tokens straddle buffer refills.
+    struct Chunks<'a> {
+        data: &'a [u8],
+        n: usize,
+    }
+
+    impl std::io::Read for Chunks<'_> {
+        fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+            let n = self.data.len().min(self.n).min(out.len());
+            out[..n].copy_from_slice(&self.data[..n]);
+            self.data = &self.data[n..];
+            Ok(n)
+        }
+    }
+
+    type Merged = std::result::Result<Vec<(u32, u32, u32, u32)>, String>;
+
+    fn merged_ranges(xml: &str, chunk: usize) -> Merged {
+        let mut r = XmlReader::new(Chunks { data: xml.as_bytes(), n: chunk }, "t.xml");
+        r.buf = vec![0; chunk.max(16)];
+        super::super::merge::parse(&mut r, 1 << 30)
+            .map(|ranges| ranges.iter().map(|m| (m.first_row(), m.first_column(), m.last_row(), m.last_column())).collect())
+            .map_err(|e| e.to_string())
+    }
+
+    #[test]
+    fn skip_to_end_of_finds_the_end_tag_for_every_buffer_size() {
+        let tricky = r#"<row r="1"><c r="A1" t="inlineStr"><is><t>sheetData &lt;/sheetData&gt;</t></is></c></row><!-- </sheetData> --><row><c><v><![CDATA[</sheetData><mergeCell ref="Z1:Z2"/>]]></v></c></row><?pi </x:sheetData>?><sheetDataX/><row/></sheetDataX><x:sheetDatum/>"#;
+        let xml = format!(
+            r#"<?xml version="1.0"?><x:worksheet xmlns:x="urn:x"><x:dimension ref="A1"/><x:sheetData>{tricky}{tricky}</x:sheetData ><x:mergeCells><x:mergeCell ref="B2:C3"/></x:mergeCells><x:extLst><x:ext/></x:extLst></x:worksheet>"#
+        );
+        let plain = xml.replace("x:", "").replace("xmlns:x", "xmlns");
+        for doc in [&xml, &plain] {
+            for chunk in 1..=96 {
+                assert_eq!(merged_ranges(doc, chunk), Ok(vec![(2, 2, 3, 3)]), "chunk {chunk}");
+            }
+        }
+
+        // Inputs that end or fail in every part of the skip read the same in every buffer size.
+        for doc in [
+            "<w><sheetData></sheetData\t\r\n><mergeCells><mergeCell ref=\"B2:A1\"/></mergeCells></w>",
+            "<w><sheetData><row><c><v>1</v></c></row><!-- </sheetData> --></sheetData><mergeCells><mergeCell ref=\"C3\"/></mergeCells></w>",
+            "<a:w xmlns:a=\"a\"><a:sheetData></a:sheetData:x></a:sheetData><a:mergeCells><a:mergeCell ref=\"A1:B1\"/></a:mergeCells></a:w>",
+            "<w><sheetData></b c:sheetData></x:y:sheetData></:sheetData><mergeCells><mergeCell ref=\"A1:A2\"/></mergeCells></w>",
+            "<w><sheetData></sheetDatasheetData></sheetData",
+            "<w><sheetData><!-- </sheetData>",
+            "<w><sheetData><?p",
+            "<w><sheetData><!DOC",
+        ] {
+            let whole = merged_ranges(doc, doc.len() + 1);
+            for chunk in 1..=96 {
+                assert_eq!(merged_ranges(doc, chunk), whole, "chunk {chunk}: {doc}");
+            }
+        }
+    }
+
+    #[test]
+    fn skip_to_end_of_stays_linear_on_crafted_input() {
+        for (name, text, markup) in [
+            ("text", "a".repeat(300_000), String::new()),
+            ("rare bytes", "D!?".repeat(100_000), String::new()),
+            ("names", "sheetData".repeat(30_000), String::new()),
+            ("end tags without '>'", "</sheetData".repeat(30_000), String::new()),
+            ("prefixes", format!("</x:{}", "sheetData:".repeat(30_000)), String::new()),
+            ("long prefix", format!("</{}", "sheetData".repeat(30_000)), String::new()),
+            ("end tags with space", "</sheetData ".repeat(30_000), String::new()),
+            ("processing instructions", String::new(), "<?a?>".repeat(400_000)),
+            ("comments", String::new(), "<!---->".repeat(300_000)),
+            ("CDATA", String::new(), "<![CDATA[]]>".repeat(200_000)),
+            ("mixed", String::new(), "<?a?>D<!---->sheetData<![CDATA[]]>!?".repeat(50_000)),
+        ] {
+            let xml = format!(
+                r#"<worksheet><sheetData><row><c t="inlineStr"><is><t>{text}</t></is></c></row>{markup}</sheetData><mergeCells><mergeCell ref="A1:B1"/></mergeCells></worksheet>"#
+            );
+            let mut r = XmlReader::new(xml.as_bytes(), "t.xml");
+            let ranges = super::super::merge::parse(&mut r, 1 << 30).unwrap();
+            assert_eq!(ranges.len(), 1, "{name}");
+            // Each search looks at every byte about once.
+            assert!(r.skip_scanned <= 4 * xml.len(), "{name}: the skip looked at {} bytes of {}", r.skip_scanned, xml.len());
+        }
+    }
+
+    #[test]
+    fn skip_to_end_of_rejects_broken_content() {
+        for (body, message) in [
+            ("<sheetData><row>", "end of XML"),
+            ("<sheetData><!-- open", "end of XML"),
+            ("<sheetData><![CDATA[open", "end of XML"),
+            ("<sheetData><?pi open", "end of XML"),
+            ("<sheetData></sheetData", "end of XML"),
+            ("<sheetData><", "end of XML"),
+            ("<sheetData><!DOCTYPE x></sheetData>", "document type"),
+            ("<sheetData><!ELEMENT x></sheetData>", "markup declaration"),
+            ("<sheetData></sheetData></worksheet></worksheet>", "unbalanced"),
+        ] {
+            let err = merged_ranges(&format!("<worksheet>{body}"), 64).unwrap_err();
+            assert!(err.contains(message), "{body}: {err}");
         }
     }
 
