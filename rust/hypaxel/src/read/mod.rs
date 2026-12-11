@@ -423,12 +423,11 @@ impl<R: Read + Seek> XlsxReader<R> {
     /// parsed or lies outside the sheet fails with [`Error::Malformed`]. A chart sheet has none.
     pub fn merged_ranges_at(&mut self, index: usize) -> Result<Vec<MergedRange>> {
         self.check_index(index)?;
-        let info = &self.meta.sheets[index];
-        let Some(part) = info.part.as_deref().filter(|_| info.kind != SheetKind::Chartsheet) else {
+        if self.meta.sheets[index].kind == SheetKind::Chartsheet {
             return Ok(Vec::new());
-        };
-        let mut package = Package { dir: &self.meta.dir, source: &mut self.source, max_token: self.meta.options.max_token_bytes };
-        let mut xml = package.xml(part)?;
+        }
+        let (part, entry) = worksheet_part(&self.meta, index)?;
+        let mut xml = XmlReader::new(Directory::open(entry, &mut self.source)?, part).with_max_token(self.meta.options.max_token_bytes);
         merge::parse(&mut xml, self.meta.options.max_merged_ranges)
     }
 
@@ -446,6 +445,15 @@ fn open_rows<S: Read + Seek>(meta: &Meta, sst: Arc<SharedStrings>, index: usize,
     if info.kind == SheetKind::Chartsheet {
         return Err(Error::Unsupported(format!("{:?} is a chart sheet and has no cells", info.name)));
     }
+    let (part, entry) = worksheet_part(meta, index)?;
+    let options = &meta.options;
+    let xml = XmlReader::new(Directory::open(entry, source)?, part).with_max_token(options.max_token_bytes);
+    Ok(Rows::new(xml, sst, meta.styles.clone(), meta.is_1904, options.include_empty_rows, options.max_row_text_bytes))
+}
+
+/// The worksheet part of the sheet at `index` and its ZIP entry.
+fn worksheet_part(meta: &Meta, index: usize) -> Result<(&str, &zip::Entry)> {
+    let info = &meta.sheets[index];
     let part = info.part.as_deref().ok_or_else(|| Error::Malformed {
         part: "xl/workbook.xml".into(),
         message: format!("sheet {:?} has no relationship to a worksheet part", info.name),
@@ -454,9 +462,7 @@ fn open_rows<S: Read + Seek>(meta: &Meta, sst: Arc<SharedStrings>, index: usize,
         part: part.to_string(),
         message: format!("the worksheet part of sheet {:?} is missing", info.name),
     })?;
-    let options = &meta.options;
-    let xml = XmlReader::new(Directory::open(entry, source)?, part).with_max_token(options.max_token_bytes);
-    Ok(Rows::new(xml, sst, meta.styles.clone(), meta.is_1904, options.include_empty_rows, options.max_row_text_bytes))
+    Ok((part, entry))
 }
 
 struct Relationship {

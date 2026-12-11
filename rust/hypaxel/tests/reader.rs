@@ -1274,11 +1274,17 @@ fn reads_every_row_of_a_sheet_whose_merge_list_is_malformed() {
 
 #[test]
 fn reports_a_missing_worksheet_part_and_gives_chart_sheets_no_merged_ranges() {
-    let workbook = r#"<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Gone" sheetId="1" r:id="rId1"/><sheet name="Chart" sheetId="2" r:id="rId2"/></sheets></workbook>"#;
+    let workbook = r#"<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Gone" sheetId="1" r:id="rId1"/><sheet name="Chart" sheetId="2" r:id="rId2"/><sheet name="NoRel" sheetId="3"/></sheets></workbook>"#;
     let rels = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chartsheet" Target="chartsheets/sheet1.xml"/></Relationships>"#;
     let bytes = package(&[("_rels/.rels", ROOT_RELS), ("xl/workbook.xml", workbook), ("xl/_rels/workbook.xml.rels", rels)]);
     let mut book = reader(&bytes);
-    assert!(matches!(book.merged_ranges("Gone"), Err(Error::Malformed { .. })));
+    let err = book.merged_ranges("Gone").unwrap_err();
+    assert!(
+        matches!(&err, Error::Malformed { part, message } if part == "xl/worksheets/sheet1.xml" && message.contains("missing")),
+        "{err}"
+    );
+    let err = book.merged_ranges("NoRel").unwrap_err();
+    assert!(matches!(&err, Error::Malformed { part, .. } if part == "xl/workbook.xml"), "{err}");
     assert!(book.merged_ranges("Chart").unwrap().is_empty());
 }
 
