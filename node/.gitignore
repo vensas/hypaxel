@@ -5,3 +5,4 @@ node_modules/
 /binding.d.ts
 *.node
 /ts/wasm
+/.wasm-bindgen
