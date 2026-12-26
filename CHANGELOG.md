@@ -111,6 +111,25 @@ Python, Node.js, .NET, Java, Go and PHP).
   `GetMergedRanges` (.NET) and `Reader.RowsAt`, `TablesAt` and `MergedRangesAt` (Go) share one index
   check and one worksheet-part check. New tests pin their errors: an index out of range, a sheet
   without a worksheet relationship and a missing worksheet part.
+- **Benchmarks: each results file names the commit it measured, and stale figures are flagged.**
+  The new required `commit` field holds the full hash of the measured code (set for every
+  existing suite to the commit that published its figures). `scripts/check_benchmarks.py`
+  requires it to be in HEAD's history and warns about every suite whose implementation's library
+  code changed after it; CI fetches the full history for that. Most published figures predate
+  0.4.0 and are listed as stale until they are re-measured.
+- **Benchmarks: pinned competitor versions for Python and PHP.** `python/benchmarks/requirements.txt`
+  and `php/benchmarks/composer.json` install the versions the published figures name (PHP's needs
+  PHP 8.4); `php/benchmarks/bench.php` prints the OpenSpout and PhpSpreadsheet versions it ran
+  with. The .NET 100k-row suites gain a `reproduce` command that covers all four runtimes.
+- **Benchmarks: `benchmarks/remeasure.py`** re-runs every published suite of the chosen
+  implementations on the current machine and writes logs, the environment (commit, hardware,
+  load, runtime and library versions) and a summary that maps each suite to its figures, under
+  `benchmarks/runs/`. It does not edit the results files.
+- **Benchmarks: weekly regression check.** The `Benchmark regression` workflow builds the latest
+  release and the current commit of each implementation on one runner, runs Hypaxel's own write
+  and read cases against both in alternating fresh processes (`scripts/bench_regression.py`), and
+  fails when the median time grows by more than 15% or the median peak RSS by more than 20% and
+  4 MB. These figures stay in the job summary and are never published.
 
 ### Fixed
 
