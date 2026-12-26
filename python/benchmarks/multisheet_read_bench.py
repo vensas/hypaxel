@@ -237,6 +237,21 @@ IMPORTS = {
 }
 
 
+def peak_rss_bytes() -> int:
+    """Peak resident memory of this process.
+
+    On Linux ru_maxrss also counts the memory of the parent process this one was started from,
+    up to the exec; VmHWM covers this process's own memory only.
+    """
+    if sys.platform.startswith("linux"):
+        with open("/proc/self/status") as status:
+            for line in status:
+                if line.startswith("VmHWM:"):
+                    return int(line.split()[1]) * 1024
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return peak if sys.platform == "darwin" else peak * 1024
+
+
 def child(scenario: str, name: str, path: str) -> None:
     import importlib
 
@@ -247,8 +262,7 @@ def child(scenario: str, name: str, path: str) -> None:
     started = time.perf_counter()
     cells = SCENARIOS[scenario][name](path)
     elapsed = time.perf_counter() - started
-    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    peak_bytes = peak if sys.platform == "darwin" else peak * 1024
+    peak_bytes = peak_rss_bytes()
     print(f"{elapsed}\t{peak_bytes}\t{cells}")
 
 
