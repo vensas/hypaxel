@@ -9,6 +9,7 @@
     "os": "macOS 26.6",
     "runtime": "PHP 8.4.8 (CLI, NTS), opcache.enable_cli=1, opcache.jit=tracing, opcache.jit_buffer_size=128M"
   },
+  "commit": "fd94b46b1681e3f3efed70349106b43feb51d1b7",
   "versions": [
     "OpenSpout 5.15.3",
     "PhpSpreadsheet 5.11.0"

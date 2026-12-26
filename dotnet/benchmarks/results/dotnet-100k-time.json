@@ -9,6 +9,7 @@
     "os": "macOS 26.6",
     "runtime": ".NET 8.0.19, 9.0.0, 10.0.13 and 11.0.0"
   },
+  "commit": "fd94b46b1681e3f3efed70349106b43feb51d1b7",
   "versions": [
     "SpreadCheetah 1.29.0",
     "ClosedXML 0.105.1",
@@ -108,6 +109,6 @@
     "--inProcess is required on .NET 11, which BenchmarkDotNet 0.15.8 does not recognise otherwise.",
     ".NET 8 is the slowest target."
   ],
-  "reproduce": "cd dotnet/benchmarks/Hypaxel.Benchmarks\ndotnet run -c Release -f net10.0 -- --filter '*' --job short --inProcess",
+  "reproduce": "cd dotnet/benchmarks/Hypaxel.Benchmarks\nfor tfm in net8.0 net9.0 net10.0 net11.0; do\n  dotnet run -c Release -f $tfm -- --filter '*WriteBenchmarks*' --job short --inProcess\ndone\n# figures: the Mean column of the Rows=100000 lines",
   "sourcePath": "dotnet/benchmarks/Hypaxel.Benchmarks"
 }

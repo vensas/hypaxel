@@ -10,6 +10,7 @@
     "os": "macOS 26.6",
     "runtime": "Go 1.27.4"
   },
+  "commit": "7f1ca5704fd139e31979588c2638753107578d31",
   "versions": [
     "excelize 2.11.1"
   ],

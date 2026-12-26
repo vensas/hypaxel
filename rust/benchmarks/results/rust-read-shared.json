@@ -10,6 +10,7 @@
     "os": "macOS 26.6",
     "runtime": "Rust 1.100, --release"
   },
+  "commit": "fd94b46b1681e3f3efed70349106b43feb51d1b7",
   "versions": [
     "calamine 0.38"
   ],
