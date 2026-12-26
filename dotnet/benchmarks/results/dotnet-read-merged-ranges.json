@@ -10,6 +10,7 @@
     "os": "macOS 26.6",
     "runtime": ".NET 10.0.13"
   },
+  "commit": "3c01b193116b7211db9e713ec67aa673d9e5c5f8",
   "versions": [
     "ExcelDataReader 3.9.0"
   ],

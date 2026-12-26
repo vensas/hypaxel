@@ -10,6 +10,7 @@
     "os": "macOS 26.6",
     "runtime": "Python 3.12"
   },
+  "commit": "6b64c548d96287a5668ea17c0a3a9dfe448eb996",
   "versions": [
     "python-calamine 0.10.0"
   ],

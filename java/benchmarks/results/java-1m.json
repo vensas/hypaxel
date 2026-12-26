@@ -9,6 +9,7 @@
     "os": "macOS 26.6",
     "runtime": "OpenJDK 24.0.1"
   },
+  "commit": "fd94b46b1681e3f3efed70349106b43feb51d1b7",
   "versions": [
     "FastExcel 0.20.2",
     "Apache POI 6.0.0"

@@ -9,6 +9,7 @@
     "os": "macOS 26.6",
     "runtime": ".NET 10.0.13"
   },
+  "commit": "51b9dd36df7e65ed01e702781c1e1ff4e9943656",
   "versions": [
     "SpreadCheetah 1.29.0",
     "ClosedXML 0.105.1"
