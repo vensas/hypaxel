@@ -15,7 +15,7 @@ parameters:
         - benchmarks
         - examples
     excludePaths:
-        - benchmarks/vendor
+        - benchmarks/vendor (?)
     phpVersion:
         min: 80200
         max: 80599
