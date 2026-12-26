@@ -1,0 +1,94 @@
+name: Benchmark regression
+
+# Runs Hypaxel's own benchmark cases for the latest release (or the `base` input) and for the
+# checked-out commit on the same runner, alternating between them, and fails when the commit is
+# clearly slower or uses more memory. Shared runners are too noisy for published figures, so
+# these numbers only appear in the job summary. See scripts/bench_regression.py.
+on:
+  schedule:
+    - cron: "17 3 * * 1" # Mondays
+  workflow_dispatch:
+    inputs:
+      base:
+        description: "Ref to compare against (default: the latest vX.Y.Z tag)"
+        required: false
+      rows:
+        description: "Rows per case"
+        required: false
+        default: "500000"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        implementation: [rust, python, node, dotnet, go, java, php]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the tags and the base commit
+      - name: Check out the base
+        env:
+          BASE: ${{ inputs.base }}
+        run: |
+          if [ -z "$BASE" ]; then BASE=$(git tag --list 'v[0-9]*' --sort=-v:refname | head -n 1); fi
+          echo "Comparing against $BASE"
+          git worktree add --detach "$RUNNER_TEMP/base" "$BASE"
+      - run: command -v /usr/bin/time || (sudo apt-get update && sudo apt-get install -y time)
+
+      - if: contains(fromJSON('["rust", "python", "node"]'), matrix.implementation)
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+          targets: ${{ matrix.implementation == 'node' && 'wasm32-unknown-unknown' || '' }}
+      - if: matrix.implementation == 'node'
+        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        with:
+          tool: wasm-bindgen@0.2.130
+      - if: matrix.implementation == 'node'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - if: matrix.implementation == 'python'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - if: matrix.implementation == 'dotnet'
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: |
+            8.0.x
+            9.0.x
+            10.0.x
+            11.0.x
+      - if: matrix.implementation == 'go'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27"
+          cache-dependency-path: go/tests/go.sum
+      - if: matrix.implementation == 'java'
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+      - if: matrix.implementation == 'php'
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: "8.4"
+          extensions: zlib, zip
+          coverage: none
+          tools: composer:v2
+
+      - name: Compare
+        env:
+          IMPLEMENTATION: ${{ matrix.implementation }}
+          ROWS: ${{ inputs.rows || '500000' }}
+        run: python3 scripts/bench_regression.py "$IMPLEMENTATION" --base "$RUNNER_TEMP/base" --head . --rows "$ROWS"

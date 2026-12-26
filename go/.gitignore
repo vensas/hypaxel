@@ -2,3 +2,4 @@
 *.prof
 *.out
 *.xlsx
+/tests/bench-regression
