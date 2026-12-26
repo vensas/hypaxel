@@ -8,7 +8,7 @@ Composer package `vensas/hypaxel`: `src/`, `tests/`, `benchmarks/`, `examples/`.
 
 ## Build, Test and Lint
 
-Run from `php/`. PHP 8.2+.
+Run from `php/`. PHP 8.3+.
 
 ```bash
 composer install

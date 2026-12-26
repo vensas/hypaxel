@@ -17,5 +17,5 @@ parameters:
     excludePaths:
         - benchmarks/vendor (?)
     phpVersion:
-        min: 80200
+        min: 80300
         max: 80599

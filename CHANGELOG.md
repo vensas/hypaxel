@@ -90,6 +90,9 @@ Python, Node.js, .NET, Java, Go and PHP).
 
 ### Changed
 
+- **PHP: requires PHP 8.3 or later** (breaking for PHP 8.2). `composer.json` requires `php >=8.3`
+  and PHPStan checks against 8.3; CI tests 8.3, 8.4 and 8.5. The test dependencies (current
+  OpenSpout releases) no longer install on PHP 8.2, so 8.2 could not be tested any more.
 - **Rust, Python, Node.js, .NET, Go, Java: a missing table part no longer fails `tables()`**
   ([#49](https://github.com/vensas/hypaxel/issues/49),
   [#50](https://github.com/vensas/hypaxel/issues/50),
