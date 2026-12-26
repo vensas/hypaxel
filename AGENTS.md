@@ -91,6 +91,7 @@ Each implementation's `README.md` should let a coding agent determine:
 - Record hardware, library versions and methodology next to the figures, and keep the benchmark reproducible from the `benchmarks/` directory.
 - Timings from different implementations are measured separately. Compare a library with its own competitors, not across languages.
 - Do not publish figures that were not measured. Re-measure after a change that affects them.
+- Each results file records the `commit` it measured; `scripts/check_benchmarks.py` lists the suites that are stale. `benchmarks/remeasure.py` re-runs every suite, and the weekly `Benchmark regression` workflow compares `main` with the latest release (see `benchmarks/README.md`).
 - Preserve correctness when introducing optimizations.
 
 ## Correctness Rules
