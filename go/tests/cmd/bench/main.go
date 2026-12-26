@@ -27,6 +27,7 @@ import (
 	"os/exec"
 	"runtime"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -58,7 +59,21 @@ func (c *counter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// peakRSS returns the peak resident memory of this process in MiB. On Linux, Maxrss also counts
+// the memory of the parent process this one was started from, up to the exec; VmHWM covers this
+// process only.
 func peakRSS() float64 {
+	if runtime.GOOS == "linux" {
+		if status, err := os.ReadFile("/proc/self/status"); err == nil {
+			for _, line := range strings.Split(string(status), "\n") {
+				if fields := strings.Fields(line); len(fields) >= 2 && fields[0] == "VmHWM:" {
+					if kib, err := strconv.ParseFloat(fields[1], 64); err == nil {
+						return kib / 1024
+					}
+				}
+			}
+		}
+	}
 	var usage syscall.Rusage
 	if err := syscall.Getrusage(syscall.RUSAGE_SELF, &usage); err != nil {
 		return 0

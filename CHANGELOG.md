@@ -133,6 +133,12 @@ Python, Node.js, .NET, Java, Go and PHP).
 
 ### Fixed
 
+- **Benchmarks on Linux: per-case peak RSS no longer includes the parent process.** The Go
+  (`go/tests/cmd/bench`), Node.js (`bench.mjs`, `read_bench.mjs`, `merged_bench.mjs`) and Python
+  (`read_bench.py`, `merged_bench.py`, `multisheet_read_bench.py`) benchmarks run each case in a
+  child process that reported `ru_maxrss`, which on Linux also counts the memory of the parent the
+  child was started from, so every case showed at least the parent's peak. They now read `VmHWM`
+  from `/proc/self/status` on Linux; macOS, where the published figures come from, is unchanged.
 - **.NET: merged ranges that start in the same cell keep the file's order**
   ([#106](https://github.com/vensas/hypaxel/issues/106)). `XlsxReader.GetMergedRanges` sorted
   with an unstable sort, so overlapping ranges that start in the same cell (only crafted files
