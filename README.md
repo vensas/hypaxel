@@ -14,7 +14,7 @@
   <img alt="WebAssembly: Chrome/Edge 96+ | Firefox 79+ | Safari 15+" src="https://img.shields.io/badge/WebAssembly-Chrome%2FEdge_96%2B_%7C_Firefox_79%2B_%7C_Safari_15%2B-654ff0?style=flat-square">
   <img alt="Go 1.26+" src="https://img.shields.io/badge/Go-1.26%2B-00add8?style=flat-square">
   <img alt="Java 17+" src="https://img.shields.io/badge/Java-17%2B-e76f00?style=flat-square">
-  <img alt="PHP 8.2+" src="https://img.shields.io/badge/PHP-8.2%2B-777bb4?style=flat-square">
+  <img alt="PHP 8.3+" src="https://img.shields.io/badge/PHP-8.3%2B-777bb4?style=flat-square">
   <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache_2.0-22c55e?style=flat-square"></a>
 </p>
 
@@ -62,7 +62,7 @@ Overview, examples and benchmarks: **[hypaxel.libs.vensas.de](https://hypaxel.li
 | [Browsers](node/README.md#browsers) | `hypaxel` | Chrome/Edge 96+, Firefox 79+, Safari 15+ | Rust core (WebAssembly) | `toBlob()` for downloads, `webStream()` | 300k rows: ~0.5 s in Chrome, 2.4 MB WebAssembly memory | ~14x faster than SheetJS, ~19x faster than ExcelJS |
 | [Go](go/README.md) | `github.com/vensas/hypaxel/go` | Go 1.26+ | native | `hypaxelhttp.Handler`, `hypaxelhttp.Serve` | ~0.85 s, 21 MB peak | ~4.5–5x faster than excelize's `StreamWriter` |
 | [Java](java/README.md) | `de.vensas:hypaxel` | Java 17+ | native | any `OutputStream`: Servlet, Spring `StreamingResponseBody` | ~1.1 s, 0.16 MB allocated | ~2.5–3.5x faster than FastExcel, ~8–9x faster than Apache POI SXSSF |
-| [PHP](php/README.md) | `vensas/hypaxel` | PHP 8.2+ | native | `Xlsx::download()`, Symfony `StreamedResponse`, Laravel `streamDownload()` | ~3.9 s (~2.9 s with JIT), 4.0 MB peak | ~11–13x faster than OpenSpout, ~40x faster than PhpSpreadsheet (100k rows) |
+| [PHP](php/README.md) | `vensas/hypaxel` | PHP 8.3+ | native | `Xlsx::download()`, Symfony `StreamedResponse`, Laravel `streamDownload()` | ~3.9 s (~2.9 s with JIT), 4.0 MB peak | ~11–13x faster than OpenSpout, ~40x faster than PhpSpreadsheet (100k rows) |
 
 Timings come from each implementation's own benchmark, all run one after another on the same
 Apple M1 Max (macOS 26.6). The benchmarks differ in method (warm-up, runs, destination), so compare

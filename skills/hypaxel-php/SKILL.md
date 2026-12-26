@@ -2,7 +2,7 @@
 name: hypaxel-php
 description: "Use Hypaxel for PHP (vensas/hypaxel): High-performance, constant-memory XLSX writers and streaming readers. Load when installing Hypaxel, writing code against its API, wiring it into a web framework, or debugging errors and performance. Version 0.5.0. Generated from the official documentation."
 license: "Apache-2.0"
-compatibility: "PHP: PHP 8.2+ (64-bit), ext-zlib"
+compatibility: "PHP: PHP 8.3+ (64-bit), ext-zlib"
 metadata:
   library: "Hypaxel"
   version: "0.5.0"
@@ -45,7 +45,7 @@ This skill is generated from the published documentation at https://hypaxel.libs
 composer require vensas/hypaxel
 ```
 
-Packages: `vensas/hypaxel`. Requires PHP 8.2+ (64-bit), ext-zlib.
+Packages: `vensas/hypaxel`. Requires PHP 8.3+ (64-bit), ext-zlib.
 
 ## Minimal examples
 
@@ -110,7 +110,7 @@ Xlsx::download('orders.xlsx', $pdo->query($sql, PDO::FETCH_ASSOC));
 
 | Language | Packages | Requires | Engine | Status |
 | --- | --- | --- | --- | --- |
-| PHP | vensas/hypaxel | PHP 8.2+ (64-bit), ext-zlib | Native PHP, no runtime dependencies | published |
+| PHP | vensas/hypaxel | PHP 8.3+ (64-bit), ext-zlib | Native PHP, no runtime dependencies | published |
 
 ## Limitations
 

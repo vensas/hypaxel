@@ -20,7 +20,7 @@ query is still running.
   heights, merged cells, frozen panes, auto filters, hidden sheets, tab colors.
 - **Valid output:** every feature is read back with PhpSpreadsheet and OpenSpout in the test
   suite.
-- **No extensions to build:** needs PHP 8.2+ (64-bit) and the bundled `zlib` extension. No runtime
+- **No extensions to build:** needs PHP 8.3+ (64-bit) and the bundled `zlib` extension. No runtime
   dependencies.
 
 This is a native PHP port of the [`hypaxel` Rust crate](../rust/README.md); the
@@ -35,7 +35,7 @@ versions use the same design.
 composer require vensas/hypaxel
 ```
 
-Requires PHP 8.2 or later (64-bit) with `ext-zlib`.
+Requires PHP 8.3 or later (64-bit) with `ext-zlib`.
 
 ## Quick start
 
