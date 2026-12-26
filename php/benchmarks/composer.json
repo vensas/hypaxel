@@ -1,0 +1,25 @@
+{
+    "name": "vensas/hypaxel-benchmarks",
+    "description": "Benchmarks of Hypaxel against OpenSpout and PhpSpreadsheet, with the versions of the published figures pinned.",
+    "type": "project",
+    "license": "Apache-2.0",
+    "repositories": [
+        {
+            "type": "path",
+            "url": "..",
+            "options": {
+                "symlink": true
+            }
+        }
+    ],
+    "require": {
+        "php": ">=8.4",
+        "ext-zip": "*",
+        "openspout/openspout": "5.15.3",
+        "phpoffice/phpspreadsheet": "5.11.0",
+        "vensas/hypaxel": "*@dev"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}
