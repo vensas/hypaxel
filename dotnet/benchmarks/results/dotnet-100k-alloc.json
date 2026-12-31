@@ -6,10 +6,10 @@
   "method": "BenchmarkDotNet memory diagnoser, ShortRun, in-process toolchain.",
   "environment": {
     "hardware": "Apple M1 Max, 10 cores",
-    "os": "macOS 26.6",
+    "os": "macOS 26.6.2",
     "runtime": ".NET 8.0.19, 9.0.0, 10.0.13 and 11.0.0"
   },
-  "commit": "fd94b46b1681e3f3efed70349106b43feb51d1b7",
+  "commit": "85f2efd48606a910cc176f6902efa0acf1a4dbd4",
   "versions": [
     "SpreadCheetah 1.29.0",
     "ClosedXML 0.105.1",
@@ -52,7 +52,7 @@
       "subject": true,
       "values": {
         "net8": 8.8,
-        "net9": 12,
+        "net9": 13,
         "net10": 13,
         "net11": 14
       }
@@ -62,8 +62,8 @@
       "subject": true,
       "values": {
         "net8": 8.8,
-        "net9": 12,
-        "net10": 12,
+        "net9": 13,
+        "net10": 13,
         "net11": 14
       }
     },
@@ -72,7 +72,7 @@
       "subject": true,
       "values": {
         "net8": 11,
-        "net9": 15,
+        "net9": 16,
         "net10": 15,
         "net11": 17
       }
@@ -92,7 +92,7 @@
       "subject": false,
       "values": {
         "net8": 11,
-        "net9": 15,
+        "net9": 16,
         "net10": 16,
         "net11": 18
       }

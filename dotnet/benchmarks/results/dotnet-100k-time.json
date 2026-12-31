@@ -6,10 +6,10 @@
   "method": "BenchmarkDotNet ShortRun, in-process toolchain.",
   "environment": {
     "hardware": "Apple M1 Max, 10 cores",
-    "os": "macOS 26.6",
+    "os": "macOS 26.6.2",
     "runtime": ".NET 8.0.19, 9.0.0, 10.0.13 and 11.0.0"
   },
-  "commit": "fd94b46b1681e3f3efed70349106b43feb51d1b7",
+  "commit": "85f2efd48606a910cc176f6902efa0acf1a4dbd4",
   "versions": [
     "SpreadCheetah 1.29.0",
     "ClosedXML 0.105.1",
@@ -47,65 +47,65 @@
       "label": "Hypaxel, typed Write",
       "subject": true,
       "values": {
-        "net8": 116,
-        "net9": 85,
-        "net10": 73,
-        "net11": 71
+        "net8": 113,
+        "net9": 79,
+        "net10": 71,
+        "net11": 70
       }
     },
     {
       "label": "Hypaxel, AddRowAsync",
       "subject": true,
       "values": {
-        "net8": 123,
-        "net9": 89,
-        "net10": 77,
-        "net11": 75
+        "net8": 122,
+        "net9": 82,
+        "net10": 74,
+        "net11": 74
       }
     },
     {
       "label": "Hypaxel, object mapping",
       "subject": true,
       "values": {
-        "net8": 116,
-        "net9": 83,
-        "net10": 78,
-        "net11": 74
+        "net8": 113,
+        "net9": 78,
+        "net10": 76,
+        "net11": 72
       }
     },
     {
       "label": "Hypaxel, shared strings",
       "subject": true,
       "values": {
-        "net8": 132,
-        "net9": 101,
-        "net10": 85,
-        "net11": 84
+        "net8": 129,
+        "net9": 91,
+        "net10": 83,
+        "net11": 83
       }
     },
     {
       "label": "SpreadCheetah",
       "subject": false,
       "values": {
-        "net8": 120,
-        "net9": 85,
-        "net10": 74,
-        "net11": 72
+        "net8": 118,
+        "net9": 80,
+        "net10": 72,
+        "net11": 71
       }
     },
     {
       "label": "ClosedXML",
       "subject": false,
       "values": {
-        "net8": 2192,
-        "net9": 1967,
-        "net10": 1749,
-        "net11": 1729
+        "net8": 2088,
+        "net9": 1905,
+        "net10": 1713,
+        "net11": 1703
       }
     }
   ],
   "notes": [
-    "Hypaxel and SpreadCheetah are within measurement noise of each other; both are roughly 19 to 24 times faster than ClosedXML.",
+    "Hypaxel and SpreadCheetah are within measurement noise of each other; both are roughly 18 to 24 times faster than ClosedXML.",
     "--inProcess is required on .NET 11, which BenchmarkDotNet 0.15.8 does not recognise otherwise.",
     ".NET 8 is the slowest target."
   ],

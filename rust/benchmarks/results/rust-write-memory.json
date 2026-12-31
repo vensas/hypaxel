@@ -3,15 +3,15 @@
   "language": "rust",
   "title": "Rust: peak memory writing 1,000,000 rows",
   "dataset": "10 columns per row: integers, strings (one unique per row), floats, a date/time and a boolean; each row is generated as it is written, and the workbook is written to a file",
-  "method": "examples/write_bench.rs. Each case runs in its own process; peak RSS from /usr/bin/time -l, median of three runs (all three within 0.1 MB, or 0.6 MB with shared strings). The first row only generates the rows, without writing them; that memory is included in every other figure.",
+  "method": "examples/write_bench.rs. Each case runs in its own process; peak RSS from /usr/bin/time -l, median of three runs (all three within 0.1 MB). The first row only generates the rows, without writing them; that memory is included in every other figure.",
   "environment": {
     "hardware": "Apple M1 Max",
-    "os": "macOS 26.6",
+    "os": "macOS 26.6.2",
     "runtime": "Rust 1.100, --release"
   },
-  "commit": "fd94b46b1681e3f3efed70349106b43feb51d1b7",
+  "commit": "85f2efd48606a910cc176f6902efa0acf1a4dbd4",
   "versions": [
-    "rust_xlsxwriter 0.102"
+    "rust_xlsxwriter 0.106"
   ],
   "metrics": [
     {
@@ -35,7 +35,7 @@
       "label": "Hypaxel (tuples)",
       "subject": true,
       "values": {
-        "rss": 7.1
+        "rss": 7.2
       }
     },
     {
@@ -60,17 +60,17 @@
       }
     },
     {
-      "label": "rust_xlsxwriter 0.102 (constant memory)",
+      "label": "rust_xlsxwriter 0.106 (constant memory)",
       "subject": false,
       "values": {
         "rss": 7.8
       }
     },
     {
-      "label": "rust_xlsxwriter 0.102",
+      "label": "rust_xlsxwriter 0.106",
       "subject": false,
       "values": {
-        "rss": 1504
+        "rss": 1503
       }
     }
   ],

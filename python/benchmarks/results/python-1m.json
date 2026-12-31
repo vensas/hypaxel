@@ -6,15 +6,15 @@
   "method": "benchmarks/bench.py. Peak Python memory is measured with tracemalloc in a separate, untimed run; the workbook is written to memory, so the figures include the output. Rows marked with * include building the DataFrame from the row list.",
   "environment": {
     "hardware": "Apple M1 Max",
-    "os": "macOS 26.6",
-    "runtime": "Python 3.13"
+    "os": "macOS 26.6.2",
+    "runtime": "Python 3.13.5"
   },
-  "commit": "fd94b46b1681e3f3efed70349106b43feb51d1b7",
+  "commit": "85f2efd48606a910cc176f6902efa0acf1a4dbd4",
   "versions": [
-    "XlsxWriter 3.3.3 (constant_memory)",
+    "XlsxWriter 3.3.8 (constant_memory)",
     "openpyxl 3.1.5 (write_only)",
-    "pandas 3.1.1",
-    "polars 2.1.0"
+    "pandas 3.1.2",
+    "polars 2.2.0"
   ],
   "metrics": [
     {
@@ -43,8 +43,8 @@
       "label": "Hypaxel write_rows",
       "subject": true,
       "values": {
-        "time": 0.74,
-        "rate": 1360000,
+        "time": 0.73,
+        "rate": 1380000,
         "mem": 53
       }
     },
@@ -52,8 +52,8 @@
       "label": "Hypaxel stream_rows",
       "subject": true,
       "values": {
-        "time": 0.73,
-        "rate": 1370000,
+        "time": 0.72,
+        "rate": 1380000,
         "mem": 106
       }
     },
@@ -61,8 +61,8 @@
       "label": "XlsxWriter (constant_memory)",
       "subject": false,
       "values": {
-        "time": 37.94,
-        "rate": 26400,
+        "time": 36.34,
+        "rate": 27500,
         "mem": 60
       }
     },
@@ -70,8 +70,8 @@
       "label": "openpyxl (write_only)",
       "subject": false,
       "values": {
-        "time": 63.97,
-        "rate": 15600,
+        "time": 63.32,
+        "rate": 15800,
         "mem": 66
       }
     },
@@ -79,8 +79,8 @@
       "label": "Hypaxel pandas DataFrame*",
       "subject": true,
       "values": {
-        "time": 2.03,
-        "rate": 493000,
+        "time": 2.02,
+        "rate": 495000,
         "mem": 163
       }
     },
@@ -88,8 +88,8 @@
       "label": "pandas.to_excel (xlsxwriter)*",
       "subject": false,
       "values": {
-        "time": 69.87,
-        "rate": 14300,
+        "time": 68.5,
+        "rate": 14600,
         "mem": 1446
       }
     },
@@ -97,8 +97,8 @@
       "label": "Hypaxel polars DataFrame*",
       "subject": true,
       "values": {
-        "time": 2.22,
-        "rate": 450000,
+        "time": 2.74,
+        "rate": 364000,
         "mem": 53
       }
     },
@@ -106,14 +106,15 @@
       "label": "polars.write_excel*",
       "subject": false,
       "values": {
-        "time": 50.77,
-        "rate": 19700,
-        "mem": 2550
+        "time": 45.83,
+        "rate": 21800,
+        "mem": 1623
       }
     }
   ],
   "notes": [
-    "Hypaxel's own memory stays flat: what grows is the output buffer (53 MB at 1M rows), which a streaming response sends instead of keeping."
+    "Hypaxel's own memory stays flat: what grows is the output buffer (53 MB at 1M rows), which a streaming response sends instead of keeping.",
+    "Measured on its own, the Hypaxel polars case takes 1.80 s: 0.75 s to build the DataFrame and 1.05 s to export it. The table shows the slower time it reaches near the end of the full suite."
   ],
   "reproduce": "python benchmarks/bench.py 1000000",
   "sourcePath": "python/benchmarks"

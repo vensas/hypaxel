@@ -3,13 +3,13 @@
   "language": "nodejs",
   "title": "Node.js: 100,000 and 1,000,000 rows",
   "dataset": "10 columns per row: five numbers, three strings (one unique per row), a Date and a boolean. Each case runs in its own process",
-  "method": "Single runs. Peak RSS is the process's peak resident memory, which includes Node.js itself and both libraries: the smallest case peaks at 84 MB, nearly all of it Node.js.",
+  "method": "Single runs. Peak RSS is the process's peak resident memory, which includes Node.js itself and both libraries: writing a single row peaks at 82 MB.",
   "environment": {
     "hardware": "Apple M1 Max",
-    "os": "macOS 26.6",
-    "runtime": "Node.js 22.23.2"
+    "os": "macOS 26.6.2",
+    "runtime": "Node.js 26.13.1"
   },
-  "commit": "fd94b46b1681e3f3efed70349106b43feb51d1b7",
+  "commit": "85f2efd48606a910cc176f6902efa0acf1a4dbd4",
   "versions": [
     "ExcelJS 4.4.0"
   ],
@@ -47,58 +47,58 @@
       "label": "Hypaxel, arrays, streamed",
       "subject": true,
       "values": {
-        "t100k": 130,
-        "rss100k": 84,
-        "t1m": 1.19,
-        "rss1m": 101
+        "t100k": 117,
+        "rss100k": 94,
+        "t1m": 1.11,
+        "rss1m": 112
       }
     },
     {
       "label": "Hypaxel, arrays, to buffer",
       "subject": true,
       "values": {
-        "t100k": 124,
-        "rss100k": 94,
-        "t1m": 1.19,
-        "rss1m": 202
+        "t100k": 116,
+        "rss100k": 106,
+        "t1m": 1.12,
+        "rss1m": 213
       }
     },
     {
       "label": "Hypaxel, objects, to buffer",
       "subject": true,
       "values": {
-        "t100k": 140,
-        "rss100k": 96,
-        "t1m": 1.3,
-        "rss1m": 203
+        "t100k": 128,
+        "rss100k": 105,
+        "t1m": 1.21,
+        "rss1m": 212
       }
     },
     {
       "label": "Hypaxel, WebAssembly engine, arrays, to buffer",
       "subject": true,
       "values": {
-        "t100k": 202,
-        "rss100k": 108,
-        "t1m": 1.82,
-        "rss1m": 271
+        "t100k": 187,
+        "rss100k": 145,
+        "t1m": 1.68,
+        "rss1m": 292
       }
     },
     {
       "label": "ExcelJS, streaming writer",
       "subject": false,
       "values": {
-        "t100k": 811,
-        "rss100k": 170,
-        "t1m": 7.63,
-        "rss1m": 604
+        "t100k": 721,
+        "rss100k": 182,
+        "t1m": 6.71,
+        "rss1m": 656
       }
     },
     {
       "label": "ExcelJS, in-memory workbook",
       "subject": false,
       "values": {
-        "t100k": 3830,
-        "rss100k": 1300,
+        "t100k": 3662,
+        "rss100k": 1228,
         "t1m": null,
         "rss1m": null
       }

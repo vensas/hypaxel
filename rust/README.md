@@ -22,7 +22,7 @@ the HTTP client while your query is still running.
 - **Valid output:** every feature is checked against the Office Open XML schema validator, and
   the files are read back with calamine, openpyxl and LibreOffice.
 - **Streaming reader:** `XlsxReader` reads any `Read + Seek` source one row at a time, about
-  about 2.8x faster than calamine's cell reader. Dates are recognised from number formats, and damaged
+  2.8–2.9x faster than calamine's cell reader. Dates are recognised from number formats, and damaged
   or hostile files fail with a clear error. See [Reading](#reading).
 - **Safe Rust:** `#![deny(unsafe_code)]`.
 
@@ -293,20 +293,20 @@ Every flushing method has an `_async` twin for `tokio::io::AsyncWrite` destinati
 ## Performance
 
 The same 10-column dataset as the .NET benchmark: int, 2× string, 2× float, datetime, bool, i64,
-unique string, float. Output goes to a `Vec<u8>`. macOS 26.6, Apple M1 Max, Rust 1.100,
-rust_xlsxwriter 0.102, `--release`.
+unique string, float. Output goes to a `Vec<u8>`. macOS 26.6.2, Apple M1 Max, Rust 1.100,
+rust_xlsxwriter 0.106, `--release`.
 
 | Library | 100k rows (Criterion) | 1M rows | File (1M) |
 | --- | ---: | ---: | ---: |
-| **hypaxel** (tuples) | **67 ms** | **~0.69 s** | 50 MB |
-| **hypaxel** (serde records) | 70 ms | ~0.70 s | 50 MB |
-| hypaxel (shared strings) | 77 ms | ~0.87 s | 53 MB |
-| hypaxel (deflate level 6) | 185 ms | ~1.87 s | 31 MB |
-| rust_xlsxwriter 0.102 (constant memory) | 541 ms | ~5.3 s | 57 MB |
-| rust_xlsxwriter 0.102 | 551 ms | ~6.1 s | 59 MB |
+| **hypaxel** (tuples) | **66 ms** | **~0.66 s** | 50 MB |
+| **hypaxel** (serde records) | 68 ms | ~0.68 s | 50 MB |
+| hypaxel (shared strings) | 75 ms | ~0.78 s | 53 MB |
+| hypaxel (deflate level 6) | 180 ms | ~1.80 s | 31 MB |
+| rust_xlsxwriter 0.106 (constant memory) | 519 ms | ~5.3 s | 57 MB |
+| rust_xlsxwriter 0.106 | 535 ms | ~5.92 s | 59 MB |
 
 About two thirds of the time is deflate (zlib-rs, level 1): without compression 1M rows take
-0.25 s. The rest is generating about 330 MB of XML at roughly 25 ns per cell.
+0.23 s. The rest is generating about 330 MB of XML at roughly 23 ns per cell.
 
 ```bash
 cargo bench -p hypaxel                          # Criterion, 10k and 100k rows
@@ -315,19 +315,19 @@ HYPAXEL_QUICK=1000000 cargo bench -p hypaxel    # stopwatch run, 1M rows
 
 **Peak memory, 1M rows.** Each case writes to a file in its own process, generating every row as
 it is written, as a service streaming a database cursor would. Same machine, peak RSS from
-`/usr/bin/time -l`, median of three runs (all three within 0.1 MB, or 0.6 MB with shared strings).
+`/usr/bin/time -l`, median of three runs (all three within 0.1 MB).
 The first row only generates the rows, without writing them; that memory is included in every
 other figure.
 
 | Case | Peak RSS (1M) |
 | --- | ---: |
 | rows only, nothing written | 6.3 MB |
-| **hypaxel** (tuples) | **7.1 MB** |
+| **hypaxel** (tuples) | **7.2 MB** |
 | **hypaxel** (serde records) | **7.2 MB** |
 | hypaxel (shared strings) | 127 MB |
 | hypaxel (deflate level 6) | 7.2 MB |
-| rust_xlsxwriter 0.102 (constant memory) | 7.8 MB |
-| rust_xlsxwriter 0.102 | 1,504 MB |
+| rust_xlsxwriter 0.106 (constant memory) | 7.8 MB |
+| rust_xlsxwriter 0.106 | 1,503 MB |
 
 Hypaxel's memory does not grow with the row count. Shared strings grow with the number of distinct
 strings, here one per row. rust_xlsxwriter's constant-memory mode stays low by writing the
@@ -341,14 +341,14 @@ cargo run --release -p hypaxel --example write_bench -- hypaxel 1000000 out.xlsx
 ### Reading
 
 The same dataset (1M rows × 10 columns, written by hypaxel) read cell by cell, with a checksum
-over all values that every reader must match. Same machine, calamine 0.38, `--release`, each run in
+over all values that every reader must match. Same machine, calamine 0.40, `--release`, each run in
 its own process (best of three).
 
 | Reader | Inline strings (49 MB) | Peak RSS | Shared strings (52 MB) | Peak RSS |
 | --- | ---: | ---: | ---: | ---: |
-| **hypaxel** `XlsxReader` | **0.75 s** | **7 MB** | **0.72 s** | **57 MB** |
-| calamine `worksheet_cells_reader` | 2.14 s | 7 MB | 2.02 s | 63 MB |
-| calamine `worksheet_range` | 2.35 s | 793 MB | 2.23 s | 849 MB |
+| **hypaxel** `XlsxReader` | **0.72 s** | **7 MB** | **0.70 s** | **57 MB** |
+| calamine `worksheet_cells_reader` | 2.12 s | 7 MB | 1.98 s | 65 MB |
+| calamine `worksheet_range` | 2.29 s | 793 MB | 2.19 s | 849 MB |
 
 About a quarter of the time is inflate. Cells of the shapes nearly every producer writes
 (`<c r="B2" s="1"><v>42</v></c>`, `<c t="inlineStr"><is><t>…</t></is></c>`) and plain shared string
@@ -364,16 +364,15 @@ cargo run --release -p hypaxel --example read_bench -- hypaxel data.xlsx     # o
 
 The same 1M rows with inline strings, with the first two cells of every tenth row merged: 100,000
 merged ranges stored after the cell data, a 49.9 MB file. Each case runs in its own process under
-`/usr/bin/time -l`, best of three. calamine 0.39, Rust 1.100 `--release`, on the M1 Max (10 cores);
-the load average was 24.2–26.0 during the run (other sessions running). Both merged-range
-readers return the same 100,000 ranges, which the checksum shows.
+`/usr/bin/time -l`, best of three. calamine 0.40, Rust 1.100 `--release`, on the M1 Max (10 cores).
+Both merged-range readers return the same 100,000 ranges, which the checksum shows.
 
 | Case | Time | Peak RSS |
 | --- | ---: | ---: |
-| **hypaxel** `merged_ranges_at` | **0.22 s** | **8.6 MB** |
-| hypaxel, reading every row (`next_row`) | 0.75 s | 6.9 MB |
-| calamine `merge_cells_by_sheet_name` | 1.70 s | 8.9 MB |
-| calamine `worksheet_cells_reader`, every cell | 2.20 s | 7.3 MB |
+| **hypaxel** `merged_ranges_at` | **0.21 s** | **8.6 MB** |
+| hypaxel, reading every row (`next_row`) | 0.72 s | 6.9 MB |
+| calamine `merge_cells_by_sheet_name` | 1.63 s | 8.8 MB |
+| calamine `worksheet_cells_reader`, every cell | 2.12 s | 7.2 MB |
 
 `merged_ranges_at` decompresses the worksheet (350 MB of XML) and searches it for the end of the
 cell data instead of parsing each cell, so it takes less than a third of the time of reading every

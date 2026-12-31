@@ -7,7 +7,7 @@ as you write them, so memory stays flat whether you export 10 rows or a million,
 can start while your query is still running. Node.js runs the native module; browsers run the
 same engine compiled to WebAssembly, with the same API.
 
-- **Fast:** writes 100k rows × 10 columns in about 0.13 s, about **6x faster than ExcelJS's
+- **Fast:** writes 100k rows × 10 columns in about 0.12 s, about **6x faster than ExcelJS's
   streaming writer** and **30x faster than an in-memory ExcelJS workbook** (see [Performance](#performance)).
 - **Streaming:** a Node `Readable` or a web `ReadableStream` that plugs into Express, Fastify, Koa,
   Next.js and Hono. Backpressure from the client pauses your data source.
@@ -16,11 +16,11 @@ same engine compiled to WebAssembly, with the same API.
   `undefined` and invalid dates become empty cells.
 - **Styles and layout:** fonts, fills, borders, alignment, number formats, merged cells, frozen
   panes, auto filters, Excel tables, row grouping, auto-fit columns, hidden sheets, tab colors.
-- **Browsers too:** one package, picked by your bundler: native in Node.js, WebAssembly (171 KB
-  gzipped) in the browser. Generates a 100k-row file in about 0.15 s in Chrome, about **11x faster
+- **Browsers too:** one package, picked by your bundler: native in Node.js, WebAssembly (264 KB
+  gzipped) in the browser. Generates a 100k-row file in about 0.15 s in Chrome, about **12x faster
   than SheetJS and 19x faster than ExcelJS** there (see [Browsers](#browsers)).
 - **Reading too:** streams rows from uploads and files about **8x faster than ExcelJS's streaming
-  reader** and 13x faster than SheetJS, with memory bounded by the shared strings plus one batch
+  reader** and 11x faster than SheetJS, with memory bounded by the shared strings plus one batch
   of rows. In Node.js, `for await` parses on the thread pool and leaves the event loop free
   (see [Reading](#reading)).
 - **Typed:** written in TypeScript (strict), ships its own type declarations, works from ESM and CommonJS.
@@ -340,18 +340,18 @@ Export helpers (`stream`, `webStream`, `toBuffer`, `toBufferSync`, `writeFile`) 
 
 Writing 10 columns per row: five numbers, three strings (one unique per row), a `Date` and a boolean. Each case
 runs in its own process; "peak RSS" is that process's peak resident memory, which includes Node.js
-itself and both libraries: the smallest case peaks at 84 MB, nearly all of it Node.js.
+itself and both libraries: writing a single row peaks at 82 MB.
 
-Measured on an Apple M1 Max (macOS 26.6) with Node.js 22.23.2 against ExcelJS 4.4.0.
+Measured on an Apple M1 Max (macOS 26.6.2) with Node.js 26.13.1 against ExcelJS 4.4.0.
 
 | Case | 100k rows | Peak RSS | 1M rows | Peak RSS |
 | --- | ---: | ---: | ---: | ---: |
-| Hypaxel, arrays, streamed | 130 ms | 84 MB | 1.19 s | 101 MB |
-| Hypaxel, arrays, to buffer | 124 ms | 94 MB | 1.19 s | 202 MB |
-| Hypaxel, objects, to buffer | 140 ms | 96 MB | 1.30 s | 203 MB |
-| Hypaxel, WebAssembly engine, arrays, to buffer | 202 ms | 108 MB | 1.82 s | 271 MB |
-| ExcelJS, streaming writer | 811 ms | 170 MB | 7.63 s | 604 MB |
-| ExcelJS, in-memory workbook | 3,830 ms | 1,300 MB | not run | not run |
+| Hypaxel, arrays, streamed | 117 ms | 94 MB | 1.11 s | 112 MB |
+| Hypaxel, arrays, to buffer | 116 ms | 106 MB | 1.12 s | 213 MB |
+| Hypaxel, objects, to buffer | 128 ms | 105 MB | 1.21 s | 212 MB |
+| Hypaxel, WebAssembly engine, arrays, to buffer | 187 ms | 145 MB | 1.68 s | 292 MB |
+| ExcelJS, streaming writer | 721 ms | 182 MB | 6.71 s | 656 MB |
+| ExcelJS, in-memory workbook | 3,662 ms | 1,228 MB | not run | not run |
 
 These are single runs, so treat small differences as noise. The 1M-row file is 50 MB from Hypaxel
 and 67 MB from ExcelJS's streaming writer. The WebAssembly row runs the browser build in Node.js;
@@ -370,21 +370,21 @@ The write benchmark's 10 columns plus a header row, written by Hypaxel with a sh
 and a reference on every cell, as Excel saves them (ExcelJS needs the references). The files are
 9.5 MB (100k rows) and 94 MB (1M rows). Each case runs in its own process and reports the
 non-empty cells it read; every library returns the same 1,000,010 and 10,000,010 cells. Peak RSS
-includes Node.js itself, about 81 MB here.
+includes Node.js itself and the loaded libraries, about 90 MB here.
 
-Measured on an Apple M1 Max (macOS 26.6) with Node.js 22.23.2 against ExcelJS 4.4.0 and SheetJS 0.20.3.
+Measured on an Apple M1 Max (macOS 26.6.2) with Node.js 26.13.1 against ExcelJS 4.4.0 and SheetJS 0.20.3.
 
 | Case | 100k rows | Peak RSS | 1M rows | Peak RSS |
 | --- | ---: | ---: | ---: | ---: |
-| Hypaxel, rows, sync | 163 ms | 108 MB | 1.57 s | 148 MB |
-| Hypaxel, rows, for await (thread pool) | 168 ms | 107 MB | 1.60 s | 144 MB |
-| Hypaxel, WebAssembly engine, rows | 244 ms | 141 MB | 2.25 s | 355 MB |
-| ExcelJS, streaming reader | 1,297 ms | 275 MB | 13.05 s | 595 MB |
-| SheetJS, read and sheet_to_json | 2,160 ms | 440 MB | not run | not run |
+| Hypaxel, rows, sync | 156 ms | 121 MB | 1.50 s | 192 MB |
+| Hypaxel, rows, for await (thread pool) | 163 ms | 115 MB | 1.56 s | 181 MB |
+| Hypaxel, WebAssembly engine, rows | 226 ms | 160 MB | 2.04 s | 402 MB |
+| ExcelJS, streaming reader | 1,294 ms | 326 MB | 12.55 s | 842 MB |
+| SheetJS, read and sheet_to_json | 1,760 ms | 475 MB | not run | not run |
 
 These are single runs. SheetJS reads the whole file into memory and is not run at 1M rows. With
-inline strings instead of a shared string table, Hypaxel's peak RSS stays at 88 MB at both sizes
-(1.68 s for 1M rows), and ExcelJS takes 12.92 s. The WebAssembly row runs the browser build in
+inline strings instead of a shared string table, Hypaxel's peak RSS stays at about 100 MB at both sizes
+(1.52 s for 1M rows), and ExcelJS takes 13.36 s. The WebAssembly row runs the browser build in
 Node.js; it holds the file in WebAssembly memory as well as in a `Buffer`.
 
 ```bash
@@ -399,15 +399,14 @@ every tenth row merged: 100,000 merged ranges stored after the cell data, a 51.2
 case runs in its own process, best of three; every merged-range reader returns the same 100,000
 ranges, which the printed checksum shows. Peak RSS includes Node.js itself.
 
-Measured on an Apple M1 Max (10 cores, macOS 26.6) with Node.js 26.13.1 against SheetJS 0.20.3,
-with a load average of 10-16 from other work on the machine, so treat the times as upper bounds.
+Measured on an Apple M1 Max (10 cores, macOS 26.6.2) with Node.js 26.13.1 against SheetJS 0.20.3.
 
 | Case | 1M rows | Peak RSS |
 | --- | ---: | ---: |
-| hypaxel mergedRanges | 0.25 s | 88 MB |
-| hypaxel (WebAssembly) mergedRanges | 0.79 s | 200 MB |
-| hypaxel rows, every row | 1.45 s | 80 MB |
-| SheetJS read, !merges | 18.02 s | 2,084 MB |
+| hypaxel mergedRanges | 0.23 s | 88 MB |
+| hypaxel (WebAssembly) mergedRanges | 0.66 s | 200 MB |
+| hypaxel rows, every row | 1.29 s | 79 MB |
+| SheetJS read, !merges | 16.64 s | 2,669 MB |
 
 `mergedRanges` decompresses the worksheet and searches it for the end of the cell data instead
 of parsing each cell. SheetJS has no call that reads only the merged ranges: `XLSX.readFile`
@@ -424,17 +423,17 @@ The same 10 columns, turned into an XLSX `Blob` in headless Chrome. The rows are
 timing; every library gets the same array. Each library runs in a fresh browser, and the time is
 the median of three runs after the library has loaded. SheetJS writes with `compression: true`.
 
-Measured on an Apple M1 Max (macOS 26.6) with Chrome 158.0.8127.36, SheetJS 0.20.3 and ExcelJS 4.4.0.
+Measured on an Apple M1 Max (macOS 26.6.2) with Chrome 159.0.8154.113, SheetJS 0.20.3 and ExcelJS 4.4.0.
 
 | Library | 100k rows | File | 300k rows | File |
 | --- | ---: | ---: | ---: | ---: |
-| Hypaxel (WebAssembly) | 145 ms | 5.0 MB | 455 ms | 15.2 MB |
-| SheetJS | 1,653 ms | 15.1 MB | 6,502 ms | 45.5 MB |
-| ExcelJS | 2,816 ms | 5.8 MB | 8,775 ms | 17.5 MB |
+| Hypaxel (WebAssembly) | 146 ms | 5.0 MB | 437 ms | 15.2 MB |
+| SheetJS | 1,787 ms | 15.1 MB | 6,523 ms | 45.5 MB |
+| ExcelJS | 2,737 ms | 5.8 MB | 8,747 ms | 17.5 MB |
 
 Hypaxel's WebAssembly memory stayed at 2.4 MB in both runs. The browser does not expose the peak
 JavaScript heap, so memory is not compared across libraries here. Download sizes, gzipped: Hypaxel
-171 KB of WebAssembly plus about 7 KB of minified JavaScript; SheetJS `xlsx.full.min.js` 335 KB
+264 KB of WebAssembly plus about 10 KB of minified JavaScript; SheetJS `xlsx.full.min.js` 335 KB
 (`xlsx.mini.min.js` 86 KB); ExcelJS `exceljs.min.js` 256 KB.
 
 ```bash

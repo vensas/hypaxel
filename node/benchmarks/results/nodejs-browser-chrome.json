@@ -7,10 +7,10 @@
   "method": "Each library runs in a fresh browser; the time is the median of three runs after the library has loaded. SheetJS writes with compression: true.",
   "environment": {
     "hardware": "Apple M1 Max",
-    "os": "macOS 26.6",
-    "runtime": "Chrome 158.0.8127.36 (headless)"
+    "os": "macOS 26.6.2",
+    "runtime": "Chrome 159.0.8154.113 (headless)"
   },
-  "commit": "fd94b46b1681e3f3efed70349106b43feb51d1b7",
+  "commit": "85f2efd48606a910cc176f6902efa0acf1a4dbd4",
   "versions": [
     "SheetJS 0.20.3",
     "ExcelJS 4.4.0"
@@ -47,9 +47,9 @@
       "label": "Hypaxel (WebAssembly)",
       "subject": true,
       "values": {
-        "t100k": 145,
-        "file100k": 5,
-        "t300k": 455,
+        "t100k": 146,
+        "file100k": 5.0,
+        "t300k": 437,
         "file300k": 15.2
       }
     },
@@ -57,9 +57,9 @@
       "label": "SheetJS",
       "subject": false,
       "values": {
-        "t100k": 1653,
+        "t100k": 1787,
         "file100k": 15.1,
-        "t300k": 6502,
+        "t300k": 6523,
         "file300k": 45.5
       }
     },
@@ -67,16 +67,16 @@
       "label": "ExcelJS",
       "subject": false,
       "values": {
-        "t100k": 2816,
+        "t100k": 2737,
         "file100k": 5.8,
-        "t300k": 8775,
+        "t300k": 8747,
         "file300k": 17.5
       }
     }
   ],
   "notes": [
     "Hypaxel's WebAssembly memory stayed at 2.4 MB in both runs. The browser does not expose the peak JavaScript heap, so memory is not compared across libraries.",
-    "Download sizes, gzipped: Hypaxel 171 KB of WebAssembly plus about 7 KB of minified JavaScript; SheetJS xlsx.full.min.js 335 KB (xlsx.mini.min.js 86 KB); ExcelJS exceljs.min.js 256 KB."
+    "Download sizes, gzipped: Hypaxel 264 KB of WebAssembly plus about 10 KB of minified JavaScript; SheetJS xlsx.full.min.js 335 KB (xlsx.mini.min.js 86 KB); ExcelJS exceljs.min.js 256 KB."
   ],
   "reproduce": "npm run bench:browser                        # 100,000 rows; needs Chrome (or set CHROME_PATH)\nnode benchmarks/browser/run.mjs 300000",
   "sourcePath": "node/benchmarks/browser"

@@ -55,17 +55,17 @@ Overview, examples and benchmarks: **[hypaxel.libs.vensas.de](https://hypaxel.li
 
 | | Package | Runs on | Engine | Web integration | 1M rows × 10 columns | Compared with |
 | --- | --- | --- | --- | --- | ---: | --- |
-| [.NET](dotnet/README.md) | `Hypaxel`, `Hypaxel.AspNetCore` | .NET 8, 9, 10, 11 | native | ASP.NET Core: `Results.Extensions.Excel(...)`, `this.Excel(...)` | ~0.7–0.8 s on .NET 9+, < 1 MB allocated | ~19–24x faster than ClosedXML (100k rows) |
-| [Rust](rust/README.md) | `hypaxel`, `hypaxel-axum` | Rust 1.85+ | native | axum: `Xlsx::from_records(...)`, `Xlsx::from_stream(...)` | ~0.7 s, 7.1 MB peak | ~8–9x faster than rust_xlsxwriter |
+| [.NET](dotnet/README.md) | `Hypaxel`, `Hypaxel.AspNetCore` | .NET 8, 9, 10, 11 | native | ASP.NET Core: `Results.Extensions.Excel(...)`, `this.Excel(...)` | ~0.7–0.8 s on .NET 9+, < 1 MB allocated | ~18–24x faster than ClosedXML (100k rows) |
+| [Rust](rust/README.md) | `hypaxel`, `hypaxel-axum` | Rust 1.85+ | native | axum: `Xlsx::from_records(...)`, `Xlsx::from_stream(...)` | ~0.7 s, 7.2 MB peak | ~8–9x faster than rust_xlsxwriter |
 | [Python](python/README.md) | `hypaxel` | CPython 3.10+ | Rust core (PyO3) | FastAPI/Starlette `XlsxResponse`, Django, Flask | ~0.75 s, 53 MB Python heap (the output) | ~50x faster than XlsxWriter, ~85x faster than openpyxl |
-| [Node.js](node/README.md) | `hypaxel` | Node.js 22+ | Rust core (napi-rs) | `stream()` for Express, Fastify, Koa; `webStream()` for Next.js, Hono | ~1.2 s, 101 MB peak (most of it Node.js) | ~6x faster than ExcelJS's streaming writer |
-| [Browsers](node/README.md#browsers) | `hypaxel` | Chrome/Edge 96+, Firefox 79+, Safari 15+ | Rust core (WebAssembly) | `toBlob()` for downloads, `webStream()` | 300k rows: ~0.5 s in Chrome, 2.4 MB WebAssembly memory | ~14x faster than SheetJS, ~19x faster than ExcelJS |
-| [Go](go/README.md) | `github.com/vensas/hypaxel/go` | Go 1.26+ | native | `hypaxelhttp.Handler`, `hypaxelhttp.Serve` | ~0.85 s, 21 MB peak | ~4.5–5x faster than excelize's `StreamWriter` |
+| [Node.js](node/README.md) | `hypaxel` | Node.js 22+ | Rust core (napi-rs) | `stream()` for Express, Fastify, Koa; `webStream()` for Next.js, Hono | ~1.1 s, 112 MB peak (most of it Node.js) | ~6x faster than ExcelJS's streaming writer |
+| [Browsers](node/README.md#browsers) | `hypaxel` | Chrome/Edge 96+, Firefox 79+, Safari 15+ | Rust core (WebAssembly) | `toBlob()` for downloads, `webStream()` | 300k rows: ~0.44 s in Chrome, 2.4 MB WebAssembly memory | ~15x faster than SheetJS, ~20x faster than ExcelJS |
+| [Go](go/README.md) | `github.com/vensas/hypaxel/go` | Go 1.26+ | native | `hypaxelhttp.Handler`, `hypaxelhttp.Serve` | ~0.85 s, 20 MB peak | ~4–5x faster than excelize's `StreamWriter` |
 | [Java](java/README.md) | `de.vensas:hypaxel` | Java 17+ | native | any `OutputStream`: Servlet, Spring `StreamingResponseBody` | ~1.1 s, 0.16 MB allocated | ~2.5–3.5x faster than FastExcel, ~8–9x faster than Apache POI SXSSF |
-| [PHP](php/README.md) | `vensas/hypaxel` | PHP 8.3+ | native | `Xlsx::download()`, Symfony `StreamedResponse`, Laravel `streamDownload()` | ~3.9 s (~2.9 s with JIT), 4.0 MB peak | ~11–13x faster than OpenSpout, ~40x faster than PhpSpreadsheet (100k rows) |
+| [PHP](php/README.md) | `vensas/hypaxel` | PHP 8.3+ | native | `Xlsx::download()`, Symfony `StreamedResponse`, Laravel `streamDownload()` | ~3.8 s (~2.8 s with JIT), 2.0 MB peak | ~12–14x faster than OpenSpout, ~40x faster than PhpSpreadsheet (100k rows) |
 
 Timings come from each implementation's own benchmark, all run one after another on the same
-Apple M1 Max (macOS 26.6). The benchmarks differ in method (warm-up, runs, destination), so compare
+Apple M1 Max (macOS 26.6.2). The benchmarks differ in method (warm-up, runs, destination), so compare
 each row with its "compared with" library, not the rows with each other. Each README has the full tables, versions and how to reproduce them.
 
 "Peak" is the peak resident memory of the whole process, including the runtime, except for PHP,
@@ -79,12 +79,12 @@ with memory bounded by the workbook's shared strings plus one row. PHP does not 
 
 | | Read 1M rows × 10 columns | Compared with |
 | --- | ---: | --- |
-| [.NET](dotnet/README.md#reading) `XlsxReader` | ~0.7–0.8 s (~0.5–0.6 s with background decompression), peak 49 MB inline / 141 MB shared | ~2.6x faster than Sylvan.Data.Excel, ~6x faster than ExcelDataReader, 9–15x faster than MiniExcel |
-| [Rust](rust/README.md#reading) `XlsxReader` | ~0.72–0.75 s, peak 7 MB inline / 57 MB shared | ~2.8x faster than calamine's cell reader, 15–115x less memory than calamine's `Range` |
+| [.NET](dotnet/README.md#reading) `XlsxReader` | ~0.7–0.8 s (~0.5–0.6 s with background decompression), peak 49 MB inline / 141 MB shared | ~2.5x faster than Sylvan.Data.Excel, ~6x faster than ExcelDataReader, 9–15x faster than MiniExcel |
+| [Rust](rust/README.md#reading) `XlsxReader` | ~0.7 s, peak 7 MB inline / 57 MB shared | ~2.8–2.9x faster than calamine's cell reader, 15–115x less memory than calamine's `Range` |
 | [Python](python/README.md#reading) `iter_rows`, `read_dataframe` | ~1.3 s, 68 MB peak | ~26x faster than openpyxl (100k rows), ~3.4x faster than python-calamine with ~13x less memory |
-| [Node.js](node/README.md#reading) `openWorkbook`, `readRows` | ~1.6–1.7 s*, peak 88 MB inline / 148 MB shared (most of it Node.js) | ~8x faster than ExcelJS's streaming reader, ~13x faster than SheetJS (100k rows) |
-| [Go](go/README.md#reading) `OpenReader` | ~1.1–1.2 s*, peak 21 MB inline / 74 MB shared | ~10–14x faster than excelize's `Rows` and xlsxreader |
-| [Java](java/README.md#reading) `XlsxReader` | ~0.7 s, peak 354 MB inline / 157 MB shared | ~4x faster than the FastExcel reader, ~5–7x faster than POI's streaming XSSFReader |
+| [Node.js](node/README.md#reading) `openWorkbook`, `readRows` | ~1.5–1.6 s*, peak 101 MB inline / 192 MB shared (most of it Node.js) | ~8x faster than ExcelJS's streaming reader, ~11x faster than SheetJS (100k rows) |
+| [Go](go/README.md#reading) `OpenReader` | ~1.15–1.2 s*, peak 21 MB inline / 89 MB shared | ~10–14x faster than excelize's `Rows` and xlsxreader |
+| [Java](java/README.md#reading) `XlsxReader` | ~0.7 s, peak 354 MB inline / 156 MB shared | ~4x faster than the FastExcel reader, ~5–7x faster than POI's streaming XSSFReader |
 
 \* The Go and Node.js files carry a cell reference on every cell, as Excel writes them (ExcelJS
 needs them), so they are larger than the other benchmarks' files: about 40% for Go, and 94 MB

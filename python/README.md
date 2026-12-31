@@ -7,8 +7,8 @@ in native code as you write them, so memory stays flat whether you export 10 row
 It can stream a download to the browser while your query is still running.
 
 - **Fast:** writes 100k rows × 10 columns in 0.07 s, about **50x faster than XlsxWriter** and
-  **90x faster than openpyxl**. DataFrames are about **30x faster** than `pandas.to_excel` and
-  `polars.write_excel`, with 9–34x less memory.
+  **about 90x faster than openpyxl**. DataFrames are **17–35x faster** than `pandas.to_excel` and
+  `polars.write_excel`, with 9–31x less memory.
 - **Streaming:** sync and async generators that plug into FastAPI/Starlette, Django and Flask
   streaming responses.
 - **Data you already have:** tuples and lists, dicts, dataclasses, named tuples, pydantic models,
@@ -20,7 +20,7 @@ It can stream a download to the browser while your query is still running.
   panes, auto filters, Excel tables, row grouping, auto-fit columns, formulas, hidden sheets, tab colors.
 - **Valid output:** checked with the Office Open XML schema validator and read back with openpyxl.
 - **Fast reading:** `iter_rows` reads 100k rows × 10 columns in 0.13 s, about **26x faster than
-  openpyxl** and 3.5x faster than python-calamine, in bounded memory. `read_dataframe` builds a
+  openpyxl** and 3.4–3.8x faster than python-calamine, in bounded memory. `read_dataframe` builds a
   pandas DataFrame 4–4.5x faster than `pandas.read_excel(engine="calamine")`, and a polars one
   faster than fastexcel. See [Reading](#reading).
 
@@ -264,34 +264,37 @@ ws.add_table(1, 1, ws.row, 2, columns=["Region", "Revenue"], name="Regions", sty
 ## Performance
 
 The same 10-column dataset as the .NET and Rust benchmarks (int, 2× str, 2× float, datetime,
-bool, int, unique str, float). Python 3.13, macOS 26.6, Apple M1 Max, XlsxWriter 3.3.3, openpyxl
-3.1.5, pandas 3.1.1, polars 2.1.0. Peak Python memory is measured with `tracemalloc` in a separate,
+bool, int, unique str, float). Python 3.13, macOS 26.6.2, Apple M1 Max, XlsxWriter 3.3.8, openpyxl
+3.1.5, pandas 3.1.2, polars 2.2.0. Peak Python memory is measured with `tracemalloc` in a separate,
 untimed run; the workbook is written to memory, so the figures include the output. Run it yourself
 with `python benchmarks/bench.py 100000`.
 
 | 100,000 rows | seconds | rows/s | peak Python memory |
 | --- | ---: | ---: | ---: |
-| **hypaxel** `write_rows` | **0.07** | **~1,380,000** | 5 MB (the output itself) |
-| **hypaxel** `stream_rows` | **0.08** | **~1,310,000** | 11 MB |
-| xlsxwriter (constant_memory) | 3.74 | 26,700 | 7 MB |
-| openpyxl (write_only) | 6.35 | 15,800 | 7 MB |
-| **hypaxel** pandas DataFrame* | **0.20** | 509,000 | 16 MB |
-| pandas.to_excel (xlsxwriter)* | 6.82 | 14,700 | 147 MB |
-| **hypaxel** polars DataFrame* | **0.17** | 581,000 | 8 MB |
-| polars.write_excel* | 4.86 | 20,600 | 268 MB |
+| **hypaxel** `write_rows` | **0.07** | **~1,360,000** | 5 MB (the output itself) |
+| **hypaxel** `stream_rows` | **0.07** | **~1,380,000** | 11 MB |
+| xlsxwriter (constant_memory) | 3.65 | 27,400 | 7 MB |
+| openpyxl (write_only) | 6.32 | 15,800 | 7 MB |
+| **hypaxel** pandas DataFrame* | **0.19** | 517,000 | 16 MB |
+| pandas.to_excel (xlsxwriter)* | 6.67 | 15,000 | 147 MB |
+| **hypaxel** polars DataFrame* | **0.19** | 513,000 | 8 MB |
+| polars.write_excel* | 4.42 | 22,600 | 164 MB |
 
 \* includes building the DataFrame from the row list.
 
 | 1,000,000 rows | seconds | rows/s | peak Python memory |
 | --- | ---: | ---: | ---: |
-| **hypaxel** `write_rows` | **0.74** | **~1,360,000** | 53 MB (the output itself) |
-| **hypaxel** `stream_rows` | **0.73** | **~1,370,000** | 106 MB |
-| xlsxwriter (constant_memory) | 37.94 | 26,400 | 60 MB |
-| openpyxl (write_only) | 63.97 | 15,600 | 66 MB |
-| **hypaxel** pandas DataFrame* | **2.03** | 493,000 | 163 MB |
-| pandas.to_excel (xlsxwriter)* | 69.87 | 14,300 | 1,446 MB |
-| **hypaxel** polars DataFrame* | **2.22** | 450,000 | 53 MB |
-| polars.write_excel* | 50.77 | 19,700 | 2,550 MB |
+| **hypaxel** `write_rows` | **0.73** | **~1,380,000** | 53 MB (the output itself) |
+| **hypaxel** `stream_rows` | **0.72** | **~1,380,000** | 106 MB |
+| xlsxwriter (constant_memory) | 36.34 | 27,500 | 60 MB |
+| openpyxl (write_only) | 63.32 | 15,800 | 66 MB |
+| **hypaxel** pandas DataFrame* | **2.02** | 495,000 | 163 MB |
+| pandas.to_excel (xlsxwriter)* | 68.50 | 14,600 | 1,446 MB |
+| **hypaxel** polars DataFrame* | **2.74** | 364,000 | 53 MB |
+| polars.write_excel* | 45.83 | 21,800 | 1,623 MB |
+
+Measured on its own, the 1M-row polars case takes 1.80 s: 0.75 s to build the DataFrame and 1.05 s to
+export it. The table shows the slower time it reaches near the end of the full suite.
 
 Hypaxel's own memory stays flat: what grows is the output buffer (53 MB at 1M rows), which a
 streaming response sends instead of keeping.
@@ -300,31 +303,31 @@ streaming response sends instead of keeping.
 
 The same 10 columns plus a header row, saved with a shared string table as Excel does. Every reader
 runs in its own process; peak RSS covers the whole process (Python, modules and native memory);
-imports are not timed. All readers return the same non-empty cells. Python 3.13, macOS 26.6,
-Apple M1 Max, openpyxl 3.1.5, python-calamine 0.9.1, fastexcel 0.21.0, pandas 3.1.1, polars 2.1.0.
+imports are not timed. All readers return the same non-empty cells. Python 3.13, macOS 26.6.2,
+Apple M1 Max, openpyxl 3.1.5, python-calamine 0.12.0, fastexcel 0.22.0, pandas 3.1.2, polars 2.2.0.
 Run it yourself with `python benchmarks/read_bench.py 100000`.
 
 | 100,000 rows (5.5 MB) | seconds | peak RSS |
 | --- | ---: | ---: |
 | **hypaxel** `iter_rows` | **0.13** | **27 MB** |
-| python-calamine `iter_rows` | 0.45 | 105 MB |
-| openpyxl (read_only) | 3.39 | 63 MB |
-| **hypaxel** `read_dataframe` (pandas) | **0.17** | 179 MB |
-| pandas.read_excel (calamine) | 0.71 | 314 MB |
-| pandas.read_excel (openpyxl) | 4.16 | 198 MB |
-| **hypaxel** `read_dataframe` (polars) | **0.18** | 142 MB |
-| fastexcel `to_polars` | 0.23 | 187 MB |
+| python-calamine `iter_rows` | 0.49 | 108 MB |
+| openpyxl (read_only) | 3.34 | 63 MB |
+| **hypaxel** `read_dataframe` (pandas) | **0.17** | 174 MB |
+| pandas.read_excel (calamine) | 0.69 | 309 MB |
+| pandas.read_excel (openpyxl) | 4.00 | 193 MB |
+| **hypaxel** `read_dataframe` (polars) | **0.18** | 134 MB |
+| fastexcel `to_polars` | 0.25 | 185 MB |
 
 | 1,000,000 rows (55 MB) | seconds | peak RSS |
 | --- | ---: | ---: |
-| **hypaxel** `iter_rows` | **1.30** | **68 MB** |
-| python-calamine `iter_rows` | 4.46 | 862 MB |
+| **hypaxel** `iter_rows` | **1.28** | **68 MB** |
+| python-calamine `iter_rows` | 4.37 | 863 MB |
 | openpyxl (read_only) | not run | not run |
-| **hypaxel** `read_dataframe` (pandas) | **1.79** | 920 MB |
-| pandas.read_excel (calamine) | 8.10 | 2,266 MB |
+| **hypaxel** `read_dataframe` (pandas) | **1.76** | 912 MB |
+| pandas.read_excel (calamine) | 7.83 | 2,262 MB |
 | pandas.read_excel (openpyxl) | not run | not run |
-| **hypaxel** `read_dataframe` (polars) | **1.84** | 799 MB |
-| fastexcel `to_polars` | 2.45 | 928 MB |
+| **hypaxel** `read_dataframe` (polars) | **1.89** | 787 MB |
+| fastexcel `to_polars` | 2.72 | 924 MB |
 
 openpyxl is skipped at 1M rows because it is too slow at that size.
 
@@ -339,24 +342,24 @@ readers return the same non-empty cells. Same machine and versions as above. Run
 
 | All 8 sheets (93 MB) | seconds | peak RSS |
 | --- | ---: | ---: |
-| **hypaxel** `open_workbook` + `rows` | **2.08** | **69 MB** |
-| **hypaxel** `iter_records` | **3.39** | 254 MB |
-| **hypaxel** `read_dataframe` (pandas) | **3.64** | 552 MB |
-| fastexcel `to_polars` | 4.31 | 781 MB |
-| python-calamine | 7.45 | 575 MB |
-| pandas.read_excel (calamine) | 13.63 | 1,446 MB |
-| openpyxl (read_only) | 54.09 | 207 MB |
-| pandas.read_excel (openpyxl) | 69.94 | 667 MB |
-| openpyxl `load_workbook` (default) | 82.61 | 6,344 MB |
+| **hypaxel** `open_workbook` + `rows` | **1.97** | **69 MB** |
+| **hypaxel** `iter_records` | **3.25** | 275 MB |
+| **hypaxel** `read_dataframe` (pandas) | **3.31** | 577 MB |
+| fastexcel `to_polars` | 4.35 | 755 MB |
+| python-calamine | 7.09 | 629 MB |
+| pandas.read_excel (calamine) | 12.57 | 1,843 MB |
+| openpyxl (read_only) | 51.95 | 208 MB |
+| pandas.read_excel (openpyxl) | 64.27 | 723 MB |
+| openpyxl `load_workbook` (default) | 77.14 | 6,452 MB |
 
 | Last sheet only (80,000 rows × 12 columns) | seconds | peak RSS |
 | --- | ---: | ---: |
-| **hypaxel** `iter_rows` | **0.17** | **56 MB** |
-| fastexcel `to_polars` | 0.43 | 213 MB |
-| python-calamine | 0.62 | 146 MB |
-| pandas.read_excel (calamine) | 0.91 | 672 MB |
-| openpyxl (read_only) | 22.83 | 207 MB |
-| openpyxl `load_workbook` (default) | 74.98 | 6,213 MB |
+| **hypaxel** `iter_rows` | **0.16** | **56 MB** |
+| fastexcel `to_polars` | 0.42 | 209 MB |
+| python-calamine | 0.59 | 148 MB |
+| pandas.read_excel (calamine) | 0.85 | 660 MB |
+| openpyxl (read_only) | 22.06 | 208 MB |
+| openpyxl `load_workbook` (default) | 69.22 | 6,451 MB |
 
 Hypaxel keeps one shared string table for the whole workbook and streams each sheet, so its
 memory hardly depends on the number of sheets, and it reads a single sheet without touching the
@@ -369,15 +372,14 @@ others. openpyxl's default mode builds every cell of every sheet as an object, w
 row merged: 100,000 merged ranges stored after the cell data, a 53.7 MB file. Each case runs in its
 own process, best of three; peak RSS covers the whole process; imports are not timed. Both
 merged-range readers return the same 100,000 ranges, which the printed checksum shows. Python
-3.12, hypaxel 0.5.0 (this branch), python-calamine 0.10.0, on the M1 Max (10 cores); the load
-average was 29–32 during the run (other sessions running), so the times are slower than on an idle
-machine. Run it yourself with `python benchmarks/merged_bench.py 1000000`.
+3.13, python-calamine 0.12.0, on the M1 Max (10 cores). Run it yourself with
+`python benchmarks/merged_bench.py 1000000`.
 
 | Case | seconds | peak RSS |
 | --- | ---: | ---: |
-| **hypaxel** `merged_ranges` | **0.27** | 41 MB |
-| hypaxel `iter_rows`, every row | 2.13 | 23 MB |
-| python-calamine `merged_cell_ranges` | 5.56 | 809 MB |
+| **hypaxel** `merged_ranges` | **0.24** | 40 MB |
+| hypaxel `iter_rows`, every row | 1.31 | 22 MB |
+| python-calamine `merged_cell_ranges` | 4.13 | 849 MB |
 
 `merged_ranges` decompresses the worksheet and searches it for the end of the cell data instead of
 parsing each cell. python-calamine has no call that reads only the merged ranges:

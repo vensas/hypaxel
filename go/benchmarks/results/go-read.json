@@ -7,10 +7,10 @@
   "method": "Each reader runs in its own process, best of three, on an otherwise idle machine. Every reader must return the same checksum (rows, cells, sum of numbers, dates as Unix seconds, string bytes, TRUE count), which the harness verifies. The inline-strings file is 70.7 MB, the shared-strings file 71.5 MB.",
   "environment": {
     "hardware": "Apple M1 Max, 10 cores",
-    "os": "macOS 26.6",
+    "os": "macOS 26.6.2",
     "runtime": "Go 1.27.4"
   },
-  "commit": "fd94b46b1681e3f3efed70349106b43feb51d1b7",
+  "commit": "85f2efd48606a910cc176f6902efa0acf1a4dbd4",
   "versions": [
     "excelize 2.11.1",
     "thedatashed/xlsxreader 1.2.8",
@@ -50,19 +50,19 @@
       "label": "Hypaxel, Rows.Next",
       "subject": true,
       "values": {
-        "tInline": 1.14,
+        "tInline": 1.15,
         "rssInline": 21,
-        "tShared": 1.18,
-        "rssShared": 74
+        "tShared": 1.19,
+        "rssShared": 89
       }
     },
     {
       "label": "Hypaxel, Rows.All",
       "subject": true,
       "values": {
-        "tInline": 1.14,
+        "tInline": 1.15,
         "rssInline": 21,
-        "tShared": 1.18,
+        "tShared": 1.19,
         "rssShared": 73
       }
     },
@@ -70,9 +70,9 @@
       "label": "excelize, Rows with RawCellValue",
       "subject": false,
       "values": {
-        "tInline": 14.72,
+        "tInline": 14.64,
         "rssInline": 22,
-        "tShared": 16.54,
+        "tShared": 16.18,
         "rssShared": 142
       }
     },
@@ -80,20 +80,20 @@
       "label": "excelize, Rows (formatted values)",
       "subject": false,
       "values": {
-        "tInline": 66.34,
+        "tInline": 64.3,
         "rssInline": 23,
-        "tShared": 67.41,
-        "rssShared": 142
+        "tShared": 65.93,
+        "rssShared": 143
       }
     },
     {
       "label": "xlsxreader, ReadRows",
       "subject": false,
       "values": {
-        "tInline": 13.79,
+        "tInline": 13.45,
         "rssInline": 22,
-        "tShared": 12.26,
-        "rssShared": 163
+        "tShared": 12.03,
+        "rssShared": 162
       }
     },
     {
@@ -108,13 +108,14 @@
     }
   ],
   "notes": [
-    "tealeg/xlsx, which loads the whole sheet, was not run at 1M rows. At 100k rows it takes 2.21 s and peaks at 694 MB, against 0.12 s and 19 MB for Hypaxel.",
+    "tealeg/xlsx, which loads the whole sheet, was not run at 1M rows. At 100k rows it takes 2.15 s and peaks at 711 MB, against 0.12 s and 19 MB for Hypaxel.",
     "Per 100k rows, Hypaxel allocates 5.3 MB in 102k allocations (one string per row holding its inline text) with inline strings, and 15 MB in 1.6k allocations with shared strings (mostly the table itself); excelize allocates 0.97 GB in 20M allocations.",
     "With GOMAXPROCS=1 there is no core to overlap decompression with, so the reader inflates on the caller's goroutine and takes about 2.0 to 2.1 s (GOMAXPROCS=1 go run ./cmd/bench read 1000000).",
     "Formatted excelize values only match on cell counts and text, because numbers and dates come back as display text.",
     "xlsxreader truncates date-times instead of rounding them, so about half of the dates come back one second early; the harness allows for that.",
     "xlsxreader and tealeg/xlsx 3.3.13 cannot read cells without references. tealeg's ValueOnly option crashes on inline strings, so it runs with default options.",
-    "The worksheet XML tokenizer runs at 470 MB/s, 7x faster than encoding/xml's RawToken (66 MB/s) on the same input (go test -bench Tokenize in go/)."
+    "The worksheet XML tokenizer runs at 476 MB/s, 7x faster than encoding/xml's RawToken (71 MB/s) on the same input (go test -bench Tokenize in go/).",
+    "The peak RSS with shared strings varies between runs with the garbage collector's timing (73 to 89 MB for Hypaxel)."
   ],
   "reproduce": "cd go/tests\ngo test -run '^$' -bench Read -benchmem                                  # every reader, 100,000 rows\ngo run ./cmd/bench read 1000000                                          # time and peak RSS",
   "sourcePath": "go/tests"

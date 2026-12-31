@@ -4,13 +4,13 @@
   "group": "Reading",
   "title": ".NET reading merged ranges: 1,000,000 rows",
   "dataset": "1,000,000 rows × 10 columns with inline strings, written by the Hypaxel writer, with the first two cells of every tenth row merged: 100,000 merged ranges stored after the cell data",
-  "method": "Times come from one --merged-quick stopwatch run on .NET 10.0.13, which runs each case with one warm-up and then the best of three runs, with the CPU time of that run (all threads) and the allocations of one run. Peak RSS comes from a separate process per case (--merged-quick 1000000 \"<case>\" under /usr/bin/time -l) and covers the whole process, including the runtime. Both merged-range readers return the 100,000 ranges. Re-measured with a load average of about 10 on the 10-core machine (other sessions running, none busy); the figures matched an earlier run under a load average above 100 within 0.02 s and 1 MB. Each case uses one thread, except the background-inflate case, which inflates on a second thread.",
+  "method": "Times come from one --merged-quick stopwatch run on .NET 10.0.13, which runs each case with one warm-up and then the best of three runs, with the CPU time of that run (all threads) and the allocations of one run. Peak RSS comes from a separate process per case (--merged-quick 1000000 \"<case>\" under /usr/bin/time -l) and covers the whole process, including the runtime. Both merged-range readers return the 100,000 ranges. Each case uses one thread, except the background-inflate case, which inflates on a second thread.",
   "environment": {
     "hardware": "Apple M1 Max, 10 cores, 64 GB",
-    "os": "macOS 26.6",
+    "os": "macOS 26.6.2",
     "runtime": ".NET 10.0.13"
   },
-  "commit": "3c01b193116b7211db9e713ec67aa673d9e5c5f8",
+  "commit": "85f2efd48606a910cc176f6902efa0acf1a4dbd4",
   "versions": [
     "ExcelDataReader 3.9.0"
   ],
@@ -48,20 +48,20 @@
       "label": "Hypaxel, GetMergedRanges",
       "subject": true,
       "values": {
-        "time": 0.3,
-        "cpu": 0.31,
-        "allocated": 5.7,
-        "rss": 54
+        "time": 0.28,
+        "cpu": 0.29,
+        "allocated": 8.3,
+        "rss": 58
       }
     },
     {
       "label": "Hypaxel, GetMergedRanges with BackgroundDecompression",
       "subject": true,
       "values": {
-        "time": 0.27,
-        "cpu": 0.38,
-        "allocated": 5.7,
-        "rss": 56
+        "time": 0.26,
+        "cpu": 0.35,
+        "allocated": 8.3,
+        "rss": 61
       }
     },
     {
@@ -78,10 +78,10 @@
       "label": "ExcelDataReader, MergeCells",
       "subject": false,
       "values": {
-        "time": 1.4,
-        "cpu": 1.4,
+        "time": 1.35,
+        "cpu": 1.37,
         "allocated": 51.4,
-        "rss": 78
+        "rss": 76
       }
     },
     {
@@ -96,9 +96,9 @@
   ],
   "notes": [
     "Inflating the worksheet part (348,556,916 bytes of XML) is the floor for any pass over it; GetMergedRanges adds about 0.1 s to skip the cell data and read the 100,000 ranges.",
-    "The 5.7 MB allocated by GetMergedRanges are the list of 100,000 ranges (16 bytes each) and its growth.",
+    "The 8.3 MB allocated by GetMergedRanges are the list of 100,000 ranges (16 bytes each), its growth and the sort.",
     "ExcelDataReader reads merged ranges when the reader is opened, before the first row.",
-    "BackgroundDecompression overlaps inflating with skipping on a second core: 0.03 s faster, at 0.07 s more CPU time."
+    "BackgroundDecompression overlaps inflating with skipping on a second core: 0.02 s faster, at 0.06 s more CPU time."
   ],
   "reproduce": "cd dotnet/benchmarks/Hypaxel.Benchmarks\ndotnet run -c Release -f net10.0 -- --merged-quick 1000000                                 # all cases\ndotnet run -c Release -f net10.0 -- --merged-quick 1000000 \"Hypaxel GetMergedRanges\"     # one case",
   "sourcePath": "dotnet/benchmarks/Hypaxel.Benchmarks/MergedRangeBenchmarks.cs"

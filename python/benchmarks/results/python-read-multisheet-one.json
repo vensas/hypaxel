@@ -7,16 +7,16 @@
   "method": "benchmarks/multisheet_read_bench.py. Every reader runs once in its own process; peak RSS covers the whole process (Python, modules and native memory); imports are not timed. All readers return the same non-empty cells.",
   "environment": {
     "hardware": "Apple M1 Max",
-    "os": "macOS 26.6",
-    "runtime": "Python 3.13"
+    "os": "macOS 26.6.2",
+    "runtime": "Python 3.13.5"
   },
-  "commit": "038d2891777fe9dfae4bee1fc0f5bd317b4d1d7b",
+  "commit": "85f2efd48606a910cc176f6902efa0acf1a4dbd4",
   "versions": [
     "openpyxl 3.1.5",
-    "python-calamine 0.9.1",
-    "fastexcel 0.21.0",
-    "pandas 3.1.1",
-    "polars 2.1.0"
+    "python-calamine 0.12.0",
+    "fastexcel 0.22.0",
+    "pandas 3.1.2",
+    "polars 2.2.0"
   ],
   "metrics": [
     {
@@ -39,7 +39,7 @@
       "label": "Hypaxel iter_rows",
       "subject": true,
       "values": {
-        "time": 0.17,
+        "time": 0.16,
         "rss": 56
       }
     },
@@ -47,40 +47,40 @@
       "label": "fastexcel to_polars",
       "subject": false,
       "values": {
-        "time": 0.43,
-        "rss": 213
+        "time": 0.42,
+        "rss": 209
       }
     },
     {
       "label": "python-calamine",
       "subject": false,
       "values": {
-        "time": 0.62,
-        "rss": 146
+        "time": 0.59,
+        "rss": 148
       }
     },
     {
       "label": "pandas.read_excel (calamine)",
       "subject": false,
       "values": {
-        "time": 0.91,
-        "rss": 672
+        "time": 0.85,
+        "rss": 660
       }
     },
     {
       "label": "openpyxl (read_only)",
       "subject": false,
       "values": {
-        "time": 22.83,
-        "rss": 207
+        "time": 22.06,
+        "rss": 208
       }
     },
     {
       "label": "openpyxl load_workbook (default)",
       "subject": false,
       "values": {
-        "time": 74.98,
-        "rss": 6213
+        "time": 69.22,
+        "rss": 6451
       }
     }
   ],

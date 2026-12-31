@@ -6,10 +6,10 @@
   "method": "Peak resident memory of the whole process (/usr/bin/time -l), the median of three runs, each case in its own process with the --write-rss mode. In MiB, labelled MB.",
   "environment": {
     "hardware": "Apple M1 Max, 10 cores, 64 GB",
-    "os": "macOS 26.6",
+    "os": "macOS 26.6.2",
     "runtime": ".NET 10.0.13"
   },
-  "commit": "51b9dd36df7e65ed01e702781c1e1ff4e9943656",
+  "commit": "85f2efd48606a910cc176f6902efa0acf1a4dbd4",
   "versions": [
     "SpreadCheetah 1.29.0",
     "ClosedXML 0.105.1"
@@ -44,53 +44,53 @@
       "label": "Hypaxel, typed Write",
       "subject": true,
       "values": {
-        "rss100k": 67,
-        "rss1m": 68
+        "rss100k": 65,
+        "rss1m": 67
       }
     },
     {
       "label": "Hypaxel, AddRowAsync",
       "subject": true,
       "values": {
-        "rss100k": 64,
-        "rss1m": 66
+        "rss100k": 63,
+        "rss1m": 64
       }
     },
     {
       "label": "Hypaxel, object mapping",
       "subject": true,
       "values": {
-        "rss100k": 69,
-        "rss1m": 69
+        "rss100k": 67,
+        "rss1m": 68
       }
     },
     {
       "label": "Hypaxel, shared strings",
       "subject": true,
       "values": {
-        "rss100k": 78,
-        "rss1m": 216
+        "rss100k": 77,
+        "rss1m": 215
       }
     },
     {
       "label": "SpreadCheetah",
       "subject": false,
       "values": {
-        "rss100k": 61,
-        "rss1m": 68
+        "rss100k": 59,
+        "rss1m": 66
       }
     },
     {
       "label": "ClosedXML",
       "subject": false,
       "values": {
-        "rss100k": 344,
-        "rss1m": 2031
+        "rss100k": 345,
+        "rss1m": 2021
       }
     }
   ],
   "notes": [
-    "The first row is the .NET runtime plus generating the rows: Hypaxel adds 16 to 17 MB on top of it at 100k rows and at 1M, while ClosedXML grows with the sheet. Shared strings grow with the number of distinct values."
+    "The first row is the .NET runtime plus generating the rows: Hypaxel adds 12 to 17 MB on top of it at 100k rows and at 1M, while ClosedXML grows with the sheet. Shared strings grow with the number of distinct values."
   ],
   "reproduce": "cd dotnet/benchmarks/Hypaxel.Benchmarks\ndotnet build -c Release && /usr/bin/time -l \\\n  dotnet bin/Release/net10.0/Hypaxel.Benchmarks.dll --write-rss hypaxel 1000000 out.xlsx",
   "sourcePath": "dotnet/benchmarks/Hypaxel.Benchmarks"
