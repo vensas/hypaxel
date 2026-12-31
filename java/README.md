@@ -8,7 +8,7 @@ export 10 rows or a million, and a download can start while your query is still 
 [reads](#reading) workbooks the same way: one row at a time, with memory bounded by the shared
 string table plus one row.
 
-- **Fast:** writes 100k rows × 10 columns in about 0.11 s, **2.5 to 3.7x faster than FastExcel**
+- **Fast:** writes 100k rows × 10 columns in about 0.11 s, **2.5 to 3.6x faster than FastExcel**
   and **9x faster than Apache POI's streaming writer (SXSSF)**; reads 1M rows × 10 columns in
   about 0.7 s, **about 4x faster than FastExcel's reader** and **5 to 7x faster than POI's event
   API** (see [Performance](#performance)).
@@ -164,8 +164,8 @@ Merged ranges come back as `MergedRange` records (`firstRow()`, `firstColumn()`,
 `lastColumn()`, 1-based and inclusive), the arguments `Worksheet.mergeCells` takes. The file stores
 them after the rows, so each `mergedRanges` call decompresses the worksheet part once more and skips
 the cell data without parsing it; reading rows does not look at them, and a damaged `<mergeCells>`
-fails only `mergedRanges`. Reading every row and then the ranges takes 1.00 s for 1M rows, against
-0.69 s for the rows alone and 2.73 s for FastExcel's rows plus `getMergedCells` (see
+fails only `mergedRanges`. Reading every row and then the ranges takes 0.97 s for 1M rows, against
+0.68 s for the rows alone and 2.81 s for FastExcel's rows plus `getMergedCells` (see
 [Merged ranges](#merged-ranges)). Ranges are returned from top to bottom, then left to right. A
 reversed range such as `C5:A1` comes back as `A1:C5`, a single-cell range is left out, and a
 reference that cannot be parsed or lies outside the sheet fails with `MALFORMED` naming the part. A
@@ -553,23 +553,23 @@ Using.resource(XlsxWriter.create(out)) { writer =>
 Writing 10 columns per row (int, 2 strings, 2 doubles, `BigDecimal`, `LocalDateTime`, boolean,
 long, unique string) to a stream that discards the bytes.
 
-Measured on an Apple M1 Max (10 cores, macOS 26.6) with OpenJDK 24.0.1 against FastExcel 0.20.2
-and Apache POI 6.0.0, on an otherwise idle machine.
+Measured on an Apple M1 Max (10 cores, macOS 26.6.2) with OpenJDK 24.0.1 against FastExcel 0.20.4
+and Apache POI 6.0.1, on an otherwise idle machine.
 
 **100k rows** (JMH 1.37: average time per workbook, 2 forks, 5 warm-up and 5 measured iterations
 of 2 s; allocation from the JMH GC profiler)
 
 | Case | Time | Allocated | File |
 | --- | ---: | ---: | ---: |
-| Hypaxel, typed `write` | 113 ms | 0.17 MB | 3.9 MB |
-| Hypaxel, `writeRows` with a `RowWriter` | 113 ms | 0.17 MB | 3.9 MB |
-| Hypaxel, object mapping | 118 ms | 0.17 MB | 3.9 MB |
-| Hypaxel, `addRow(Object...)` | 117 ms | 14.6 MB | 3.9 MB |
-| Hypaxel, shared strings | 127 ms | 3.9 MB | 4.1 MB |
-| Hypaxel, compression level 6 | 307 ms | 0.37 MB | 3.0 MB |
-| FastExcel, compression level 1 | 288 ms | 260 MB | 6.9 MB |
-| FastExcel, default settings | 416 ms | 266 MB | 5.9 MB |
-| Apache POI SXSSF | 969 ms | 501 MB | 5.6 MB |
+| Hypaxel, typed `write` | 111 ms | 0.17 MB | 3.9 MB |
+| Hypaxel, `writeRows` with a `RowWriter` | 111 ms | 0.17 MB | 3.9 MB |
+| Hypaxel, object mapping | 116 ms | 0.17 MB | 3.9 MB |
+| Hypaxel, `addRow(Object...)` | 115 ms | 14.6 MB | 3.9 MB |
+| Hypaxel, shared strings | 124 ms | 3.9 MB | 4.1 MB |
+| Hypaxel, compression level 6 | 304 ms | 0.37 MB | 3.0 MB |
+| FastExcel, compression level 1 | 281 ms | 265 MB | 6.9 MB |
+| FastExcel, default settings | 405 ms | 262 MB | 5.9 MB |
+| Apache POI SXSSF | 961 ms | 503 MB | 5.6 MB |
 
 **1M rows** (stopwatch runner: mean of 5 runs after 2 warm-ups, bytes allocated by the writing
 thread per run. Peak RSS is from a separate single run in a fresh JVM with default settings that
@@ -577,22 +577,22 @@ creates the rows on demand; creating the rows without writing anything peaks at 
 
 | Case | Time | Allocated | Peak RSS | File |
 | --- | ---: | ---: | ---: | ---: |
-| Hypaxel, typed `write` | 1.14 s | 0.16 MB | 326 MB | 38.8 MB |
-| Hypaxel, `writeRows` with a `RowWriter` | 1.13 s | 0.16 MB | 333 MB | 38.8 MB |
-| Hypaxel, object mapping | 1.18 s | 0.17 MB | 327 MB | 38.8 MB |
-| Hypaxel, `addRow(Object...)` | 1.18 s | 137 MB | 467 MB | 38.8 MB |
-| Hypaxel, shared strings | 1.29 s | 30 MB | 367 MB | 41.0 MB |
-| Hypaxel, compression level 6 | 3.09 s | 0.35 MB | 324 MB | 29.9 MB |
-| FastExcel, compression level 1 | 2.84 s | 2,503 MB | 1,073 MB | 69.3 MB |
-| FastExcel, default settings | 4.11 s | 2,487 MB | 1,066 MB | 60.7 MB |
-| Apache POI SXSSF | 9.50 s | 4,648 MB | 865 MB | 56.9 MB |
+| Hypaxel, typed `write` | 1.12 s | 0.16 MB | 325 MB | 38.8 MB |
+| Hypaxel, `writeRows` with a `RowWriter` | 1.12 s | 0.16 MB | 328 MB | 38.8 MB |
+| Hypaxel, object mapping | 1.17 s | 0.17 MB | 326 MB | 38.8 MB |
+| Hypaxel, `addRow(Object...)` | 1.17 s | 137 MB | 468 MB | 38.8 MB |
+| Hypaxel, shared strings | 1.27 s | 30 MB | 364 MB | 41.0 MB |
+| Hypaxel, compression level 6 | 3.06 s | 0.35 MB | 324 MB | 29.9 MB |
+| FastExcel, compression level 1 | 2.78 s | 2,520 MB | 1,083 MB | 69.3 MB |
+| FastExcel, default settings | 4.01 s | 2,505 MB | 1,056 MB | 60.7 MB |
+| Apache POI SXSSF | 9.29 s | 4,648 MB | 867 MB | 56.9 MB |
 
 How to read this:
 
 - Hypaxel's default is deflate level 1. At the same level it is about 2.5x faster than
   FastExcel. FastExcel's own default is a higher level, which makes its files smaller than at
   level 1 but still larger than Hypaxel's.
-- At level 6 Hypaxel is slower than FastExcel at level 1 (3.09 s against 2.84 s at 1M rows) and
+- At level 6 Hypaxel is slower than FastExcel at level 1 (3.06 s against 2.78 s at 1M rows) and
   produces a file less than half the size. About 70% of Hypaxel's time at level 1 is spent in
   the JDK's `Deflater`, so the compression level decides most of the run time.
 - Peak RSS is dominated by the JVM and by how much garbage accumulates between collections, not
@@ -624,17 +624,17 @@ the first worksheet and visits every cell with its typed accessors; all of them 
 same checksum (10,000,000 cells, sum of all numbers and date serials, 42,833,558 characters of
 text, 500,000 `TRUE`s).
 
-Measured on an Apple M1 Max (10 cores, 64 GB, macOS 26.6) with OpenJDK 24.0.1 against
-FastExcel reader 0.20.2 (`ReadableWorkbook`, Aalto StAX) and Apache POI 6.0.0 (`XSSFReader` with
+Measured on an Apple M1 Max (10 cores, 64 GB, macOS 26.6.2) with OpenJDK 24.0.1 against
+FastExcel reader 0.20.4 (`ReadableWorkbook`, Aalto StAX) and Apache POI 6.0.1 (`XSSFReader` with
 a SAX handler and `ReadOnlySharedStringsTable`, the event API as POI documents it), on an
 otherwise idle machine. Time: mean of 5 runs after 2 warm-ups in one JVM. Allocated: bytes allocated by the
 reading thread per run. Peak RSS: a separate single read in a fresh JVM with default settings.
 
 | Reader | Inline strings | Allocated | Peak RSS | Shared strings | Allocated | Peak RSS |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| **Hypaxel** `XlsxReader` | **0.69 s** | **322 MB** | **354 MB** | **0.68 s** | **74 MB** | **157 MB** |
-| FastExcel `ReadableWorkbook` | 2.70 s | 3,907 MB | 733 MB | 2.87 s | 4,074 MB | 1,013 MB |
-| Apache POI `XSSFReader` + SAX | 3.22 s | 1,267 MB | 627 MB | 4.59 s | 7,941 MB | 826 MB |
+| **Hypaxel** `XlsxReader` | **0.68 s** | **322 MB** | **354 MB** | **0.66 s** | **74 MB** | **156 MB** |
+| FastExcel `ReadableWorkbook` | 2.91 s | 3,907 MB | 730 MB | 2.84 s | 4,232 MB | 1,017 MB |
+| Apache POI `XSSFReader` + SAX | 3.20 s | 1,267 MB | 620 MB | 4.42 s | 7,886 MB | 818 MB |
 
 How to read this:
 
@@ -661,24 +661,23 @@ The inline-string file above with the first two cells of every tenth row merged:
 ranges stored after the cell data, a 41.1 MB file. Same machine, method and JDK, against FastExcel
 reader 0.20.3, whose `Sheet.getMergedCells()` returns the ranges it collected while streaming the
 rows. Every case that reads rows prints the same cell checksum, and every case that reads merged
-ranges the same 100,000 ranges (count and a sum over their bounds). Measured with a load average of
-3.0 to 4.0 on the 10-core machine (other sessions running).
+ranges the same 100,000 ranges (count and a sum over their bounds).
 
 | Case | Time | Allocated | Peak RSS |
 | --- | ---: | ---: | ---: |
-| **Hypaxel, every row, then mergedRanges** | **1.00 s** | **340 MB** | **379 MB** |
-| **Hypaxel, mergedRanges only** | **0.28 s** | **18 MB** | **78 MB** |
-| Hypaxel, every row | 0.69 s | 322 MB | 354 MB |
-| FastExcel, every row, then getMergedCells | 2.73 s | 3,937 MB | 733 MB |
-| FastExcel, every row | 2.63 s | 3,937 MB | 731 MB |
+| **Hypaxel, every row, then mergedRanges** | **0.97 s** | **340 MB** | **378 MB** |
+| **Hypaxel, mergedRanges only** | **0.27 s** | **18 MB** | **78 MB** |
+| Hypaxel, every row | 0.68 s | 322 MB | 354 MB |
+| FastExcel, every row, then getMergedCells | 2.81 s | 3,937 MB | 732 MB |
+| FastExcel, every row | 2.80 s | 3,937 MB | 733 MB |
 | Inflating the worksheet only (`java.util.zip.ZipFile`) | 0.14 s | 0 MB | 53 MB |
 
 `mergedRanges` reads the worksheet part a second time, so rows plus ranges cost the row pass plus
-0.31 s. Inflating the part's 349 MB of XML alone takes the JDK 0.14 s, half of `mergedRanges`'
+0.28 s. Inflating the part's 349 MB of XML alone takes the JDK 0.14 s, half of `mergedRanges`'
 time. The skip looks eight bytes at a time for the bytes that are rare in cell data (the `D` of
 `</sheetData>` and the `!` and `?` that open comments, CDATA and processing instructions) instead of
-stopping at every `<`. FastExcel's ranges come almost for free with its rows, but its rows take 2.63 s, so Hypaxel's two
-passes finish in 37% of its time.
+stopping at every `<`. FastExcel's ranges come almost for free with its rows, but its rows take 2.80 s, so
+Hypaxel's two passes finish in 34% of its time.
 
 ```bash
 ./benchmarks/merged.sh 1000000                      # generates the file, then time and peak memory

@@ -7,8 +7,8 @@ you write it and deflated into a small buffer that is flushed to your `io.Writer
 flat whether you export 10 rows or a million, and a download can start while your query is still
 running.
 
-- **Fast:** writes 100k rows × 10 columns in about 0.09 s, about **5x faster than excelize's
-  `StreamWriter`** and **18x faster than excelize's in-memory API** (see [Performance](#performance)).
+- **Fast:** writes 100k rows × 10 columns in about 0.09 s, about **4.5x faster than excelize's
+  `StreamWriter`** and **19x faster than excelize's in-memory API** (see [Performance](#performance)).
 - **Constant memory:** the typed cell methods allocate nothing per cell or per row. A million-row
   export peaks at the same resident memory as a 100k-row one.
 - **Streaming:** the destination is any `io.Writer` and does not need to be seekable. The
@@ -539,17 +539,17 @@ unchanged.
 Writing 10 columns per row (int, 2× string, 2× float, a decimal-like float, `time.Time`, bool,
 int64, unique string), the same workload as the other Hypaxel implementations.
 
-Measured on an Apple M1 Max (10 cores, macOS 26.6) with Go 1.27.4 against excelize 2.11.1.
+Measured on an Apple M1 Max (10 cores, macOS 26.6.2) with Go 1.27.4 against excelize 2.11.1.
 The machine was otherwise idle.
 
 | Case | 100k rows | Allocated | Peak RSS | 1M rows | Allocated | Peak RSS |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Hypaxel, typed cells | 87 ms | 0.2 MB | 19 MB | 0.84 s | 0.4 MB | 21 MB |
-| Hypaxel, struct mapping | 92 ms | 0.2 MB | 19 MB | 0.91 s | 0.2 MB | 21 MB |
-| Hypaxel, `WriteRow` | 98 ms | 10.9 MB | 20 MB | 0.96 s | 107 MB | 21 MB |
-| Hypaxel, shared strings | 107 ms | 17.8 MB | 30 MB | 1.17 s | 214 MB | 159 MB |
-| excelize, `StreamWriter` | 403 ms | 171 MB | 79 MB | 4.02 s | 1,317 MB | 191 MB |
-| excelize, in-memory | 1,598 ms | 1,250 MB | 650 MB | not run | not run | not run |
+| Hypaxel, typed cells | 86 ms | 0.2 MB | 19 MB | 0.84 s | 0.4 MB | 20 MB |
+| Hypaxel, struct mapping | 90 ms | 0.2 MB | 19 MB | 0.90 s | 0.4 MB | 21 MB |
+| Hypaxel, `WriteRow` | 95 ms | 10.8 MB | 20 MB | 0.95 s | 107 MB | 21 MB |
+| Hypaxel, shared strings | 105 ms | 17.8 MB | 31 MB | 1.13 s | 214 MB | 155 MB |
+| excelize, `StreamWriter` | 393 ms | 171 MB | 79 MB | 3.91 s | 1,316 MB | 188 MB |
+| excelize, in-memory | 1,603 ms | 1,250 MB | 631 MB | not run | not run | not run |
 
 Time and allocated bytes come from `go test -bench` with the rows built beforehand and a
 discarding destination: about a dozen iterations per case at 100k rows (one for the in-memory
@@ -559,30 +559,31 @@ rows on the fly; it includes the Go runtime and both libraries.
 The typed and struct-mapping cases make 27 to 62 allocations per workbook, whatever the number of
 rows. With shared strings, memory grows with the number of distinct strings, here one per row.
 The 1M-row file is 40.5 MB from Hypaxel and 62.9 MB from excelize's `StreamWriter`. At compression
-level 6 it is 29.0 MB and takes 1.25 s; at level 0 it is 331 MB and takes 0.31 s.
+level 6 it is 29.0 MB and takes 1.24 s; at level 0 it is 331 MB and takes 0.31 s.
 
 ### Reading performance
 
 The same workload, 1M rows written by Hypaxel with a cell reference on every cell (as Excel writes
 them; two of the other readers need them), read cell by cell. Every reader must return the same
 checksum (rows, cells, sum of numbers, dates as Unix seconds, string bytes, `TRUE` count), which the
-harness verifies. Measured on an Apple M1 Max (10 cores, macOS 26.6) with Go 1.27.4, excelize
+harness verifies. Measured on an Apple M1 Max (10 cores, macOS 26.6.2) with Go 1.27.4, excelize
 2.11.1, thedatashed/xlsxreader 1.2.8 and tealeg/xlsx 3.3.13, each run in its own process, best of
-three, on an otherwise idle machine.
+three, on an otherwise idle machine. The peak RSS with shared strings varies between runs with the
+garbage collector's timing (73 to 89 MB for Hypaxel).
 
 | Reader | Inline strings (70.7 MB) | Peak RSS | Shared strings (71.5 MB) | Peak RSS |
 | --- | ---: | ---: | ---: | ---: |
-| **Hypaxel**, `Rows.Next` | **1.14 s** | **21 MB** | **1.18 s** | **74 MB** |
-| **Hypaxel**, `Rows.All` | **1.14 s** | **21 MB** | **1.18 s** | **73 MB** |
-| excelize, `Rows` with `RawCellValue` | 14.72 s | 22 MB | 16.54 s | 142 MB |
-| excelize, `Rows` (formatted values) | 66.34 s | 23 MB | 67.41 s | 142 MB |
-| xlsxreader, `ReadRows` | 13.79 s | 22 MB | 12.26 s | 163 MB |
+| **Hypaxel**, `Rows.Next` | **1.15 s** | **21 MB** | **1.19 s** | **89 MB** |
+| **Hypaxel**, `Rows.All` | **1.15 s** | **21 MB** | **1.19 s** | **73 MB** |
+| excelize, `Rows` with `RawCellValue` | 14.64 s | 22 MB | 16.18 s | 142 MB |
+| excelize, `Rows` (formatted values) | 64.30 s | 23 MB | 65.93 s | 143 MB |
+| xlsxreader, `ReadRows` | 13.45 s | 22 MB | 12.03 s | 162 MB |
 | tealeg/xlsx, `OpenFile` | not run | | not run | |
 
 With `GOMAXPROCS=1` there is no core to overlap decompression with, so the reader inflates on the
 caller's goroutine and takes about 2.0–2.1 s (`GOMAXPROCS=1 go run ./cmd/bench read 1000000`).
 
-At 100k rows tealeg/xlsx, which loads the whole sheet, takes 2.21 s and peaks at 694 MB, against
+At 100k rows tealeg/xlsx, which loads the whole sheet, takes 2.15 s and peaks at 711 MB, against
 0.12 s and 19 MB for Hypaxel. Per 100k rows, Hypaxel allocates 5.3 MB in 102k allocations (one string
 per row holding its inline text) with inline strings, and 15 MB in 1.6k allocations with shared
 strings (mostly the table itself); excelize allocates 0.97 GB in 20M allocations.
@@ -598,7 +599,7 @@ Inflate and CRC-32 in Go's `compress/flate` and `archive/zip` take as long as al
 so Hypaxel decompresses each sheet and the shared string table on a separate goroutine while
 the caller's goroutine parses (see `WithConcurrentInflate`); a single reader's time is then
 bounded by inflate alone. The parser is purpose-built: it tokenizes the worksheet XML at
-470 MB/s, 7x faster than `encoding/xml`'s `RawToken` (66 MB/s) on the same input
+476 MB/s, 7x faster than `encoding/xml`'s `RawToken` (71 MB/s) on the same input
 (`go test -bench Tokenize` in `go/`), with single-pass fast paths for common cells and plain
 shared strings.
 
@@ -608,21 +609,19 @@ The same 1M rows (cell references on every cell, inline strings), with the first
 tenth row merged: 100,000 merged ranges stored after the cell data, a 71.2 MB file. Each case runs
 in its own process, best of three (`go run ./cmd/bench merged 1000000`), with the CPU time of that
 run, the bytes it allocated and the peak RSS of the process. Go 1.27.4 and excelize 2.11.1 on the
-M1 Max; the load average was 8.3–9.0 on the 10-core machine during the run (other sessions
-running); an earlier build measured at a load average of 2.4–2.9 gave Hypaxel figures within
-0.05 s. Both merged-range readers return the 100,000 ranges, which the harness checks; the harness
+M1 Max (10 cores). Both merged-range readers return the 100,000 ranges, which the harness checks; the harness
 also prints how many ranges (or rows) each case returned.
 
 | Case | Time | CPU time | Allocated | Peak RSS |
 | --- | ---: | ---: | ---: | ---: |
-| **Hypaxel**, `MergedRanges` | **1.21 s** | **1.35 s** | **19.0 MB** | **26 MB** |
-| **Hypaxel**, `MergedRanges` with `WithConcurrentInflate(false)` | **1.22 s** | **1.22 s** | **18.7 MB** | **26 MB** |
-| Hypaxel, reading every row (`Rows.Next`) | 1.19 s | 2.32 s | 50.6 MB | 21 MB |
-| excelize, `GetMergeCells` (without values) | 73.32 s | 77.13 s | 17,894 MB | 7,993 MB |
-| Inflating the worksheet only (`archive/zip`) | 1.13 s | 1.13 s | 2.0 MB | 18 MB |
+| **Hypaxel**, `MergedRanges` | **1.15 s** | **1.27 s** | **19.0 MB** | **26 MB** |
+| **Hypaxel**, `MergedRanges` with `WithConcurrentInflate(false)` | **1.15 s** | **1.16 s** | **18.7 MB** | **26 MB** |
+| Hypaxel, reading every row (`Rows.Next`) | 1.15 s | 2.22 s | 50.6 MB | 21 MB |
+| excelize, `GetMergeCells` (without values) | 68.69 s | 73.84 s | 17,894 MB | 7,990 MB |
+| Inflating the worksheet only (`archive/zip`) | 1.10 s | 1.10 s | 2.0 MB | 18 MB |
 
 Inflating the worksheet is the floor for any pass over it, and in Go it takes as long as parsing
-every row on a second core. Skipping the cell data and reading the ranges adds about 0.08 s to it,
+every row on a second core. Skipping the cell data and reading the ranges adds about 0.05 s to it,
 so `MergedRanges` takes as long as reading every row, with about 40% less CPU time. Concurrent
 inflate does not help here, because the skip runs faster than inflate (about 15 GB/s on
 decompressed XML, `go test -bench Tokenize` in `go/`). The 19 MB allocated are mostly the slice of

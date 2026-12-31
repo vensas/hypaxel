@@ -4,15 +4,15 @@
   "group": "Reading",
   "title": "Python reading merged ranges: 1,000,000 rows",
   "dataset": "1,000,000 rows x 10 columns with inline strings, written by the Hypaxel writer, with the first two cells of every tenth row merged: 100,000 merged ranges stored after the cell data, a 53.7 MB file",
-  "method": "benchmarks/merged_bench.py runs each case in its own process, best of three; peak RSS covers the whole process; imports are not timed. Both merged-range readers return the same 100,000 ranges, which the printed checksum shows. Measured with a load average of 29-32 on the 10-core machine (other sessions running).",
+  "method": "benchmarks/merged_bench.py runs each case in its own process, best of three; peak RSS covers the whole process; imports are not timed. Both merged-range readers return the same 100,000 ranges, which the printed checksum shows.",
   "environment": {
     "hardware": "Apple M1 Max, 10 cores",
-    "os": "macOS 26.6",
-    "runtime": "Python 3.12"
+    "os": "macOS 26.6.2",
+    "runtime": "Python 3.13.5"
   },
-  "commit": "6b64c548d96287a5668ea17c0a3a9dfe448eb996",
+  "commit": "85f2efd48606a910cc176f6902efa0acf1a4dbd4",
   "versions": [
-    "python-calamine 0.10.0"
+    "python-calamine 0.12.0"
   ],
   "metrics": [
     {
@@ -35,24 +35,24 @@
       "label": "hypaxel merged_ranges",
       "subject": true,
       "values": {
-        "time": 0.27,
-        "rss": 41
+        "time": 0.24,
+        "rss": 40
       }
     },
     {
       "label": "hypaxel iter_rows, every row",
       "subject": false,
       "values": {
-        "time": 2.13,
-        "rss": 23
+        "time": 1.31,
+        "rss": 22
       }
     },
     {
       "label": "python-calamine merged_cell_ranges",
       "subject": false,
       "values": {
-        "time": 5.56,
-        "rss": 809
+        "time": 4.13,
+        "rss": 849
       }
     }
   ],

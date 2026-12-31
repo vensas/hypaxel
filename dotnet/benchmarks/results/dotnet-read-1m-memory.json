@@ -7,10 +7,10 @@
   "method": "Allocations are for one run of the --read-quick stopwatch runner. Peak RSS comes from a separate process per reader (--read-quick 1000000 <reader> <inline|shared> under /usr/bin/time -l) and covers the whole process, including the runtime. Every reader produces the same checksum. The machine was otherwise idle.",
   "environment": {
     "hardware": "Apple M1 Max, 10 cores, 64 GB",
-    "os": "macOS 26.6",
+    "os": "macOS 26.6.2",
     "runtime": ".NET 10.0.13"
   },
-  "commit": "fd94b46b1681e3f3efed70349106b43feb51d1b7",
+  "commit": "85f2efd48606a910cc176f6902efa0acf1a4dbd4",
   "versions": [
     "Sylvan.Data.Excel 0.5.8",
     "ExcelDataReader 3.9.0",
@@ -75,7 +75,7 @@
         "inlineAllocated": 0.6,
         "inlineRss": 51,
         "sharedAllocated": 92,
-        "sharedRss": 144
+        "sharedRss": 137
       }
     },
     {
@@ -83,9 +83,9 @@
       "subject": false,
       "values": {
         "inlineAllocated": 154,
-        "inlineRss": 75,
+        "inlineRss": 74,
         "sharedAllocated": 85,
-        "sharedRss": 155
+        "sharedRss": 154
       }
     },
     {
@@ -102,15 +102,15 @@
       "label": "MiniExcel",
       "subject": false,
       "values": {
-        "inlineAllocated": 10649,
-        "inlineRss": 81,
-        "sharedAllocated": 10157,
-        "sharedRss": 82
+        "inlineAllocated": 10648,
+        "inlineRss": 79,
+        "sharedAllocated": 10156,
+        "sharedRss": 81
       }
     }
   ],
   "notes": [
-    "Allocations are the same on the other runtimes, except MiniExcel's (10.0 to 13.3 GB per read); peak RSS was measured on .NET 10 only.",
+    "Allocations are the same on the other runtimes, except MiniExcel's (9.6 to 13.3 GB per read); peak RSS was measured on .NET 10 only.",
     "With inline strings, the only allocations are the strings you ask for: the 153 MB are the 3M cell strings, and reading text as a span allocates nothing.",
     "With shared strings, the 92 MB are the shared string table (1M distinct strings), which is loaded once and then read without allocating. Nothing else grows with the number of rows."
   ],

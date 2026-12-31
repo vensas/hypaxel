@@ -7,12 +7,12 @@
   "method": "examples/read_bench.rs. The file is written by Hypaxel and read cell by cell, with a checksum over all values that every reader must match. Each run is in its own process; best of three.",
   "environment": {
     "hardware": "Apple M1 Max",
-    "os": "macOS 26.6",
+    "os": "macOS 26.6.2",
     "runtime": "Rust 1.100, --release"
   },
-  "commit": "fd94b46b1681e3f3efed70349106b43feb51d1b7",
+  "commit": "85f2efd48606a910cc176f6902efa0acf1a4dbd4",
   "versions": [
-    "calamine 0.38"
+    "calamine 0.40"
   ],
   "metrics": [
     {
@@ -35,7 +35,7 @@
       "label": "Hypaxel XlsxReader",
       "subject": true,
       "values": {
-        "time": 0.72,
+        "time": 0.7,
         "rss": 57
       }
     },
@@ -43,15 +43,15 @@
       "label": "calamine worksheet_cells_reader",
       "subject": false,
       "values": {
-        "time": 2.02,
-        "rss": 63
+        "time": 1.98,
+        "rss": 65
       }
     },
     {
       "label": "calamine worksheet_range",
       "subject": false,
       "values": {
-        "time": 2.23,
+        "time": 2.19,
         "rss": 849
       }
     }

@@ -12,8 +12,8 @@ Python, Node.js, .NET, Java, Go and PHP).
   sheet's merged ranges as frozen `MergedRange` objects (`firstRow`, `firstColumn`, `lastRow`,
   `lastColumn`, 1-based), the arguments `Worksheet.mergeCells` takes, from top to bottom, then
   left to right, on the native engine and on WebAssembly. The Rust core reads them in a pass that
-  skips the cell data: 0.25 s for 1M rows (0.79 s on WebAssembly), against 1.45 s to read every
-  row and 18.0 s for SheetJS's `!merges`. Reading rows does not change. A reversed range is
+  skips the cell data: 0.23 s for 1M rows (0.66 s on WebAssembly), against 1.29 s to read every
+  row and 16.6 s for SheetJS's `!merges`. Reading rows does not change. A reversed range is
   normalised, a single-cell range is left out, and a reference that cannot be parsed or lies
   outside the sheet throws `XlsxError`. The new read option `maxMergedRanges` (default
   1,048,576) bounds the ranges of one sheet. The Node.js benchmarks gain `merged_bench.mjs`.
@@ -21,8 +21,8 @@ Python, Node.js, .NET, Java, Go and PHP).
   `Reader.merged_ranges(sheet)` (name or 0-based index, the first sheet by default) returns a
   sheet's merged ranges as `(first_row, first_col, last_row, last_col)` tuples (1-based), the
   arguments `Worksheet.merge_cells` takes, from top to bottom, then left to right, read by the
-  Rust core in a pass that skips the cell data: 0.27 s for 1M rows, against 2.13 s to read every
-  row and 5.56 s for python-calamine's `merged_cell_ranges`. Reading rows does not change. A
+  Rust core in a pass that skips the cell data: 0.24 s for 1M rows, against 1.31 s to read every
+  row and 4.13 s for python-calamine's `merged_cell_ranges`. Reading rows does not change. A
   reversed range is normalised, a single-cell range is left out, and a reference that cannot be
   parsed or lies outside the sheet raises `XlsxError`. The new option `max_merged_ranges` of
   `open_workbook` and `Reader` (default 1,048,576) bounds the ranges of one sheet. The Python
@@ -31,8 +31,8 @@ Python, Node.js, .NET, Java, Go and PHP).
   `XlsxReader.GetMergedRanges(name)` and `GetMergedRanges(index)` return a sheet's merged ranges
   as `MergedRange` values (`FirstRow`, `FirstColumn`, `LastRow`, `LastColumn`, 1-based), the
   arguments `Worksheet.MergeCells` takes, from top to bottom, then left to right. Each call reads
-  the worksheet part once more and skips the cell data without parsing it: 0.30 s for 1M rows,
-  against 0.75 s to read every row and 1.40 s for ExcelDataReader's `MergeCells`. Reading rows does
+  the worksheet part once more and skips the cell data without parsing it: 0.28 s for 1M rows,
+  against 0.75 s to read every row and 1.35 s for ExcelDataReader's `MergeCells`. Reading rows does
   not change. A reversed range is normalised, a single-cell range is left out, and a reference that
   cannot be parsed or lies outside the sheet throws `XlsxReadException` (`Malformed`). The new
   option `XlsxReaderOptions.MaxMergedRanges` (default 1,048,576) bounds the ranges of one sheet.
@@ -42,9 +42,9 @@ Python, Node.js, .NET, Java, Go and PHP).
   `Reader.MergedRanges(name)` and `MergedRangesAt(index)` return a sheet's merged ranges as
   `MergedRange` values (`FirstRow`, `FirstColumn`, `LastRow`, `LastColumn`, 1-based), the
   arguments `Sheet.MergeCells` takes, from top to bottom, then left to right. Each call reads the
-  worksheet part once more and skips the cell data without parsing it: 1.21 s for 1M rows, as long
-  as reading every row (Go's inflate is the floor, 1.13 s) at about 40% less CPU time, against
-  73 s and 8 GB for excelize's `GetMergeCells`. Reading rows does not change. A reversed range is
+  worksheet part once more and skips the cell data without parsing it: 1.15 s for 1M rows, as long
+  as reading every row (Go's inflate is the floor, 1.10 s) at about 40% less CPU time, against
+  69 s and 8 GB for excelize's `GetMergeCells`. Reading rows does not change. A reversed range is
   normalised, a single-cell range is left out, and a reference that cannot be parsed or lies
   outside the sheet returns `ErrMalformed`. The new option `WithMaxMergedRanges` (default
   1,048,576) bounds the ranges of one sheet.
@@ -52,8 +52,8 @@ Python, Node.js, .NET, Java, Go and PHP).
   `XlsxReader.mergedRanges(name)` and `mergedRanges(index)` return a sheet's merged ranges as
   `MergedRange` records (`firstRow`, `firstColumn`, `lastRow`, `lastColumn`, 1-based), the
   arguments `Worksheet.mergeCells` takes, from top to bottom, then left to right. Each call reads
-  the worksheet part once more and skips the cell data without parsing it: 0.28 s for 1M rows, and
-  1.00 s for every row plus the ranges, against 2.73 s for FastExcel's rows plus `getMergedCells`.
+  the worksheet part once more and skips the cell data without parsing it: 0.27 s for 1M rows, and
+  0.97 s for every row plus the ranges, against 2.81 s for FastExcel's rows plus `getMergedCells`.
   Reading rows does not change. A reversed range is normalised, a single-cell range is left out,
   and a reference that cannot be parsed or lies outside the sheet throws `XlsxException`
   (`MALFORMED`). The new option `ReadOptions.maxMergedRanges` (default 1,048,576) bounds the
@@ -63,7 +63,7 @@ Python, Node.js, .NET, Java, Go and PHP).
   `MergedRange` values (`first_row()`, `first_column()`, `last_row()`, `last_column()`, 1-based),
   the arguments `Sheet::merge_cells` takes, from top to bottom, then left to right. Each call reads
   the worksheet part once more and skips the cell data without parsing it, in linear time also on
-  crafted input: 0.22 s for 1M rows, against 0.75 s to read every row and 1.70 s for calamine's
+  crafted input: 0.21 s for 1M rows, against 0.72 s to read every row and 1.63 s for calamine's
   `merge_cells_by_sheet_name`. Reading rows does not change. A reversed range is normalised, a
   single-cell range is left out, and a reference that cannot be parsed or lies outside the sheet
   returns `Error::Malformed`. The new option `ReadOptions::max_merged_ranges` (default 1,048,576)
@@ -118,8 +118,8 @@ Python, Node.js, .NET, Java, Go and PHP).
   The new required `commit` field holds the full hash of the measured code (set for every
   existing suite to the commit that published its figures). `scripts/check_benchmarks.py`
   requires it to be in HEAD's history and warns about every suite whose implementation's library
-  code changed after it; CI fetches the full history for that. Most published figures predate
-  0.4.0 and are listed as stale until they are re-measured.
+  code changed after it; CI fetches the full history for that.
+  All published figures were re-measured for this release (see below).
 - **Benchmarks: pinned competitor versions for Python and PHP.** `python/benchmarks/requirements.txt`
   and `php/benchmarks/composer.json` install the versions the published figures name (PHP's needs
   PHP 8.4); `php/benchmarks/bench.php` prints the OpenSpout and PhpSpreadsheet versions it ran
@@ -128,6 +128,10 @@ Python, Node.js, .NET, Java, Go and PHP).
   implementations on the current machine and writes logs, the environment (commit, hardware,
   load, runtime and library versions) and a summary that maps each suite to its figures, under
   `benchmarks/runs/`. It does not edit the results files.
+- **Benchmarks: every published figure re-measured** on one commit, on the same Apple M1 Max, otherwise
+  idle, against the newest releases of the compared libraries; the Node.js suites now all run on
+  Node.js 26 and the Python ones on Python 3.13. The Node.js README now gives the browser build's
+  real download size (264 KB of gzipped WebAssembly; it said 171 KB, but 0.5.0 was already 258 KB).
 - **Benchmarks: weekly regression check.** The `Benchmark regression` workflow builds the latest
   release and the current commit of each implementation on one runner, runs Hypaxel's own write
   and read cases against both in alternating fresh processes (`scripts/bench_regression.py`), and

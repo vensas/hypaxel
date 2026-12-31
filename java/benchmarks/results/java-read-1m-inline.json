@@ -7,13 +7,13 @@
   "method": "Each reader streams the first worksheet and visits every cell with its typed accessors; all must produce the same checksum (10,000,000 cells, sum of all numbers and date serials, 42,833,558 characters of text, 500,000 TRUEs). Time: mean of 5 runs after 2 warm-ups in one JVM. Allocated: bytes allocated by the reading thread per run. Peak RSS: a separate single read in a fresh JVM with default settings. The machine was otherwise idle.",
   "environment": {
     "hardware": "Apple M1 Max, 10 cores, 64 GB",
-    "os": "macOS 26.6",
+    "os": "macOS 26.6.2",
     "runtime": "OpenJDK 24.0.1"
   },
-  "commit": "fd94b46b1681e3f3efed70349106b43feb51d1b7",
+  "commit": "85f2efd48606a910cc176f6902efa0acf1a4dbd4",
   "versions": [
-    "FastExcel reader 0.20.2 (ReadableWorkbook, Aalto StAX)",
-    "Apache POI 6.0.0 (XSSFReader with a SAX handler and ReadOnlySharedStringsTable)"
+    "FastExcel reader 0.20.4 (ReadableWorkbook, Aalto StAX)",
+    "Apache POI 6.0.1 (XSSFReader with a SAX handler and ReadOnlySharedStringsTable)"
   ],
   "metrics": [
     {
@@ -43,7 +43,7 @@
       "label": "Hypaxel XlsxReader",
       "subject": true,
       "values": {
-        "time": 0.69,
+        "time": 0.68,
         "alloc": 322,
         "rss": 354
       }
@@ -52,18 +52,18 @@
       "label": "FastExcel ReadableWorkbook",
       "subject": false,
       "values": {
-        "time": 2.7,
+        "time": 2.91,
         "alloc": 3907,
-        "rss": 733
+        "rss": 730
       }
     },
     {
       "label": "Apache POI XSSFReader + SAX",
       "subject": false,
       "values": {
-        "time": 3.22,
+        "time": 3.2,
         "alloc": 1267,
-        "rss": 627
+        "rss": 620
       }
     }
   ],

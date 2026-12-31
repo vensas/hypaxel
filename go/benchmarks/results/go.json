@@ -6,10 +6,10 @@
   "method": "Time and allocated bytes from go test -bench with the rows built beforehand and a discarding destination: about a dozen iterations per case at 100k rows (one for the in-memory case), three at 1M. Peak RSS from separate runs, one process per case, generating the rows on the fly; it includes the Go runtime and both libraries. The machine was otherwise idle.",
   "environment": {
     "hardware": "Apple M1 Max, 10 cores",
-    "os": "macOS 26.6",
+    "os": "macOS 26.6.2",
     "runtime": "Go 1.27.4"
   },
-  "commit": "fd94b46b1681e3f3efed70349106b43feb51d1b7",
+  "commit": "85f2efd48606a910cc176f6902efa0acf1a4dbd4",
   "versions": [
     "excelize 2.11.1"
   ],
@@ -61,23 +61,23 @@
       "label": "Hypaxel, typed cells",
       "subject": true,
       "values": {
-        "t100k": 87,
+        "t100k": 86,
         "alloc100k": 0.2,
         "rss100k": 19,
         "t1m": 0.84,
         "alloc1m": 0.4,
-        "rss1m": 21
+        "rss1m": 20
       }
     },
     {
       "label": "Hypaxel, struct mapping",
       "subject": true,
       "values": {
-        "t100k": 92,
+        "t100k": 90,
         "alloc100k": 0.2,
         "rss100k": 19,
-        "t1m": 0.91,
-        "alloc1m": 0.2,
+        "t1m": 0.9,
+        "alloc1m": 0.4,
         "rss1m": 21
       }
     },
@@ -85,10 +85,10 @@
       "label": "Hypaxel, WriteRow",
       "subject": true,
       "values": {
-        "t100k": 98,
-        "alloc100k": 10.9,
+        "t100k": 95,
+        "alloc100k": 10.8,
         "rss100k": 20,
-        "t1m": 0.96,
+        "t1m": 0.95,
         "alloc1m": 107,
         "rss1m": 21
       }
@@ -97,33 +97,33 @@
       "label": "Hypaxel, shared strings",
       "subject": true,
       "values": {
-        "t100k": 107,
+        "t100k": 105,
         "alloc100k": 17.8,
-        "rss100k": 30,
-        "t1m": 1.17,
+        "rss100k": 31,
+        "t1m": 1.13,
         "alloc1m": 214,
-        "rss1m": 159
+        "rss1m": 155
       }
     },
     {
       "label": "excelize, StreamWriter",
       "subject": false,
       "values": {
-        "t100k": 403,
+        "t100k": 393,
         "alloc100k": 171,
         "rss100k": 79,
-        "t1m": 4.02,
-        "alloc1m": 1317,
-        "rss1m": 191
+        "t1m": 3.91,
+        "alloc1m": 1316,
+        "rss1m": 188
       }
     },
     {
       "label": "excelize, in-memory",
       "subject": false,
       "values": {
-        "t100k": 1598,
+        "t100k": 1603,
         "alloc100k": 1250,
-        "rss100k": 650,
+        "rss100k": 631,
         "t1m": null,
         "alloc1m": null,
         "rss1m": null
@@ -133,7 +133,7 @@
   "notes": [
     "The typed and struct-mapping cases make 27 to 62 allocations per workbook, whatever the number of rows.",
     "With shared strings, memory grows with the number of distinct strings, here one per row.",
-    "The 1M-row file is 40.5 MB from Hypaxel and 62.9 MB from excelize's StreamWriter. At compression level 6 it is 29.0 MB and takes 1.25 s; at level 0 it is 331 MB and takes 0.31 s.",
+    "The 1M-row file is 40.5 MB from Hypaxel and 62.9 MB from excelize's StreamWriter. At compression level 6 it is 29.0 MB and takes 1.24 s; at level 0 it is 331 MB and takes 0.31 s.",
     "The in-memory excelize case was not run at 1M rows."
   ],
   "reproduce": "cd go/tests\ngo test -run '^$' -bench Write -benchmem                                 # 100,000 rows\ngo test -run '^$' -bench Write -benchmem -rows 1000000 -benchtime 3x     # 1,000,000 rows\ngo run ./cmd/bench                                                       # peak RSS, 100,000 rows\ngo run ./cmd/bench 1000000",

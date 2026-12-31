@@ -6,13 +6,13 @@
   "method": "Single runs on an otherwise idle machine. Peak memory is memory_get_peak_usage(true), including the autoloader and the library's classes.",
   "environment": {
     "hardware": "Apple M1 Max",
-    "os": "macOS 26.6",
+    "os": "macOS 26.6.2",
     "runtime": "PHP 8.4.8 (CLI, NTS), opcache.enable_cli=1, opcache.jit=tracing, opcache.jit_buffer_size=128M"
   },
-  "commit": "fd94b46b1681e3f3efed70349106b43feb51d1b7",
+  "commit": "85f2efd48606a910cc176f6902efa0acf1a4dbd4",
   "versions": [
-    "OpenSpout 5.15.3",
-    "PhpSpreadsheet 5.11.0"
+    "OpenSpout 5.21.0",
+    "PhpSpreadsheet 5.14.0"
   ],
   "metrics": [
     {
@@ -48,20 +48,20 @@
       "label": "Hypaxel, rows",
       "subject": true,
       "values": {
-        "t100k": 0.29,
-        "mem100k": 4,
-        "t1m": 2.87,
-        "mem1m": 4
+        "t100k": 0.28,
+        "mem100k": 2.0,
+        "t1m": 2.83,
+        "mem1m": 2.0
       }
     },
     {
       "label": "Hypaxel, records with header",
       "subject": true,
       "values": {
-        "t100k": 0.37,
-        "mem100k": 4,
-        "t1m": 3.55,
-        "mem1m": 4
+        "t100k": 0.36,
+        "mem100k": 2.0,
+        "t1m": 3.54,
+        "mem1m": 2.0
       }
     },
     {
@@ -70,8 +70,8 @@
       "values": {
         "t100k": 0.3,
         "mem100k": 13.5,
-        "t1m": 2.99,
-        "mem1m": 90
+        "t1m": 2.96,
+        "mem1m": 90.0
       }
     },
     {
@@ -79,26 +79,26 @@
       "subject": true,
       "values": {
         "t100k": 0.31,
-        "mem100k": 4,
-        "t1m": 3.09,
-        "mem1m": 4
+        "mem100k": 2.0,
+        "t1m": 3.06,
+        "mem1m": 2.0
       }
     },
     {
       "label": "OpenSpout",
       "subject": false,
       "values": {
-        "t100k": 3.95,
-        "mem100k": 4,
-        "t1m": 38.77,
-        "mem1m": 4
+        "t100k": 3.98,
+        "mem100k": 2.0,
+        "t1m": 39.79,
+        "mem1m": 2.0
       }
     },
     {
       "label": "PhpSpreadsheet",
       "subject": false,
       "values": {
-        "t100k": 10.98,
+        "t100k": 10.63,
         "mem100k": 659.1,
         "t1m": null,
         "mem1m": null

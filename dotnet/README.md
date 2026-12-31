@@ -292,7 +292,7 @@ foreach (var row in reader.OpenWorksheet(1)) { /* ... */ }
   merged ranges as `MergedRange` values (`FirstRow`, `FirstColumn`, `LastRow`, `LastColumn`, 1-based),
   the arguments `MergeCells` takes, from top to bottom, then left to right. The file stores them after
   the rows, so each call decompresses the worksheet once more and skips the cell data without parsing
-  it (0.30 s for 1M rows, against 0.75 s to read every row; see [Merged ranges](#merged-ranges));
+  it (0.28 s for 1M rows, against 0.75 s to read every row; see [Merged ranges](#merged-ranges));
   reading rows does not look at them. A reversed range such as `C5:A1` comes back as `A1:C5`, a range
   of one cell is left out, and a reference that cannot be parsed or lies outside the sheet throws an
   `XlsxReadException` (`Kind` is `Malformed`). A chart sheet has none.
@@ -345,7 +345,7 @@ Not read (yet): formula text, styles beyond date detection, comments, hyperlinks
 Writing 10 columns (int, 2× string, 2× double, decimal, DateTime, bool, long, unique string) to a
 `MemoryStream`, on each supported .NET version.
 
-Measured on an Apple M1 Max (10 cores, macOS 26.6) with .NET 8.0.19, 9.0.0, 10.0.13 and 11.0.0,
+Measured on an Apple M1 Max (10 cores, macOS 26.6.2) with .NET 8.0.19, 9.0.0, 10.0.13 and 11.0.0,
 against SpreadCheetah 1.29.0 and ClosedXML 0.105.1, on an otherwise idle machine. 100k rows use BenchmarkDotNet 0.15.8 (ShortRun,
 in-process toolchain); 1M rows use the `--quick` stopwatch runner, which times a single run after
 one warm-up.
@@ -354,39 +354,39 @@ one warm-up.
 
 | Library | .NET 8 | .NET 9 | .NET 10 | .NET 11 |
 | --- | ---: | ---: | ---: | ---: |
-| Hypaxel, typed `Write` | 116 ms | 85 ms | 73 ms | 71 ms |
-| Hypaxel, `AddRowAsync` | 123 ms | 89 ms | 77 ms | 75 ms |
-| Hypaxel, object mapping | 116 ms | 83 ms | 78 ms | 74 ms |
-| Hypaxel, shared strings | 132 ms | 101 ms | 85 ms | 84 ms |
-| SpreadCheetah | 120 ms | 85 ms | 74 ms | 72 ms |
-| ClosedXML | 2,192 ms | 1,967 ms | 1,749 ms | 1,729 ms |
+| Hypaxel, typed `Write` | 113 ms | 79 ms | 71 ms | 70 ms |
+| Hypaxel, `AddRowAsync` | 122 ms | 82 ms | 74 ms | 74 ms |
+| Hypaxel, object mapping | 113 ms | 78 ms | 76 ms | 72 ms |
+| Hypaxel, shared strings | 129 ms | 91 ms | 83 ms | 83 ms |
+| SpreadCheetah | 118 ms | 80 ms | 72 ms | 71 ms |
+| ClosedXML | 2,088 ms | 1,905 ms | 1,713 ms | 1,703 ms |
 
 **100k rows, allocated**
 
 | Library | .NET 8 | .NET 9 | .NET 10 | .NET 11 |
 | --- | ---: | ---: | ---: | ---: |
-| Hypaxel, typed `Write` | 8.8 KB | 12 KB | 13 KB | 14 KB |
-| Hypaxel, `AddRowAsync` | 8.8 KB | 12 KB | 12 KB | 14 KB |
-| Hypaxel, object mapping | 11 KB | 15 KB | 15 KB | 17 KB |
+| Hypaxel, typed `Write` | 8.8 KB | 13 KB | 13 KB | 14 KB |
+| Hypaxel, `AddRowAsync` | 8.8 KB | 13 KB | 13 KB | 14 KB |
+| Hypaxel, object mapping | 11 KB | 16 KB | 15 KB | 17 KB |
 | Hypaxel, shared strings | 10.1 MB | 10.1 MB | 10.1 MB | 10.1 MB |
-| SpreadCheetah | 11 KB | 15 KB | 16 KB | 18 KB |
+| SpreadCheetah | 11 KB | 16 KB | 16 KB | 18 KB |
 | ClosedXML | 1,190 MB | 1,098 MB | 1,103 MB | 1,087 MB |
 
 **1M rows, time**
 
 | Library | .NET 8 | .NET 9 | .NET 10 | .NET 11 |
 | --- | ---: | ---: | ---: | ---: |
-| Hypaxel, typed `Write` | 1.18 s | 0.82 s | 0.73 s | 0.71 s |
-| Hypaxel, `AddRowAsync` | 1.21 s | 0.86 s | 0.78 s | 0.79 s |
-| Hypaxel, object mapping | 1.17 s | 0.81 s | 0.79 s | 0.74 s |
-| Hypaxel, shared strings | 1.36 s | 1.03 s | 0.89 s | 0.91 s |
-| SpreadCheetah | 1.22 s | 0.83 s | 0.75 s | 0.74 s |
+| Hypaxel, typed `Write` | 1.14 s | 0.80 s | 0.72 s | 0.70 s |
+| Hypaxel, `AddRowAsync` | 1.20 s | 0.85 s | 0.76 s | 0.74 s |
+| Hypaxel, object mapping | 1.14 s | 0.79 s | 0.78 s | 0.72 s |
+| Hypaxel, shared strings | 1.33 s | 0.97 s | 0.88 s | 0.86 s |
+| SpreadCheetah | 1.20 s | 0.82 s | 0.74 s | 0.72 s |
 
 At 1M rows Hypaxel and SpreadCheetah allocate less than 1 MB on every version; shared strings
 allocate 88 MB. The file is about 50 MB (53 MB with shared strings), or about
 39 MB (41 MB) on .NET 8, whose compression produces smaller output. ClosedXML is not run at 1M rows.
 
-Hypaxel and SpreadCheetah are within measurement noise of each other; both are roughly 19 to 24
+Hypaxel and SpreadCheetah are within measurement noise of each other; both are roughly 18 to 24
 times faster than ClosedXML and allocate a small fraction of its memory. .NET 8 is the slowest
 target.
 
@@ -395,17 +395,17 @@ target.
 | Library | 100k rows | 1M rows |
 | --- | ---: | ---: |
 | Rows only, nothing written | 51 MB | 51 MB |
-| Hypaxel, typed `Write` | 67 MB | 68 MB |
-| Hypaxel, `AddRowAsync` | 64 MB | 66 MB |
-| Hypaxel, object mapping | 69 MB | 69 MB |
-| Hypaxel, shared strings | 78 MB | 216 MB |
-| SpreadCheetah | 61 MB | 68 MB |
-| ClosedXML | 344 MB | 2,031 MB |
+| Hypaxel, typed `Write` | 65 MB | 67 MB |
+| Hypaxel, `AddRowAsync` | 63 MB | 64 MB |
+| Hypaxel, object mapping | 67 MB | 68 MB |
+| Hypaxel, shared strings | 77 MB | 215 MB |
+| SpreadCheetah | 59 MB | 66 MB |
+| ClosedXML | 345 MB | 2,021 MB |
 
 Peak resident memory of the whole process, the median of three runs, each case in its own process
 with the `--write-rss` mode. Rows are generated as they are written and the file goes to disk, so
 neither the dataset nor the output is held in memory. The first row is the .NET runtime plus
-generating the rows: Hypaxel adds 16 to 17 MB on top of it at 100k rows and at 1M, while ClosedXML
+generating the rows: Hypaxel adds 12 to 17 MB on top of it at 100k rows and at 1M, while ClosedXML
 grows with the sheet. Shared strings grow with the number of distinct values.
 
 Allocations stay constant as rows grow (except with shared strings, whose table grows with the
@@ -444,7 +444,7 @@ The same dataset (1M rows × 10 columns, written by the Hypaxel writer with inli
 read cell by cell. Every reader must produce the same checksum (10,000,000 cells, the sum of all
 numbers including date serials, 42,833,558 string characters, 500,000 `TRUE`s), and all of them do.
 
-Measured on an Apple M1 Max (10 cores, 64 GB, macOS 26.6) with .NET 8.0.19, 9.0.0, 10.0.13 and
+Measured on an Apple M1 Max (10 cores, 64 GB, macOS 26.6.2) with .NET 8.0.19, 9.0.0, 10.0.13 and
 11.0.0, against Sylvan.Data.Excel 0.5.8, ExcelDataReader 3.9.0 and MiniExcel 1.47.1. Times come from
 one `--read-quick` stopwatch run per runtime, which runs every reader with one warm-up and then the
 best of three runs. Allocations are for one run. Peak RSS comes from a separate process per reader
@@ -455,18 +455,18 @@ process, including the runtime. The machine was otherwise idle.
 
 | Reader | File | .NET 8 | .NET 9 | .NET 10 | .NET 11 |
 | --- | --- | ---: | ---: | ---: | ---: |
-| Hypaxel, `TryGetText`/`TryGetDouble` | inline | 0.71 s | 0.77 s | 0.72 s | 0.72 s |
-| Hypaxel, `GetValue` (`ExcelValue`) | inline | 0.78 s | 0.83 s | 0.76 s | 0.76 s |
-| Hypaxel, `BackgroundDecompression` | inline | 0.58 s | 0.55 s | 0.51 s | 0.51 s |
-| Sylvan.Data.Excel | inline | 2.10 s | 2.01 s | 1.87 s | 1.91 s |
-| ExcelDataReader | inline | 5.02 s | 4.69 s | 4.26 s | 4.55 s |
-| MiniExcel | inline | 8.79 s | 7.79 s | 6.89 s | 7.13 s |
-| Hypaxel, `TryGetText`/`TryGetDouble` | shared | 0.76 s | 0.82 s | 0.79 s | 0.80 s |
-| Hypaxel, `GetValue` (`ExcelValue`) | shared | 0.81 s | 0.86 s | 0.81 s | 0.82 s |
-| Hypaxel, `BackgroundDecompression` | shared | 0.61 s | 0.59 s | 0.55 s | 0.56 s |
-| Sylvan.Data.Excel | shared | 2.08 s | 2.02 s | 1.91 s | 1.96 s |
-| ExcelDataReader | shared | 4.99 s | 4.69 s | 4.35 s | 4.57 s |
-| MiniExcel | shared | 13.85 s | 12.73 s | 12.00 s | 12.25 s |
+| Hypaxel, `TryGetText`/`TryGetDouble` | inline | 0.72 s | 0.76 s | 0.74 s | 0.73 s |
+| Hypaxel, `GetValue` (`ExcelValue`) | inline | 0.79 s | 0.81 s | 0.77 s | 0.75 s |
+| Hypaxel, `BackgroundDecompression` | inline | 0.58 s | 0.54 s | 0.52 s | 0.51 s |
+| Sylvan.Data.Excel | inline | 2.10 s | 1.95 s | 1.81 s | 1.85 s |
+| ExcelDataReader | inline | 4.98 s | 4.55 s | 4.08 s | 4.46 s |
+| MiniExcel | inline | 8.67 s | 7.56 s | 6.57 s | 6.91 s |
+| Hypaxel, `TryGetText`/`TryGetDouble` | shared | 0.75 s | 0.80 s | 0.78 s | 0.79 s |
+| Hypaxel, `GetValue` (`ExcelValue`) | shared | 0.80 s | 0.83 s | 0.79 s | 0.80 s |
+| Hypaxel, `BackgroundDecompression` | shared | 0.61 s | 0.58 s | 0.56 s | 0.56 s |
+| Sylvan.Data.Excel | shared | 2.06 s | 1.95 s | 1.80 s | 1.88 s |
+| ExcelDataReader | shared | 4.93 s | 4.60 s | 4.14 s | 4.46 s |
+| MiniExcel | shared | 13.48 s | 12.59 s | 11.65 s | 11.75 s |
 
 **1M rows, memory (.NET 10)**
 
@@ -474,12 +474,12 @@ process, including the runtime. The machine was otherwise idle.
 | --- | ---: | ---: | ---: | ---: |
 | Hypaxel, `TryGetText`/`TryGetDouble` | 0.1 MB | 49 MB | 92 MB | 141 MB |
 | Hypaxel, `GetValue` (`ExcelValue`) | 153 MB | 55 MB | 92 MB | 135 MB |
-| Hypaxel, `BackgroundDecompression` | 0.6 MB | 51 MB | 92 MB | 144 MB |
-| Sylvan.Data.Excel | 154 MB | 75 MB | 85 MB | 155 MB |
+| Hypaxel, `BackgroundDecompression` | 0.6 MB | 51 MB | 92 MB | 137 MB |
+| Sylvan.Data.Excel | 154 MB | 74 MB | 85 MB | 154 MB |
 | ExcelDataReader | 1,937 MB | 76 MB | 1,717 MB | 157 MB |
-| MiniExcel | 10,649 MB | 81 MB | 10,157 MB | 82 MB |
+| MiniExcel | 10,648 MB | 79 MB | 10,156 MB | 81 MB |
 
-Allocations are the same on the other runtimes, except MiniExcel's (10.0 to 13.3 GB per read);
+Allocations are the same on the other runtimes, except MiniExcel's (9.6 to 13.3 GB per read);
 peak RSS was measured on .NET 10 only. With inline strings, the only allocations are the strings
 you ask for: the 153 MB are the 3M cell strings, and reading text as a span allocates nothing.
 With shared strings, the 92 MB are the shared string table (1M distinct
@@ -492,18 +492,18 @@ three runs and the CPU time of that run, summed over all threads:
 
 | Mode | File | Time | CPU time |
 | --- | --- | ---: | ---: |
-| Default | inline | 0.72 s | 0.74 s |
-| `BackgroundDecompression` | inline | 0.51 s | 0.87 s |
-| Default | shared | 0.79 s | 0.79 s |
-| `BackgroundDecompression` | shared | 0.55 s | 0.92 s |
+| Default | inline | 0.74 s | 0.74 s |
+| `BackgroundDecompression` | inline | 0.52 s | 0.85 s |
+| Default | shared | 0.78 s | 0.78 s |
+| `BackgroundDecompression` | shared | 0.56 s | 0.90 s |
 
 With several readers at once on the 10 cores (inline file, one process per reader, each reporting its
-best of three), a read takes 0.76–0.77 s by default and 0.53–0.54 s with it for 4 readers, but
-0.84–0.89 s and 0.92–1.05 s for 10 readers.
+best of three), a read takes 0.78 s by default and 0.55 s with it for 4 readers, but
+0.86–0.90 s and 0.86–0.94 s for 10 readers.
 
-It saves about 30% of the time when cores are idle, but costs 15 to 20% more CPU. When every core
-is busy, as on a server reading many uploads at once, it makes the total slower. That is why it is
-off by default. Each open worksheet holds 1 MiB of buffers (four 256 KiB chunks) while it is on.
+It saves about 30% of the time when cores are idle, but costs about 15% more CPU. When every core is
+busy, as on a server reading many uploads at once, it saves nothing and can be slightly slower. That is
+why it is off by default. Each open worksheet holds 1 MiB of buffers (four 256 KiB chunks) while it is on.
 
 ```bash
 cd dotnet/benchmarks/Hypaxel.Benchmarks
@@ -520,22 +520,21 @@ The same 1M rows × 10 columns (inline strings), with the first two cells of eve
 100,000 merged ranges stored after the cell data. One `--merged-quick` stopwatch run on .NET 10.0.13
 (one warm-up, then the best of three, with the CPU time of that run and the allocations of one run),
 against ExcelDataReader 3.9.0; peak RSS from a separate process per case under `/usr/bin/time -l`.
-Both merged-range readers return the 100,000 ranges. Measured with a load average of about 10 on the
-10-core machine; each case uses one thread, except `BackgroundDecompression`, which inflates on a
-second one.
+Both merged-range readers return the 100,000 ranges. Each case uses one
+thread, except `BackgroundDecompression`, which inflates on a second one.
 
 | Reader | Time | CPU time | Allocated | Peak RSS |
 | --- | ---: | ---: | ---: | ---: |
-| Hypaxel, `GetMergedRanges` | 0.30 s | 0.31 s | 5.7 MB | 54 MB |
-| Hypaxel, `GetMergedRanges` with `BackgroundDecompression` | 0.27 s | 0.38 s | 5.7 MB | 56 MB |
+| Hypaxel, `GetMergedRanges` | 0.28 s | 0.29 s | 8.3 MB | 58 MB |
+| Hypaxel, `GetMergedRanges` with `BackgroundDecompression` | 0.26 s | 0.35 s | 8.3 MB | 61 MB |
 | Hypaxel, reading every row (`TryGetText`/`TryGetDouble`) | 0.75 s | 0.75 s | 0.1 MB | 49 MB |
-| ExcelDataReader, `MergeCells` | 1.40 s | 1.40 s | 51.4 MB | 78 MB |
+| ExcelDataReader, `MergeCells` | 1.35 s | 1.37 s | 51.4 MB | 76 MB |
 | Inflating the worksheet only (`System.IO.Compression`) | 0.20 s | 0.20 s | 0.1 MB | |
 
 Inflating the worksheet (348,556,916 bytes of XML) is the floor for any pass over it; skipping the
-cell data and reading the 100,000 ranges adds about 0.1 s. The 5.7 MB allocated are the list of
-ranges and its growth. ExcelDataReader reads merged ranges when the reader is opened.
-`BackgroundDecompression` overlaps inflating with the skip on a second core: 0.03 s faster, at 0.07 s
+cell data and reading the 100,000 ranges adds about 0.1 s. The 8.3 MB allocated are the list of
+ranges, its growth and the sort. ExcelDataReader reads merged ranges when the reader is opened.
+`BackgroundDecompression` overlaps inflating with the skip on a second core: 0.02 s faster, at 0.06 s
 more CPU time.
 
 ```bash

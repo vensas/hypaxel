@@ -7,16 +7,16 @@
   "method": "benchmarks/multisheet_read_bench.py. Every reader runs once in its own process; peak RSS covers the whole process (Python, modules and native memory); imports are not timed. All readers return the same non-empty cells.",
   "environment": {
     "hardware": "Apple M1 Max",
-    "os": "macOS 26.6",
-    "runtime": "Python 3.13"
+    "os": "macOS 26.6.2",
+    "runtime": "Python 3.13.5"
   },
-  "commit": "038d2891777fe9dfae4bee1fc0f5bd317b4d1d7b",
+  "commit": "85f2efd48606a910cc176f6902efa0acf1a4dbd4",
   "versions": [
     "openpyxl 3.1.5",
-    "python-calamine 0.9.1",
-    "fastexcel 0.21.0",
-    "pandas 3.1.1",
-    "polars 2.1.0"
+    "python-calamine 0.12.0",
+    "fastexcel 0.22.0",
+    "pandas 3.1.2",
+    "polars 2.2.0"
   ],
   "metrics": [
     {
@@ -39,7 +39,7 @@
       "label": "Hypaxel open_workbook + rows",
       "subject": true,
       "values": {
-        "time": 2.08,
+        "time": 1.97,
         "rss": 69
       }
     },
@@ -47,64 +47,64 @@
       "label": "Hypaxel iter_records",
       "subject": true,
       "values": {
-        "time": 3.39,
-        "rss": 254
+        "time": 3.25,
+        "rss": 275
       }
     },
     {
       "label": "Hypaxel read_dataframe (pandas)",
       "subject": true,
       "values": {
-        "time": 3.64,
-        "rss": 552
+        "time": 3.31,
+        "rss": 577
       }
     },
     {
       "label": "fastexcel to_polars",
       "subject": false,
       "values": {
-        "time": 4.31,
-        "rss": 781
+        "time": 4.35,
+        "rss": 755
       }
     },
     {
       "label": "python-calamine",
       "subject": false,
       "values": {
-        "time": 7.45,
-        "rss": 575
+        "time": 7.09,
+        "rss": 629
       }
     },
     {
       "label": "pandas.read_excel (calamine)",
       "subject": false,
       "values": {
-        "time": 13.63,
-        "rss": 1446
+        "time": 12.57,
+        "rss": 1843
       }
     },
     {
       "label": "openpyxl (read_only)",
       "subject": false,
       "values": {
-        "time": 54.09,
-        "rss": 207
+        "time": 51.95,
+        "rss": 208
       }
     },
     {
       "label": "pandas.read_excel (openpyxl)",
       "subject": false,
       "values": {
-        "time": 69.94,
-        "rss": 667
+        "time": 64.27,
+        "rss": 723
       }
     },
     {
       "label": "openpyxl load_workbook (default)",
       "subject": false,
       "values": {
-        "time": 82.61,
-        "rss": 6344
+        "time": 77.14,
+        "rss": 6452
       }
     }
   ],

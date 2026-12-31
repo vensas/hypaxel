@@ -4,13 +4,13 @@
   "group": "Reading",
   "title": "Node.js reading merged ranges: 1,000,000 rows",
   "dataset": "1,000,000 rows x 10 columns with inline strings, written by the Hypaxel writer, with the first two cells of every tenth row merged: 100,000 merged ranges stored after the cell data, a 51.2 MB file",
-  "method": "benchmarks/merged_bench.mjs runs each case in its own process, best of three; peak RSS covers the whole process, including Node.js itself; module loading is not timed. Every merged-range reader returns the same 100,000 ranges, which the printed checksum shows. Measured with a load average of 10-16 on the 10-core machine (other sessions running).",
+  "method": "benchmarks/merged_bench.mjs runs each case in its own process, best of three; peak RSS covers the whole process, including Node.js itself; module loading is not timed. Every merged-range reader returns the same 100,000 ranges, which the printed checksum shows.",
   "environment": {
     "hardware": "Apple M1 Max, 10 cores",
-    "os": "macOS 26.6",
+    "os": "macOS 26.6.2",
     "runtime": "Node.js 26.13.1"
   },
-  "commit": "a8fa375940355c8c01bdf8db6db7645aee0b496a",
+  "commit": "85f2efd48606a910cc176f6902efa0acf1a4dbd4",
   "versions": [
     "SheetJS 0.20.3"
   ],
@@ -35,7 +35,7 @@
       "label": "hypaxel mergedRanges",
       "subject": true,
       "values": {
-        "time": 0.25,
+        "time": 0.23,
         "rss": 88
       }
     },
@@ -43,7 +43,7 @@
       "label": "hypaxel (WebAssembly) mergedRanges",
       "subject": true,
       "values": {
-        "time": 0.79,
+        "time": 0.66,
         "rss": 200
       }
     },
@@ -51,16 +51,16 @@
       "label": "hypaxel rows, every row",
       "subject": false,
       "values": {
-        "time": 1.45,
-        "rss": 80
+        "time": 1.29,
+        "rss": 79
       }
     },
     {
       "label": "SheetJS read, !merges",
       "subject": false,
       "values": {
-        "time": 18.02,
-        "rss": 2084
+        "time": 16.64,
+        "rss": 2669
       }
     }
   ],
