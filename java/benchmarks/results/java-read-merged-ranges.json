@@ -10,6 +10,7 @@
     "os": "macOS 26.6",
     "runtime": "OpenJDK 24.0.1"
   },
+  "commit": "a8cfebbd1fce0d11bdf353ec07b9f9d4d48fd76b",
   "versions": [
     "FastExcel reader 0.20.3 (ReadableWorkbook, Sheet.getMergedCells after the rows)",
     "java.util.zip.ZipFile of the JDK, for the inflate floor"

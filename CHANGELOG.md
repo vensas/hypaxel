@@ -90,6 +90,9 @@ Python, Node.js, .NET, Java, Go and PHP).
 
 ### Changed
 
+- **PHP: requires PHP 8.3 or later** (breaking for PHP 8.2). `composer.json` requires `php >=8.3`
+  and PHPStan checks against 8.3; CI tests 8.3, 8.4 and 8.5. The test dependencies (current
+  OpenSpout releases) no longer install on PHP 8.2, so 8.2 could not be tested any more.
 - **Rust, Python, Node.js, .NET, Go, Java: a missing table part no longer fails `tables()`**
   ([#49](https://github.com/vensas/hypaxel/issues/49),
   [#50](https://github.com/vensas/hypaxel/issues/50),
@@ -111,9 +114,34 @@ Python, Node.js, .NET, Java, Go and PHP).
   `GetMergedRanges` (.NET) and `Reader.RowsAt`, `TablesAt` and `MergedRangesAt` (Go) share one index
   check and one worksheet-part check. New tests pin their errors: an index out of range, a sheet
   without a worksheet relationship and a missing worksheet part.
+- **Benchmarks: each results file names the commit it measured, and stale figures are flagged.**
+  The new required `commit` field holds the full hash of the measured code (set for every
+  existing suite to the commit that published its figures). `scripts/check_benchmarks.py`
+  requires it to be in HEAD's history and warns about every suite whose implementation's library
+  code changed after it; CI fetches the full history for that. Most published figures predate
+  0.4.0 and are listed as stale until they are re-measured.
+- **Benchmarks: pinned competitor versions for Python and PHP.** `python/benchmarks/requirements.txt`
+  and `php/benchmarks/composer.json` install the versions the published figures name (PHP's needs
+  PHP 8.4); `php/benchmarks/bench.php` prints the OpenSpout and PhpSpreadsheet versions it ran
+  with. The .NET 100k-row suites gain a `reproduce` command that covers all four runtimes.
+- **Benchmarks: `benchmarks/remeasure.py`** re-runs every published suite of the chosen
+  implementations on the current machine and writes logs, the environment (commit, hardware,
+  load, runtime and library versions) and a summary that maps each suite to its figures, under
+  `benchmarks/runs/`. It does not edit the results files.
+- **Benchmarks: weekly regression check.** The `Benchmark regression` workflow builds the latest
+  release and the current commit of each implementation on one runner, runs Hypaxel's own write
+  and read cases against both in alternating fresh processes (`scripts/bench_regression.py`), and
+  fails when the median time grows by more than 15% or the median peak RSS by more than 20% and
+  4 MB. These figures stay in the job summary and are never published.
 
 ### Fixed
 
+- **Benchmarks on Linux: per-case peak RSS no longer includes the parent process.** The Go
+  (`go/tests/cmd/bench`), Node.js (`bench.mjs`, `read_bench.mjs`, `merged_bench.mjs`) and Python
+  (`read_bench.py`, `merged_bench.py`, `multisheet_read_bench.py`) benchmarks run each case in a
+  child process that reported `ru_maxrss`, which on Linux also counts the memory of the parent the
+  child was started from, so every case showed at least the parent's peak. They now read `VmHWM`
+  from `/proc/self/status` on Linux; macOS, where the published figures come from, is unchanged.
 - **.NET: merged ranges that start in the same cell keep the file's order**
   ([#106](https://github.com/vensas/hypaxel/issues/106)). `XlsxReader.GetMergedRanges` sorted
   with an unstable sort, so overlapping ranges that start in the same cell (only crafted files

@@ -8,6 +8,7 @@
 //   node benchmarks/read_bench.mjs 1000000 --inline   # 1,000,000 rows, inline strings (skips SheetJS)
 
 import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -18,6 +19,16 @@ import * as XLSX from 'xlsx'
 
 import { Writer, openWorkbookSync } from '../lib/index.js'
 import * as wasm from '../lib/browser/browser.js'
+
+// Peak resident memory of this process in KiB. On Linux maxRSS also counts the memory of the
+// parent process this one was started from, up to the exec; VmHWM covers this process only.
+function peakRss() {
+  if (process.platform === 'linux') {
+    const match = readFileSync('/proc/self/status', 'utf8').match(/^VmHWM:\s+(\d+) kB/m)
+    if (match) return Number(match[1])
+  }
+  return process.resourceUsage().maxRSS
+}
 
 const CATEGORIES = ['Hardware', 'Software', 'Services', 'Consulting', 'Support', 'Training']
 const HEADER = ['id', 'name', 'category', 'price', 'amount', 'created', 'active', 'quantity', 'comment', 'ratio']
@@ -92,7 +103,7 @@ if (process.argv[2] === '--case') {
   const started = performance.now()
   const cells = await CASES[name](path)
   const elapsed = performance.now() - started
-  console.log(JSON.stringify({ ms: elapsed, cells, rss: process.resourceUsage().maxRSS }))
+  console.log(JSON.stringify({ ms: elapsed, cells, rss: peakRss() }))
 } else {
   const count = Number(process.argv.slice(2).find((arg) => !arg.startsWith('--')) ?? 100_000)
   if (!Number.isSafeInteger(count) || count < 0) throw new Error(`usage: node benchmarks/read_bench.mjs [rows] [--inline]`)

@@ -10,6 +10,10 @@ declare(strict_types=1);
  *   php benchmarks/bench.php 1000000         # 1,000,000 rows (PhpSpreadsheet is skipped)
  *   php benchmarks/bench.php 100000 --jit    # children run with opcache and the tracing JIT
  *   php benchmarks/bench.php 100000 --only=hypaxel
+ *
+ * benchmarks/composer.json pins the versions of OpenSpout and PhpSpreadsheet that the published
+ * figures were measured with (`composer install -d benchmarks`). Without it, the libraries
+ * installed for the tests are used, at whatever version Composer resolved.
  */
 
 use OpenSpout\Common\Entity\Row;
@@ -21,7 +25,7 @@ use Vensas\Hypaxel\Options;
 use Vensas\Hypaxel\Writer;
 use Vensas\Hypaxel\Xlsx;
 
-require __DIR__ . '/../vendor/autoload.php';
+require is_file(__DIR__ . '/vendor/autoload.php') ? __DIR__ . '/vendor/autoload.php' : __DIR__ . '/../vendor/autoload.php';
 
 const CATEGORIES = ['Hardware', 'Software', 'Services', 'Consulting', 'Support', 'Training'];
 const KEYS = ['id', 'customer', 'category', 'price', 'amount', 'created', 'active', 'quantity', 'comment', 'ratio'];
@@ -120,6 +124,13 @@ function runCase(string $name, int $count): void
     @unlink($path);
 }
 
+function installedVersion(string $package): string
+{
+    return Composer\InstalledVersions::isInstalled($package)
+        ? Composer\InstalledVersions::getPrettyVersion($package) ?? 'unknown'
+        : 'not installed';
+}
+
 /**
  * @param list<string> $argv
  */
@@ -156,7 +167,8 @@ function main(array $argv): int
         ? ['-d', 'opcache.enable_cli=1', '-d', 'opcache.jit=tracing', '-d', 'opcache.jit_buffer_size=128M']
         : ['-d', 'opcache.enable_cli=0']);
 
-    printf("PHP %s, %s, %s rows x 10 columns\n\n", PHP_VERSION, $jit ? 'opcache + tracing JIT' : 'opcache off', number_format($count));
+    printf("PHP %s, %s, %s rows x 10 columns\n", PHP_VERSION, $jit ? 'opcache + tracing JIT' : 'opcache off', number_format($count));
+    printf("OpenSpout %s, PhpSpreadsheet %s\n\n", installedVersion('openspout/openspout'), installedVersion('phpoffice/phpspreadsheet'));
     printf("%-36s %10s %12s %10s\n", 'Case', 'Time', 'Peak memory', 'File');
     foreach (array_keys(cases()) as $name) {
         if ($only !== null && stripos($name, $only) === false) {

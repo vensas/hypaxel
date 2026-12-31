@@ -2,7 +2,7 @@
 name: hypaxel
 description: "Use Hypaxel (Excel / XLSX) in .NET, Rust, Python, Node.js, Go, Java, PHP: High-performance, constant-memory XLSX writers and streaming readers. Load when installing Hypaxel, writing code against its API, wiring it into a web framework, or debugging errors and performance. Version 0.5.0. Generated from the official documentation."
 license: "Apache-2.0"
-compatibility: ".NET: .NET 8, 9, 10, 11; Rust: Rust 1.85+; Python: CPython 3.10+; Node.js: Node.js 22+; browsers with WebAssembly (Chrome/Edge 96+, Firefox 79+, Safari 15+); Go: Go 1.26+; Java: Java 17+; PHP: PHP 8.2+ (64-bit), ext-zlib"
+compatibility: ".NET: .NET 8, 9, 10, 11; Rust: Rust 1.85+; Python: CPython 3.10+; Node.js: Node.js 22+; browsers with WebAssembly (Chrome/Edge 96+, Firefox 79+, Safari 15+); Go: Go 1.26+; Java: Java 17+; PHP: PHP 8.3+ (64-bit), ext-zlib"
 metadata:
   library: "Hypaxel"
   version: "0.5.0"
@@ -102,7 +102,7 @@ Packages: `de.vensas:hypaxel`. Requires Java 17+.
 composer require vensas/hypaxel
 ```
 
-Packages: `vensas/hypaxel`. Requires PHP 8.2+ (64-bit), ext-zlib.
+Packages: `vensas/hypaxel`. Requires PHP 8.3+ (64-bit), ext-zlib.
 
 ## Minimal examples
 
@@ -291,7 +291,7 @@ Xlsx::download('orders.xlsx', $pdo->query($sql, PDO::FETCH_ASSOC));
 | Node.js | hypaxel | Node.js 22+; browsers with WebAssembly (Chrome/Edge 96+, Firefox 79+, Safari 15+) | Rust core via napi-rs (Node.js) and WebAssembly (browsers); writer and streaming reader | published |
 | Go | github.com/vensas/hypaxel/go | Go 1.26+ | Native Go, standard library only; writer and streaming reader | published |
 | Java | de.vensas:hypaxel | Java 17+ | Native Java, java.base only; writer and streaming reader | published |
-| PHP | vensas/hypaxel | PHP 8.2+ (64-bit), ext-zlib | Native PHP, no runtime dependencies | published |
+| PHP | vensas/hypaxel | PHP 8.3+ (64-bit), ext-zlib | Native PHP, no runtime dependencies | published |
 
 ## Limitations
 

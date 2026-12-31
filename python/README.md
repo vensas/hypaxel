@@ -401,7 +401,7 @@ parsing each cell. python-calamine has no call that reads only the merged ranges
 ```bash
 cd python
 uv venv && uv pip install maturin pytest pytest-asyncio pandas polars numpy openpyxl xlsxwriter fastapi httpx pydantic
-# read benchmark extras (read_bench.py, multisheet_read_bench.py, merged_bench.py): uv pip install python-calamine fastexcel pyarrow
 .venv/bin/maturin develop --release
 .venv/bin/python -m pytest
+uv pip install -r benchmarks/requirements.txt   # benchmarks: competitors at the versions of the published figures
 ```

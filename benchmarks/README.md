@@ -11,6 +11,24 @@ README table it comes from, and that every README table has a file. CI runs it w
 results file changes. Update the README and the JSON in the same commit, and only with measured
 figures.
 
+Each suite records the `commit` whose code it measured. The checker requires that commit to be
+in the history of HEAD, and warns about every suite whose implementation's library code changed
+after it, so stale figures are visible. It needs the full git history for that (a shallow clone
+only gets a warning). When you re-measure, set `commit` to the commit you measured, usually HEAD
+before you commit the new figures.
+
+To re-measure, run `python3 benchmarks/remeasure.py [implementation...]` from a clean checkout on
+the machine the figures come from, otherwise idle. It runs every suite's benchmarks and writes the
+logs, the environment and a summary that maps each suite to its figures to `benchmarks/runs/`
+(not committed); `--list` shows what it runs. Copying the figures into the results files and
+READMEs is left to you.
+
+Regressions between published measurements are caught separately: the
+[benchmark regression workflow](../.github/workflows/benchmark-regression.yml) builds the latest
+release and `main` on the same runner every week, runs Hypaxel's own benchmark cases against
+both, and fails when `main` is clearly slower or uses more memory. Its figures come from shared
+CI runners and are never published.
+
 ## Suite
 
 | Field | Type | Meaning |
@@ -20,6 +38,7 @@ figures.
 | `group` | string, optional | Sub-group, such as `Reading` or `Browsers (WebAssembly)` |
 | `title`, `dataset`, `method` | string | What was measured and how |
 | `environment` | `hardware`, `os` (optional), `runtime` | Where it was measured |
+| `commit` | string | Full hash of the commit whose code was measured |
 | `versions` | string[] | Compared libraries and tools, with versions |
 | `metrics` | object[] | Columns: `id`, `label`, `unit` (`ms`, `s`, `MB`, `KB`, `rows/s`), `lowerIsBetter`, and `memoryKind` for memory |
 | `chartMetric` | string, optional | Metric to chart |

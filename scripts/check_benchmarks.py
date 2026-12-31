@@ -5,13 +5,20 @@ Every `<implementation>/benchmarks/results/*.json` must be a valid suite, every 
 appear in a README table row with the same label, and every table in a README's Performance section
 must have a counterpart. `benchmarks/highlights.json` must match the root README.
 
+Each suite names the commit it was measured on. When the git history is available, the commit
+must be an ancestor of HEAD, and suites whose implementation's library code changed since then
+are listed as stale. Stale suites are warnings, not problems: re-measure them when the change
+can affect the figures.
+
 Usage: python3 scripts/check_benchmarks.py
 """
 
 from __future__ import annotations
 
 import json
+import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -22,10 +29,21 @@ MEMORY_KINDS = {"allocated", "peakRss", "peakHeap", "wasmMemory"}
 SCALE = {("s", "ms"): 1000, ("ms", "s"): 0.001, ("MB", "KB"): 1000, ("KB", "MB"): 0.001}
 SUITE_KEYS = {
     "id": str, "language": str, "group": str, "title": str, "dataset": str, "method": str, "environment": dict,
-    "versions": list, "metrics": list, "chartMetric": str, "rows": list, "notes": list, "reproduce": str,
+    "commit": str, "versions": list, "metrics": list, "chartMetric": str, "rows": list, "notes": list, "reproduce": str,
     "sourcePath": str,
 }
-REQUIRED = {"id", "language", "title", "dataset", "method", "environment", "versions", "metrics", "rows", "notes", "sourcePath"}
+REQUIRED = {"id", "language", "title", "dataset", "method", "environment", "commit", "versions", "metrics", "rows", "notes", "sourcePath"}
+COMMIT = re.compile(r"[0-9a-f]{40}")
+# The library code each implementation's figures depend on: a change here can make them stale.
+LIBRARY_CODE = {
+    "dotnet": ["dotnet/src/Hypaxel"],
+    "rust": ["rust/hypaxel/src"],
+    "python": ["rust/hypaxel/src", "python/src", "python/hypaxel"],
+    "nodejs": ["rust/hypaxel/src", "node/engine", "node/src", "node/wasm", "node/ts"],
+    "go": [":(glob)go/*.go", ":(exclude,glob)go/*_test.go"],
+    "java": ["java/src/main"],
+    "php": ["php/src"],
+}
 NUMBER = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(ms|s|MB|KB)?(?![\w.])")
 
 
@@ -88,6 +106,8 @@ def check_suite(path: Path, suite: dict, errors: list[str], matched: set[tuple[s
         fail("file name must be the suite id")
     if not {"hardware", "runtime"} <= suite["environment"].keys():
         fail("environment needs hardware and runtime")
+    if not COMMIT.fullmatch(suite["commit"]):
+        fail("commit must be a full 40-character commit hash")
     if not (ROOT / suite["sourcePath"]).exists():
         fail(f"sourcePath {suite['sourcePath']} does not exist")
 
@@ -197,9 +217,45 @@ def check_highlights(errors: list[str], suites: dict[str, dict]) -> None:
                 errors.append(f"{name}: {key} {item[key]!r} is not in the README's At a glance section")
 
 
+def git(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=False)
+
+
+def full_history() -> bool:
+    """True when this is a git checkout with its whole history, as the commit checks need."""
+    try:
+        result = git("rev-parse", "--is-shallow-repository")
+    except OSError:
+        return False
+    return result.returncode == 0 and result.stdout.strip() == "false"
+
+
+def check_commits(suites: list[tuple[Path, dict]], errors: list[str]) -> list[str]:
+    """Checks that every commit is in HEAD's history and returns warnings for stale suites."""
+    warnings, changes = [], {}
+    for path, suite in suites:
+        commit, language = suite.get("commit"), suite.get("language")
+        if not isinstance(commit, str) or not COMMIT.fullmatch(commit) or language not in LIBRARY_CODE:
+            continue
+        if git("merge-base", "--is-ancestor", commit, "HEAD").returncode != 0:
+            errors.append(f"{path.relative_to(ROOT)}: commit {commit} is not in the history of HEAD")
+            continue
+        key = (commit, language)
+        if key not in changes:
+            log = git("log", "--no-merges", "--format=%h %s", f"{commit}..HEAD", "--", *LIBRARY_CODE[language])
+            changes[key] = log.stdout.splitlines()
+        if changes[key]:
+            count = len(changes[key])
+            warnings.append(
+                f"{path.relative_to(ROOT)}: stale, {count} commit{'s' if count != 1 else ''} changed the {language}"
+                f" library code since {commit[:7]}, the newest {changes[key][0]}"
+            )
+    return warnings
+
+
 def main() -> int:
     errors: list[str] = []
-    suites, ids, matched = [], set(), set()
+    suites, ids, matched, paths = [], set(), set(), []
     for path in sorted(ROOT.glob("*/benchmarks/results/*.json")):
         try:
             suite = json.loads(path.read_text())
@@ -214,11 +270,19 @@ def main() -> int:
             errors.append(f"{path.relative_to(ROOT)}: duplicate suite id {suite.get('id')}")
         ids.add(suite.get("id"))
         suites.append(suite)
+        paths.append((path, suite))
     check_coverage(matched, errors)
+    if full_history():
+        warnings = check_commits(paths, errors)
+    else:
+        warnings = ["no full git history: commits not checked and stale suites not listed (fetch with depth 0)"]
+    annotate = os.environ.get("GITHUB_ACTIONS") == "true"
+    for warning in warnings:
+        print(f"::warning::{warning}" if annotate else f"warning: {warning}", file=sys.stderr)
     check_highlights(errors, {suite.get("id"): suite for suite in suites})
     for error in errors:
         print(error, file=sys.stderr)
-    print(f"{len(suites)} suites, {len(errors)} problems")
+    print(f"{len(suites)} suites, {len(errors)} problems, {len(warnings)} warnings")
     return 1 if errors else 0
 
 

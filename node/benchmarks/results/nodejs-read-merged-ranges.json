@@ -10,6 +10,7 @@
     "os": "macOS 26.6",
     "runtime": "Node.js 26.13.1"
   },
+  "commit": "a8fa375940355c8c01bdf8db6db7645aee0b496a",
   "versions": [
     "SheetJS 0.20.3"
   ],

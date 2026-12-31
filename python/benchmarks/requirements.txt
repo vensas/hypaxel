@@ -1,0 +1,11 @@
+# Competitor libraries of the benchmarks, at the versions the published figures name.
+# Install Hypaxel from this checkout first (maturin develop --release), then:
+#   uv pip install -r benchmarks/requirements.txt
+# When you re-measure with newer versions, update this file and the results files together.
+xlsxwriter==3.3.3
+openpyxl==3.1.5
+python-calamine==0.10.0
+fastexcel==0.21.0
+pyarrow==27.0.0
+pandas==3.1.1
+polars==2.1.0

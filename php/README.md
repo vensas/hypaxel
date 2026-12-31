@@ -20,7 +20,7 @@ query is still running.
   heights, merged cells, frozen panes, auto filters, hidden sheets, tab colors.
 - **Valid output:** every feature is read back with PhpSpreadsheet and OpenSpout in the test
   suite.
-- **No extensions to build:** needs PHP 8.2+ (64-bit) and the bundled `zlib` extension. No runtime
+- **No extensions to build:** needs PHP 8.3+ (64-bit) and the bundled `zlib` extension. No runtime
   dependencies.
 
 This is a native PHP port of the [`hypaxel` Rust crate](../rust/README.md); the
@@ -35,7 +35,7 @@ versions use the same design.
 composer require vensas/hypaxel
 ```
 
-Requires PHP 8.2 or later (64-bit) with `ext-zlib`.
+Requires PHP 8.3 or later (64-bit) with `ext-zlib`.
 
 ## Quick start
 
@@ -426,9 +426,12 @@ and uses as little memory as Hypaxel; the difference is time. PhpSpreadsheet bui
 in memory and is not run at 1M rows. The 1M-row file is 39 MB from Hypaxel and 52 MB
 from OpenSpout.
 
-Run them yourself:
+Run them yourself. `benchmarks/composer.json` pins the OpenSpout and PhpSpreadsheet versions of
+the figures above (it needs PHP 8.4); without it, the benchmark uses the versions installed for
+the tests:
 
 ```bash
+composer install -d benchmarks            # pinned competitor versions, Hypaxel from this checkout
 php benchmarks/bench.php                  # 100,000 rows
 php benchmarks/bench.php 1000000
 php benchmarks/bench.php 100000 --jit     # opcache + tracing JIT

@@ -10,6 +10,7 @@
     "os": "macOS 26.6",
     "runtime": "Chrome 158.0.8127.36 (headless)"
   },
+  "commit": "fd94b46b1681e3f3efed70349106b43feb51d1b7",
   "versions": [
     "SheetJS 0.20.3",
     "ExcelJS 4.4.0"
