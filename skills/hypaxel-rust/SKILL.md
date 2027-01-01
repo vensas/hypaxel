@@ -139,7 +139,7 @@ Sections of the [Hypaxel for Rust](https://hypaxel.libs.vensas.de/docs/rust.md):
 - [Options](https://hypaxel.libs.vensas.de/docs/rust#options)
 - [Reading](https://hypaxel.libs.vensas.de/docs/rust#reading): `XlsxReader` reads a workbook from a path, or from any `Read + Seek` source with `XlsxReader::new`, and hands out one worksheet at a time:
 - [Notes and limits](https://hypaxel.libs.vensas.de/docs/rust#notes-and-limits): These limits apply to writing.
-- [Performance](https://hypaxel.libs.vensas.de/docs/rust#performance): On a Linux Xeon (2.1 GHz, 4 vCPUs), Hypaxel writes 1 million rows × 10 mixed columns in about 0.75 s, roughly 11 to 14 times faster than rust_xlsxwriter. About half of the time is deflate (zlib-rs, level 1); the other…
+- [Performance](https://hypaxel.libs.vensas.de/docs/rust#performance): On an Apple M1 Max, Hypaxel writes 1 million rows × 10 mixed columns in about 0.7 s, roughly 8 to 9 times faster than rust_xlsxwriter. About two thirds of the time is deflate (zlib-rs, level 1); the rest is generating about 330 MB of XML.
 - [Building from source](https://hypaxel.libs.vensas.de/docs/rust#building-from-source): The source is at [github.com/vensas/hypaxel](https://github.com/vensas/hypaxel), in the `rust/` directory. Report bugs at [github.com/vensas/hypaxel/issues](https://github.com/vensas/hypaxel/issues).
 
 ## Authoritative documentation

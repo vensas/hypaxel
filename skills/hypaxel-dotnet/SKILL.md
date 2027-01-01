@@ -129,7 +129,7 @@ Sections of the [Hypaxel for .NET](https://hypaxel.libs.vensas.de/docs/dotnet.md
 - [Reading](https://hypaxel.libs.vensas.de/docs/dotnet#reading): `XlsxReader` streams the rows of a worksheet. Open a file path or a seekable `Stream`, pick a worksheet by name or index, and call `Read()` until it returns `false`:
 - [Options](https://hypaxel.libs.vensas.de/docs/dotnet#options)
 - [Notes and limits](https://hypaxel.libs.vensas.de/docs/dotnet#notes-and-limits): **Write order:** rows are written top to bottom, and cells left to right. Use `SkipCells` / `SkipRows` / `BeginRow(n)` to leave gaps. **One worksheet at a time:** adding the next worksheet completes the previous one.…
-- [Performance](https://hypaxel.libs.vensas.de/docs/dotnet#performance): On an Apple M1 Max, Hypaxel writes 1 million rows × 10 columns in about 0.8 s on .NET 9 and later (about 1.2 s on .NET 8), with less than 1 MB allocated. It is within measurement noise of SpreadCheetah and roughly 20…
+- [Performance](https://hypaxel.libs.vensas.de/docs/dotnet#performance): On an Apple M1 Max, Hypaxel writes 1 million rows × 10 columns in 0.7 to 0.8 s on .NET 9 and later (about 1.1 s on .NET 8), with less than 1 MB allocated. It is within measurement noise of SpreadCheetah and roughly 18 to 24 times faster than ClosedXML (100,000 rows).
 - [Building from source](https://hypaxel.libs.vensas.de/docs/dotnet#building-from-source): The source is at [github.com/vensas/hypaxel](https://github.com/vensas/hypaxel), in the `dotnet/` directory. Report bugs at [github.com/vensas/hypaxel/issues](https://github.com/vensas/hypaxel/issues).
 
 ## Authoritative documentation

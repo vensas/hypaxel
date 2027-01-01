@@ -132,7 +132,7 @@ Sections of the [Hypaxel for Node.js and browsers](https://hypaxel.libs.vensas.d
 - [Tables, row grouping and auto-fit](https://hypaxel.libs.vensas.de/docs/nodejs#tables-row-grouping-and-auto-fit)
 - [Options](https://hypaxel.libs.vensas.de/docs/nodejs#options)
 - [Notes and limits](https://hypaxel.libs.vensas.de/docs/nodejs#notes-and-limits): **ExcelJS as a reader:** by default Hypaxel omits cell references that follow from a cell's position. That is valid and is read by Excel, LibreOffice, openpyxl and calamine, but ExcelJS fails on such files. Pass…
-- [Performance](https://hypaxel.libs.vensas.de/docs/nodejs#performance): On an Apple M1 Max with Node.js 22, Hypaxel writes 100,000 rows × 10 columns in about 0.13 s and 1 million rows in about 1.2 s. That is about 6 times faster than ExcelJS's streaming writer and 30 times faster than an…
+- [Performance](https://hypaxel.libs.vensas.de/docs/nodejs#performance): On an Apple M1 Max with Node.js 26, Hypaxel writes 100,000 rows × 10 columns in about 0.12 s and 1 million rows in about 1.1 s. That is about 6 times faster than ExcelJS's streaming writer and 30 times faster than an in-memory ExcelJS workbook (100,000 rows).
 - [Building from source](https://hypaxel.libs.vensas.de/docs/nodejs#building-from-source): The source is at [github.com/vensas/hypaxel](https://github.com/vensas/hypaxel), in the `node/` directory. Report bugs at [github.com/vensas/hypaxel/issues](https://github.com/vensas/hypaxel/issues).
 
 ## Authoritative documentation
