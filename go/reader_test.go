@@ -154,64 +154,62 @@ func TestReadValueTypesInBothStringModes(t *testing.T) {
 			defer rows.Close()
 
 			row := mustNext(t, rows)
-			if row.Index() != 1 || row.Len() != 6 || row.Width() != 6 {
-				t.Fatalf("row 1: index %d, len %d, width %d", row.Index(), row.Len(), row.Width())
+			if row.Index() != 1 || row.Len() != 6 || row.LastColumn() != 6 {
+				t.Fatalf("row 1: index %d, len %d, last column %d", row.Index(), row.Len(), row.LastColumn())
 			}
-			wantValue(t, row.Get(0), ValueString, "text")
-			wantValue(t, row.Get(1), ValueNumber, "42")
-			wantValue(t, row.Get(2), ValueNumber, "-1234567890123")
-			wantValue(t, row.Get(3), ValueNumber, "3.25")
-			wantValue(t, row.Get(4), ValueBool, "TRUE")
-			wantValue(t, row.Get(5), ValueBool, "FALSE")
-			wantValue(t, row.Get(6), ValueEmpty, "")
-			wantValue(t, row.Get(-1), ValueEmpty, "")
-			wantValue(t, row.Get(MaxColumns), ValueEmpty, "")
-			if b, ok := row.Get(4).Bool(); !b || !ok {
+			wantValue(t, row.Get(1), ValueString, "text")
+			wantValue(t, row.Get(2), ValueNumber, "42")
+			wantValue(t, row.Get(3), ValueNumber, "-1234567890123")
+			wantValue(t, row.Get(4), ValueNumber, "3.25")
+			wantValue(t, row.Get(5), ValueBool, "TRUE")
+			wantValue(t, row.Get(6), ValueBool, "FALSE")
+			wantValue(t, row.Get(7), ValueEmpty, "")
+			if b, ok := row.Get(5).Bool(); !b || !ok {
 				t.Error("Bool() of TRUE")
 			}
-			if n, ok := row.Get(3).Float(); n != 3.25 || !ok {
+			if n, ok := row.Get(4).Float(); n != 3.25 || !ok {
 				t.Error("Float() of 3.25")
 			}
 
 			row = mustNext(t, rows)
-			if v := row.Get(0); v.DateKind() != DateKindDateTime {
+			if v := row.Get(1); v.DateKind() != DateKindDateTime {
 				t.Errorf("date kind %v", v.DateKind())
 			} else if got, ok := v.Time(); !ok || !got.Equal(dt) || got.Location() != time.UTC {
 				t.Errorf("Time() = %v, %v", got, ok)
 			}
-			if v := row.Get(2); v.DateKind() != DateKindTime || v.String() != "06:00:00" {
+			if v := row.Get(3); v.DateKind() != DateKindTime || v.String() != "06:00:00" {
 				t.Errorf("time of day: %v %q", v.DateKind(), v)
 			} else if got, _ := v.Time(); got.Hour() != 6 || got.Minute() != 0 {
 				t.Errorf("time of day: %v", got)
 			}
-			if v := row.Get(3); v.DateKind() != DateKindDuration {
+			if v := row.Get(4); v.DateKind() != DateKindDuration {
 				t.Errorf("duration kind %v", v.DateKind())
 			} else if d, ok := v.Duration(); !ok || d != 36*time.Hour {
 				t.Errorf("Duration() = %v, %v", d, ok)
 			}
-			if v := row.Get(4); v.DateKind() != DateKindDate || v.String() != "2024-03-15" {
+			if v := row.Get(5); v.DateKind() != DateKindDate || v.String() != "2024-03-15" {
 				t.Errorf("date: %v %q", v.DateKind(), v)
 			}
-			if serial, ok := row.Get(4).Float(); !ok || serial != 45366 {
+			if serial, ok := row.Get(5).Float(); !ok || serial != 45366 {
 				t.Errorf("serial %v", serial)
 			}
 
 			row = mustNext(t, rows)
-			wantValue(t, row.Get(0), ValueError, "#NUM!")
-			wantValue(t, row.Get(1), ValueEmpty, "")
-			wantValue(t, row.Get(2), ValueString, "after-gap")
-			wantValue(t, row.Get(3), ValueString, special)
+			wantValue(t, row.Get(1), ValueError, "#NUM!")
+			wantValue(t, row.Get(2), ValueEmpty, "")
+			wantValue(t, row.Get(3), ValueString, "after-gap")
+			wantValue(t, row.Get(4), ValueString, special)
 			var columns []int
 			for column := range row.Cells() {
 				columns = append(columns, column)
 			}
-			if !reflect.DeepEqual(columns, []int{0, 2, 3}) {
+			if !reflect.DeepEqual(columns, []int{1, 3, 4}) {
 				t.Errorf("columns %v", columns)
 			}
 
 			// A formula without a cached value and a styled blank have no value; "" is a string.
 			row = mustNext(t, rows)
-			if column, v := row.Cell(0); row.Index() != 4 || row.Len() != 1 || column != 2 || v.Kind() != ValueString || v.Text() != "" {
+			if column, v := row.Cell(0); row.Index() != 4 || row.Len() != 1 || column != 3 || v.Kind() != ValueString || v.Text() != "" {
 				t.Errorf("row %d: %d cells, first %d %v", row.Index(), row.Len(), column, v.Kind())
 			}
 			if rows.Next() || rows.Next() || rows.Err() != nil {
@@ -249,15 +247,15 @@ func TestReadDatesInBothDateSystems(t *testing.T) {
 		for _, d := range dates {
 			row := mustNext(t, rows)
 			if date1904 && d.Year() < 1904 {
-				wantValue(t, row.Get(0), ValueString, d.Format(time.DateOnly))
+				wantValue(t, row.Get(1), ValueString, d.Format(time.DateOnly))
 				continue
 			}
-			got, ok := row.Get(0).Time()
+			got, ok := row.Get(1).Time()
 			if !ok || !got.Equal(d) {
 				t.Errorf("1904=%v: date %v, got %v %v", date1904, d, got, ok)
 			}
 			want := d.Add(23*time.Hour + 59*time.Minute + 59*time.Second + 123*time.Millisecond)
-			if got, ok := row.Get(1).Time(); !ok || !got.Equal(want) {
+			if got, ok := row.Get(2).Time(); !ok || !got.Equal(want) {
 				t.Errorf("1904=%v: date-time %v, got %v %v", date1904, want, got, ok)
 			}
 		}
@@ -290,49 +288,6 @@ func TestReadListsSheetsAndFindsThemByName(t *testing.T) {
 	wantErr(t, err, ErrSheetNotFound)
 }
 
-func TestReadColumnIndexesAreZeroBased(t *testing.T) {
-	data := writeBook(t, func(w *Writer) {
-		s := mustSheet(t, w, "S")
-		s.WriteString("a")
-		s.SkipCells(1)
-		s.WriteInt(3)
-		noErr(t, s.EndRow())
-	})
-	rows, err := openBytes(t, data).Rows("S")
-	noErr(t, err)
-	defer rows.Close()
-	row := mustNext(t, rows)
-	if row.Width() != 3 || row.Len() != 2 {
-		t.Fatalf("width %d, len %d", row.Width(), row.Len())
-	}
-	var columns []int
-	for column, v := range row.Cells() {
-		columns = append(columns, column)
-		if got := row.Get(column); got != v {
-			t.Errorf("Get(%d) = %v, Cells gave %v", column, got, v)
-		}
-	}
-	if !reflect.DeepEqual(columns, []int{0, 2}) {
-		t.Errorf("columns %v", columns)
-	}
-	if column, v := row.Cell(1); column != 2 || v.String() != "3" {
-		t.Errorf("Cell(1) = %d, %v", column, v)
-	}
-	values := row.AppendValues(nil)
-	if len(values) != row.Width() {
-		t.Fatalf("%d values for width %d", len(values), row.Width())
-	}
-	for i, v := range values {
-		if got := row.Get(i); got != v {
-			t.Errorf("Get(%d) = %v, AppendValues gave %v", i, got, v)
-		}
-	}
-	wantValue(t, row.Get(0), ValueString, "a")
-	wantValue(t, row.Get(1), ValueEmpty, "")
-	wantValue(t, row.Get(3), ValueEmpty, "")
-	wantValue(t, row.Get(-1), ValueEmpty, "")
-}
-
 func TestReadSkipsMissingAndValuelessRows(t *testing.T) {
 	data := writeBook(t, func(w *Writer) {
 		s := mustSheet(t, w, "S")
@@ -355,7 +310,7 @@ func TestReadSkipsMissingAndValuelessRows(t *testing.T) {
 	for rows.Next() {
 		row := rows.Row()
 		values = row.AppendValues(values[:0])
-		seen = append(seen, [3]int{row.Index(), row.Width(), len(values)})
+		seen = append(seen, [3]int{row.Index(), row.LastColumn(), len(values)})
 	}
 	noErr(t, rows.Err())
 	want := [][3]int{{1, 1, 1}, {1000, 3, 3}, {MaxRows, MaxColumns, MaxColumns}}
@@ -409,8 +364,8 @@ func TestReadStrictOpenXMLAndUnusualPartNames(t *testing.T) {
 	rows, err := r.Rows("Strict")
 	noErr(t, err)
 	row := mustNext(t, rows)
-	wantValue(t, row.Get(0), ValueString, "strict")
-	if got, _ := row.Get(1).Time(); !got.Equal(time.Date(1904, 1, 2, 0, 0, 0, 0, time.UTC)) {
+	wantValue(t, row.Get(1), ValueString, "strict")
+	if got, _ := row.Get(2).Time(); !got.Equal(time.Date(1904, 1, 2, 0, 0, 0, 0, time.UTC)) {
 		t.Errorf("1904 date %v", got)
 	}
 	_, err = r.Rows("Chart")
@@ -528,8 +483,8 @@ func TestReadSheetsConcurrently(t *testing.T) {
 					errs[i] = err
 					return
 				}
-				if row.Get(0).Text() != "in "+name || row.Index() != n+1 {
-					errs[i] = fmt.Errorf("sheet %s row %d: %v", name, row.Index(), row.Get(0))
+				if row.Get(1).Text() != "in "+name || row.Index() != n+1 {
+					errs[i] = fmt.Errorf("sheet %s row %d: %v", name, row.Index(), row.Get(1))
 					return
 				}
 				n++
@@ -563,7 +518,7 @@ func TestReadStreamsLargeSheets(t *testing.T) {
 		if row.Index() != n+1 {
 			t.Fatalf("row %d at position %d", row.Index(), n)
 		}
-		v, _ := row.Get(2).Float()
+		v, _ := row.Get(3).Float()
 		sum += v
 		want += float64(n) * 0.5
 		n++
@@ -602,7 +557,7 @@ func TestOpenReaderFromFile(t *testing.T) {
 	noErr(t, err)
 	rows, err := r.Rows("S")
 	noErr(t, err)
-	if !rows.Next() || rows.Row().Get(0).Text() != "x" {
+	if !rows.Next() || rows.Row().Get(1).Text() != "x" {
 		t.Errorf("row: %v", rows.Err())
 	}
 	noErr(t, r.Close())

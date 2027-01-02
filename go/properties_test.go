@@ -405,8 +405,8 @@ func TestRowsStillReadAfterProperties(t *testing.T) {
 	rows, err := r.RowsAt(0)
 	noErr(t, err)
 	defer rows.Close()
-	if row := mustNext(t, rows); row.Get(0).Text() != "a" {
-		t.Errorf("first cell %v", row.Get(0))
+	if row := mustNext(t, rows); row.Get(1).Text() != "a" {
+		t.Errorf("first cell %v", row.Get(1))
 	}
 }
 

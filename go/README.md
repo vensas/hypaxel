@@ -358,7 +358,7 @@ for rows.Next() {
 	for column, v := range row.Cells() {
 		switch v.Kind() {
 		case hypaxel.ValueString:
-			fmt.Println(hypaxel.CellRef(row.Index(), column+1), v.Text()) // column is 0-based
+			fmt.Println(hypaxel.CellRef(row.Index(), column), v.Text())
 		case hypaxel.ValueNumber:
 			n, _ := v.Float()
 			fmt.Println(n)
@@ -372,22 +372,15 @@ for rows.Next() {
 			fmt.Println("error", v.Text())    // #N/A, #DIV/0!, ...
 		}
 	}
-	amount := row.Get(2)                       // by 0-based column index (C = 2); empty Value if missing
-	dense := row.AppendValues(nil)             // row.Width() values, dense[i] == row.Get(i)
+	amount := row.Get(3)                       // by 1-based column; empty Value if missing
+	dense := row.AppendValues(nil)             // columns 1..LastColumn, empty Values for gaps
 	_, _ = amount, dense
 }
 return rows.Err()
 ```
 
 `rows.All()` returns an `iter.Seq2[*Row, error]` for `for row, err := range rows.All()`; the loop
-closes the rows when it ends. `Row` also has `Len` and `Cell(i)` for index loops.
-
-Columns of a row are 0-based column indexes (A = 0), as in Python's and Node.js's `row[i]`: the
-column that `Cells` and `Cell` report is the index `Get` takes, and `Width()` is the number of
-columns up to and including the last cell with a value (0 for a row without values), which is
-the length of `AppendValues`. Row numbers (`Index`), merged ranges, tables, column widths and all
-writer APIs (`CellRef`, `MergeCells`, `AddTable`, ...) stay 1-based, as Excel shows them; pass
-`column+1` to `CellRef`.
+closes the rows when it ends. `Row` also has `Len`, `LastColumn` and `Cell(i)` for index loops.
 
 ### Reading tables, merged ranges, row properties and column widths
 
@@ -469,7 +462,6 @@ return rows.Err()
 | `Tables(name)`, `TablesAt(index)` | The Excel tables of a sheet as `[]Table`, ordered by position |
 | `MergedRanges(name)`, `MergedRangesAt(index)` | The merged ranges of a sheet as `[]MergedRange`, ordered by position |
 | `Rows.Layout()` | `*SheetLayout`: `ColumnWidths` (`FirstColumn`, `LastColumn`, `Width`, `HasWidth`, `Hidden`, `Visible()`), `ColumnWidth(column)`, `ColumnHidden(column)`, `ColumnVisible(column)`, `OutlineSummaryAbove`, `RowOutlineLevels` |
-| `Row.Get(i)`, `Cells()`, `Cell(i)`, `Len()`, `Width()`, `AppendValues(dst)` | Values of the current row by 0-based column index (A = 0) |
 | `Row.OutlineLevel()`, `Hidden()`, `Collapsed()`, `Height()` | Properties of the current row |
 | `Properties()` | The workbook's `DocumentProperties` (see [Document properties](#document-properties)) |
 | `Date1904()` | Whether the workbook uses the 1904 date system |
