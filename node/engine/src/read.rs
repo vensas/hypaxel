@@ -510,23 +510,21 @@ impl RowStream {
             put_row_props(out, &row);
             out.push(TAG_ROW);
             put_u32(out, row.number());
-            put_u32(out, row.width());
+            put_u32(out, row.last_column());
             self.row_shared.clear();
             self.row_columns.clear();
             let mut indexed = false;
-            // The encoding counts columns from 1; the core's cell indexes are 0-based.
             let mut column = 1;
             for cell in row.cells() {
-                let number = cell.column() + 1;
-                if number > column {
+                if cell.column() > column {
                     out.push(TAG_SKIP);
-                    put_u32(out, number - column);
+                    put_u32(out, cell.column() - column);
                 }
-                column = number + 1;
+                column = cell.column() + 1;
                 match cell.value() {
                     Value::String(s) => match cell.shared_string_index() {
                         Some(i) => {
-                            let (index, at) = (i as u32, cell.column());
+                            let (index, at) = (i as u32, cell.column() - 1);
                             let slot = &mut self.slots[i % STRING_SLOTS];
                             if *slot == index {
                                 out.push(TAG_SHARED);

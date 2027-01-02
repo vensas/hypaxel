@@ -530,7 +530,7 @@ fn convert_row<'py>(
     row: &hypaxel::Row<'_>,
     strings: &mut [Option<(usize, Py<PyString>)>],
 ) -> PyResult<Bound<'py, PyList>> {
-    let width = row.width() as usize;
+    let width = row.last_column() as usize;
     let list = PyList::new(py, (0..width).map(|_| py.None()))?;
     for cell in row.cells() {
         let value = match cell.value() {
@@ -557,7 +557,7 @@ fn convert_row<'py>(
             Value::Error(e) => PyString::new(py, e).into_any(),
             _ => continue,
         };
-        list.set_item(cell.column() as usize, value)?;
+        list.set_item(cell.column() as usize - 1, value)?;
     }
     Ok(list)
 }

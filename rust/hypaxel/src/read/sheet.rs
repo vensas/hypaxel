@@ -161,7 +161,7 @@ fn parse_measure(raw: &[u8]) -> Option<f64> {
 /// let mut rows = reader.worksheet("Orders")?;
 /// while let Some(row) = rows.next_row()? {
 ///     for cell in row.cells() {
-///         println!("{}{}: {}", hypaxel::column_name(cell.column() + 1), row.number(), cell.value());
+///         println!("{}{}: {}", hypaxel::column_name(cell.column()), row.number(), cell.value());
 ///     }
 /// }
 /// # Ok::<(), hypaxel::Error>(())
@@ -711,7 +711,7 @@ impl fmt::Debug for Row<'_> {
     }
 }
 
-/// A cell with a value. Column indexes are 0-based (A = 0), like [`Row::get`].
+/// A cell with a value. Columns are 1-based (A = 1).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Cell<'a> {
     column: u32,
@@ -720,7 +720,7 @@ pub struct Cell<'a> {
 }
 
 impl<'a> Cell<'a> {
-    /// 0-based column index (A = 0).
+    /// 1-based column (A = 1).
     pub fn column(&self) -> u32 {
         self.column
     }
@@ -772,9 +772,8 @@ impl<'a> Row<'a> {
         self.cells.is_empty()
     }
 
-    /// Number of columns up to and including the last cell with a value (0 for an empty row):
-    /// [`values`](Row::values) yields this many values.
-    pub fn width(&self) -> u32 {
+    /// 1-based column of the last cell with a value.
+    pub fn last_column(&self) -> u32 {
         self.cells.last().map_or(0, |c| c.column)
     }
 
@@ -793,7 +792,7 @@ impl<'a> Row<'a> {
     pub fn cells(&self) -> impl ExactSizeIterator<Item = Cell<'a>> + 'a {
         let row = *self;
         self.cells.iter().map(move |c| Cell {
-            column: c.column - 1,
+            column: c.column,
             value: row.resolve(c.value),
             shared_string: match c.value {
                 Raw::Shared(i) => Some(i),
@@ -802,23 +801,20 @@ impl<'a> Row<'a> {
         })
     }
 
-    /// The value at a 0-based column index (A = 0); [`Value::Empty`] if there is none.
-    pub fn get(&self, index: u32) -> Value<'a> {
-        let Some(column) = index.checked_add(1) else {
-            return Value::Empty;
-        };
+    /// The value in a 1-based column; [`Value::Empty`] if there is none.
+    pub fn get(&self, column: u32) -> Value<'a> {
         match self.cells.binary_search_by_key(&column, |c| c.column) {
             Ok(i) => self.resolve(self.cells[i].value),
             Err(_) => Value::Empty,
         }
     }
 
-    /// The values of the first [`width`](Row::width) columns, with [`Value::Empty`] for gaps:
-    /// the value at position `i` is [`get(i)`](Row::get).
+    /// The values of columns 1 to [`last_column`](Row::last_column), with [`Value::Empty`] for
+    /// gaps.
     pub fn values(&self) -> impl Iterator<Item = Value<'a>> + 'a {
         let row = *self;
         let mut next = 0;
-        (1..=self.width()).map(move |column| {
+        (1..=self.last_column()).map(move |column| {
             let cell = row.cells[next];
             if cell.column == column {
                 next += 1;

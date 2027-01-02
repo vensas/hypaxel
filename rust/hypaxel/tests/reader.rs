@@ -75,36 +75,36 @@ fn reads_back_every_value_type_in_both_string_modes() {
 
         let row = rows.next_row().unwrap().unwrap();
         assert_eq!(row.number(), 1);
-        assert_eq!(row.get(0), Value::String("text"));
-        assert_eq!(row.get(1), Value::Number(42.0));
-        assert_eq!(row.get(2), Value::Number(-1_234_567_890_123.0));
-        assert_eq!(row.get(3), Value::Number(3.25));
-        assert_eq!(row.get(4), Value::Bool(true));
-        assert_eq!(row.get(5), Value::Bool(false));
-        assert_eq!(row.get(6), Value::Empty);
+        assert_eq!(row.get(1), Value::String("text"));
+        assert_eq!(row.get(2), Value::Number(42.0));
+        assert_eq!(row.get(3), Value::Number(-1_234_567_890_123.0));
+        assert_eq!(row.get(4), Value::Number(3.25));
+        assert_eq!(row.get(5), Value::Bool(true));
+        assert_eq!(row.get(6), Value::Bool(false));
+        assert_eq!(row.get(7), Value::Empty);
 
         let row = rows.next_row().unwrap().unwrap();
         let date = |c| row.get(c).as_datetime().unwrap();
-        assert_eq!(date(0).kind(), DateKind::DateTime);
-        assert_eq!(date(0).to_naive_datetime(), Some(dt));
-        assert_eq!(date(1).kind(), DateKind::Date);
-        assert_eq!(date(1).to_naive_date(), Some(dt.date()));
-        assert_eq!(date(2).kind(), DateKind::Time);
-        assert_eq!(date(2).to_naive_time(), NaiveTime::from_hms_opt(6, 0, 0));
-        assert_eq!(date(3).kind(), DateKind::Duration);
-        assert_eq!(date(3).to_duration(), Some(TimeDelta::hours(36)));
+        assert_eq!(date(1).kind(), DateKind::DateTime);
+        assert_eq!(date(1).to_naive_datetime(), Some(dt));
+        assert_eq!(date(2).kind(), DateKind::Date);
+        assert_eq!(date(2).to_naive_date(), Some(dt.date()));
+        assert_eq!(date(3).kind(), DateKind::Time);
+        assert_eq!(date(3).to_naive_time(), NaiveTime::from_hms_opt(6, 0, 0));
+        assert_eq!(date(4).kind(), DateKind::Duration);
+        assert_eq!(date(4).to_duration(), Some(TimeDelta::hours(36)));
 
         let row = rows.next_row().unwrap().unwrap();
-        assert_eq!(row.get(0), Value::Error("#NUM!"));
-        assert_eq!(row.get(1), Value::Empty);
-        assert_eq!(row.get(2), Value::String("after-gap"));
-        assert_eq!(row.get(3), Value::String("<&>\"' _x0041_ \u{1}\ttab\nline 東京 😀"));
-        assert_eq!(row.cells().map(|c| c.column()).collect::<Vec<_>>(), [0, 2, 3]);
+        assert_eq!(row.get(1), Value::Error("#NUM!"));
+        assert_eq!(row.get(2), Value::Empty);
+        assert_eq!(row.get(3), Value::String("after-gap"));
+        assert_eq!(row.get(4), Value::String("<&>\"' _x0041_ \u{1}\ttab\nline 東京 😀"));
+        assert_eq!(row.cells().map(|c| c.column()).collect::<Vec<_>>(), [1, 3, 4]);
 
         // A formula without a cached value and a styled blank have no value; "" is a string.
         let row = rows.next_row().unwrap().unwrap();
         assert_eq!(row.number(), 4);
-        assert_eq!(row.cells().map(|c| (c.column(), c.value())).collect::<Vec<_>>(), [(2, Value::String(""))]);
+        assert_eq!(row.cells().map(|c| (c.column(), c.value())).collect::<Vec<_>>(), [(3, Value::String(""))]);
 
         assert!(rows.next_row().unwrap().is_none());
         assert!(rows.next_row().unwrap().is_none());
@@ -136,11 +136,11 @@ fn round_trips_dates_in_both_date_systems() {
         for d in dates {
             let row = rows.next_row().unwrap().unwrap();
             if date_1904 && d.year_ce().1 < 1904 {
-                assert_eq!(row.get(0), Value::String(&d.to_string()), "dates before 1904 are written as text");
+                assert_eq!(row.get(1), Value::String(&d.to_string()), "dates before 1904 are written as text");
                 continue;
             }
-            assert_eq!(row.get(0).as_datetime().map(|v| v.to_naive_date()), Some(Some(d)), "{d} 1904={date_1904} {:?}", row.get(0));
-            assert_eq!(row.get(1).as_datetime().unwrap().to_naive_datetime(), d.and_hms_milli_opt(23, 59, 59, 123));
+            assert_eq!(row.get(1).as_datetime().map(|v| v.to_naive_date()), Some(Some(d)), "{d} 1904={date_1904} {:?}", row.get(1));
+            assert_eq!(row.get(2).as_datetime().unwrap().to_naive_datetime(), d.and_hms_milli_opt(23, 59, 59, 123));
         }
     }
 }
@@ -167,7 +167,7 @@ fn lists_sheets_with_visibility_and_reads_each() {
 
     // The borrowed and the owning variants read the same rows.
     let mut owned = XlsxReader::new(Cursor::new(bytes.clone())).unwrap().into_worksheet("First").unwrap();
-    assert_eq!(owned.next_row().unwrap().unwrap().get(1), Value::Number(1.0));
+    assert_eq!(owned.next_row().unwrap().unwrap().get(2), Value::Number(1.0));
 }
 
 #[test]
@@ -184,7 +184,7 @@ fn skips_missing_and_valueless_rows_and_reports_row_numbers() {
     let mut rows = reader.worksheet("S").unwrap();
     let mut seen = Vec::new();
     while let Some(row) = rows.next_row().unwrap() {
-        seen.push((row.number(), row.width(), row.values().count()));
+        seen.push((row.number(), row.last_column(), row.values().count()));
     }
     assert_eq!(seen, [(1, 1, 1), (1_000, 3, 3), (MAX_ROWS, MAX_COLUMNS, MAX_COLUMNS as usize)]);
 }
@@ -280,8 +280,8 @@ fn accepts_strict_open_xml_and_unusual_part_names() {
     assert_eq!(reader.sheets()[0].visibility(), Visibility::VeryHidden);
     let mut rows = reader.worksheet("Strict").unwrap();
     let row = rows.next_row().unwrap().unwrap();
-    assert_eq!(row.get(0), Value::String("strict"));
-    assert_eq!(row.get(1).as_datetime().unwrap().to_naive_date(), NaiveDate::from_ymd_opt(1904, 1, 2));
+    assert_eq!(row.get(1), Value::String("strict"));
+    assert_eq!(row.get(2).as_datetime().unwrap().to_naive_date(), NaiveDate::from_ymd_opt(1904, 1, 2));
 }
 
 #[test]
@@ -349,10 +349,10 @@ fn shares_the_parsed_workbook_across_sources() {
     let second = first.with_source(Cursor::new(bytes.clone())).unwrap();
     let handle = std::thread::spawn(move || {
         let mut rows = second.into_worksheet("B").unwrap();
-        rows.next_row().unwrap().unwrap().get(0).to_string()
+        rows.next_row().unwrap().unwrap().get(1).to_string()
     });
     let mut rows = first.worksheet("A").unwrap();
-    assert_eq!(rows.next_row().unwrap().unwrap().get(0), Value::String("in a"));
+    assert_eq!(rows.next_row().unwrap().unwrap().get(1), Value::String("in a"));
     assert_eq!(handle.join().unwrap(), "in b");
 }
 
@@ -371,7 +371,7 @@ fn streams_large_sheets_with_bounded_buffers() {
     let mut sum = 0.0;
     while let Some(row) = rows.next_row().unwrap() {
         assert_eq!(row.number(), count + 1);
-        sum += row.get(2).as_f64().unwrap();
+        sum += row.get(3).as_f64().unwrap();
         count += 1;
     }
     assert_eq!(count, 200_000);
@@ -488,7 +488,7 @@ fn reads_back_tables_rows_and_layout_written_by_the_writer() {
     assert!(!layout.outline_summary_above());
     assert_eq!(layout.row_outline_levels(), 0);
     assert!(layout.column_width(1).unwrap() > layout.column_width(2).unwrap());
-    assert_eq!(fitted.next_row().unwrap().unwrap().get(1), Value::Number(1.0));
+    assert_eq!(fitted.next_row().unwrap().unwrap().get(2), Value::Number(1.0));
 }
 
 const TABLE_REL: &str = r#"<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/table" Target="../tables/table1.xml"/>"#;
@@ -628,7 +628,7 @@ fn returns_rows_without_values_on_request() {
         let mut seen = Vec::new();
         while let Some(row) = rows.next_row().unwrap() {
             assert_eq!(row.is_empty(), row.cells().len() == 0);
-            assert_eq!(row.values().count(), row.width() as usize);
+            assert_eq!(row.values().count(), row.last_column() as usize);
             seen.push((row.number(), row.len(), row.outline_level(), row.is_hidden(), row.height()));
         }
         seen
@@ -801,7 +801,7 @@ fn reads_a_table_with_a_totals_row_saved_by_excel() {
     }
     assert_eq!(count, 1002);
     let totals: Vec<_> = totals.iter().map(|(column, value)| (*column, value.as_str())).collect();
-    assert_eq!(totals, [(0, "Total"), (4, "21.085"), (5, "33.736"), (7, "99696"), (9, "34500"), (10, "1000")]);
+    assert_eq!(totals, [(1, "Total"), (5, "21.085"), (6, "33.736"), (8, "99696"), (10, "34500"), (11, "1000")]);
 }
 
 #[test]
@@ -878,7 +878,7 @@ fn reads_a_table_downloaded_from_google_sheets() {
         assert_eq!((row.outline_level(), row.is_hidden()), (0, false));
         assert_eq!(row.height(), if row.number() == 1 { None } else { Some(15.75) });
         if row.number() == 2 {
-            assert_eq!(row.get(6), Value::Number(250.0));
+            assert_eq!(row.get(7), Value::Number(250.0));
         }
         if row.number() == 903 {
             totals = row.cells().map(|c| (c.column(), c.value().to_string())).collect();
@@ -886,7 +886,7 @@ fn reads_a_table_downloaded_from_google_sheets() {
     }
     assert_eq!(count, 903);
     let totals: Vec<_> = totals.iter().map(|(column, value)| (*column, value.as_str())).collect();
-    assert_eq!(totals, [(0, "Total"), (4, "21.20421754"), (5, "33.92674806"), (7, "90058"), (9, "31060"), (10, "901")]);
+    assert_eq!(totals, [(1, "Total"), (5, "21.20421754"), (6, "33.92674806"), (8, "90058"), (10, "31060"), (11, "901")]);
 }
 
 /// A stored (uncompressed) package whose CRC-32 of `xl/worksheets/sheet1.xml` is wrong.
