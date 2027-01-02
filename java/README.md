@@ -91,7 +91,7 @@ try (XlsxReader reader = XlsxReader.open(Path.of("orders.xlsx"))) {
 
     try (SheetReader rows = reader.worksheet("Orders")) {          // or worksheet(0)
         for (Row row = rows.nextRow(); row != null; row = rows.nextRow()) {
-            // row.number() is the 1-based Excel row; rows without values are skipped by default.
+            // row.index() is the 0-based row (Excel's row 1 is 0); rows without values are skipped by default.
             String customer = row.getString(0);                     // 0-based column index: A = 0
             double amount = row.getNumber(2);                       // column C; NaN if not a number
             LocalDateTime created = row.getLocalDateTime(3);        // null if not a date
@@ -111,10 +111,12 @@ try (XlsxReader reader = XlsxReader.open(Path.of("orders.xlsx"))) {
 XLSX directory sits at the end of the file, so an `InputStream` is read into memory first; use a
 `Path` for large files. Closing the reader closes the file or channel.
 
-Values are read by 0-based column index (A = 0, B = 1, ...), so `row.getString(i)` and
-`row.toList().get(i)` name the same cell, as `row[i]` does in the Python and Node.js readers. Row
-numbers stay 1-based as Excel shows them, and so do the ranges of tables and merged cells, column
-widths and everything the writer takes.
+Every row and column position is 0-based, in the reader and the writer alike: cell A1 is row 0,
+column 0, and XFD1048576 is row 1,048,575, column 16,383. Values are read by 0-based column index
+(A = 0, B = 1, ...), so `row.getString(i)` and `row.toList().get(i)` name the same cell, as `row[i]`
+does in the Python and Node.js readers; `row.index()`, the ranges of tables and merged cells and
+column widths use the same indexes that the writer takes. Only A1 references such as `"A1:C5"`
+keep Excel's 1-based row numbers.
 
 Convenience over the same stream:
 
@@ -141,12 +143,12 @@ List<ExcelTable> tables = reader.tables("Orders");          // or tables(0); the
 tables.get(0).name(); tables.get(0).columns(); tables.get(0).style();
 
 List<MergedRange> merged = reader.mergedRanges("Orders");   // or mergedRanges(0); e.g. a title above the table
-merged.get(0).firstRow(); merged.get(0).lastColumn();       // the arguments Worksheet.mergeCells takes
+merged.get(0).firstRow(); merged.get(0).lastColumn();       // 0-based: the arguments Worksheet.mergeCells takes
 
 try (SheetReader rows = reader.worksheet("Orders")) {
     List<ColumnWidth> widths = rows.columnWidths();         // known before the first row is read
-    OptionalDouble width = rows.columnWidth(2);             // empty: default width
-    boolean hidden = rows.columnHidden(4);
+    OptionalDouble width = rows.columnWidth(2);             // column C; empty: default width
+    boolean hidden = rows.columnHidden(4);                  // column E
     boolean summaryAbove = rows.outlineSummaryAbove();
     for (Row row : rows) {
         row.outlineLevel(); row.hidden(); row.collapsed(); row.height();
@@ -165,10 +167,11 @@ such a table can be read but not written, so `addTable` rejects it. Row properti
 least one value. To also get the rows that the file stores without a value (a spacer row with a
 height, an empty hidden row), open the workbook with
 `ReadOptions.builder().includeEmptyRows(true).build()`: they come back with `cellCount() == 0` and
-their number and properties. Rows that the file does not store are never returned.
+their index and properties. Rows that the file does not store are never returned.
 
 Merged ranges come back as `MergedRange` records (`firstRow()`, `firstColumn()`, `lastRow()`,
-`lastColumn()`, 1-based and inclusive), the arguments `Worksheet.mergeCells` takes. The file stores
+`lastColumn()`, 0-based and inclusive, so A1:C2 is `MergedRange(0, 0, 1, 2)`), the arguments
+`Worksheet.mergeCells` takes. The file stores
 them after the rows, so each `mergedRanges` call decompresses the worksheet part once more and skips
 the cell data without parsing it; reading rows does not look at them, and a damaged `<mergeCells>`
 fails only `mergedRanges`. Reading every row and then the ranges takes 0.97 s for 1M rows, against
@@ -197,10 +200,10 @@ chart sheet has none. `maxMergedRanges` bounds the ranges of one sheet.
 | Method | Purpose |
 | --- | --- |
 | `nextRow()`, `iterator()`, `stream()` | The rows with at least one value, front to back; with `includeEmptyRows`, every row the file stores |
-| `columnWidths()` | `ColumnWidth` runs (`firstColumn()`, `lastColumn()`, `width()`, `hidden()`, `visible()`) the sheet defines, explicit and auto-fitted, in file order, including hidden columns without a width; `width()` is an `OptionalDouble`, empty when the file stores none |
-| `columnWidth(column)` | Width of a 1-based column as `OptionalDouble`; empty for the default width or a hidden column without a width |
-| `columnHidden(column)` | Whether a 1-based column has the hidden flag |
-| `columnVisible(column)` | False for a hidden or zero-width column, which Excel does not show |
+| `columnWidths()` | `ColumnWidth` runs (`firstColumn()`, `lastColumn()` as 0-based indexes, `width()`, `hidden()`, `visible()`) the sheet defines, explicit and auto-fitted, in file order, including hidden columns without a width; `width()` is an `OptionalDouble`, empty when the file stores none |
+| `columnWidth(column)` | Width of the column at a 0-based index (A = 0) as `OptionalDouble`; empty for the default width or a hidden column without a width |
+| `columnHidden(column)` | Whether the column at a 0-based index has the hidden flag |
+| `columnVisible(column)` | False for a hidden or zero-width column at a 0-based index, which Excel does not show |
 | `outlineSummaryAbove()`, `rowOutlineLevels()` | The sheet's outline settings |
 
 The layout getters work before the first row, after the rows were read and after `close()` once the
@@ -211,7 +214,7 @@ and repeat the error if reading the layout failed.
 
 | Method | Purpose |
 | --- | --- |
-| `number()`, `cellCount()`, `width()`, `column(i)` | 1-based row number, cells with a value, columns up to the last value (0 for an empty row), 0-based column index of the `i`-th cell |
+| `index()`, `cellCount()`, `width()`, `column(i)` | 0-based row index (Excel's row 1 is 0), cells with a value, columns up to the last value (0 for an empty row), 0-based column index of the `i`-th cell |
 | `outlineLevel()`, `hidden()`, `collapsed()`, `height()` | Grouping level 0 to 7, hidden and collapsed state, height in points (`OptionalDouble`) |
 | `type(column)` | `CellType`: `EMPTY`, `STRING`, `NUMBER`, `BOOLEAN`, `DATE_TIME`, `ERROR`. Every `column` argument is a 0-based column index (A = 0); a negative or missing one reads as empty |
 | `getString`, `getNumber`, `getBoolean`, `getError` | Typed values without allocation (except the `String` of inline text) |
@@ -388,19 +391,21 @@ to bottom and cells left to right.
 | `writeBlank(style)` | Empty cell that carries a format |
 | `writeValue(object, style?)` | Next cell by runtime type |
 | `endRow()` | Ends the row and hands buffered output to the destination |
-| `beginRow(height?, style?)`, `beginRow(RowOptions)`, `beginRowAt(row, ...)` | Starts a row with a height, row style, outline level or hidden state, or at a given row number. A following `addRow` fills it |
+| `beginRow(height?, style?)`, `beginRow(RowOptions)`, `beginRowAt(rowIndex, ...)` | Starts a row with a height, row style, outline level or hidden state, or at a given 0-based row index. A following `addRow` fills it |
 | `skipCells(n)`, `skipRows(n)` | Leave cells or rows empty |
 | `addRow(values...)`, `addRow(iterable)`, `addStyledRow(style, values...)` | One complete row |
 | `addRows(iterable \| stream)` | One row per `Object[]` or `Iterable` element |
 | `writeRows(items, (row, item) -> ...)` | One row per item, written with the typed overloads |
 | `writeObjects(type, items, ObjectOptions?)` | One row per object, see [Object mapping](#object-mapping) |
-| `mergeCells(r1, c1, r2, c2)`, `autoFilter(r1, c1, r2, c2)` | Ranges, 1-based and inclusive |
+| `mergeCells(r1, c1, r2, c2)`, `autoFilter(r1, c1, r2, c2)` | Ranges of 0-based, inclusive indexes: `mergeCells(0, 0, 0, 2)` merges A1:C1 |
 | `addTable(ExcelTable)` | Excel table over a range, see [Excel tables](#excel-tables) |
-| `rowNumber()`, `columnNumber()` | Current position, 1-based |
+| `rowCount()`, `columnCount()` | Rows started so far and cells in the current row so far; also the 0-based index of the next row and of the next cell |
 
 In rows passed as objects, `Cell.styled(value, style)`, `Cell.formula("SUM(A1:A9)")` and
 `Cell.blank(style)` give a single cell its own style or make it a formula.
-`CellReference.of(row, column)` and `CellReference.range(...)` build `A1` references for formulas.
+`CellReference.of(row, column)`, `CellReference.range(...)` and `CellReference.columnName(column)`
+build `A1` references for formulas from 0-based indexes: `CellReference.of(0, 0)` is `"A1"`,
+`CellReference.columnName(26)` is `"AA"`.
 
 **Errors.** Misuse and format limits throw the unchecked `XlsxException`, whose `kind()` tells
 them apart (`TEXT_TOO_LONG`, `DUPLICATE_SHEET_NAME`, ...). A rejected cell writes nothing, so the
@@ -413,7 +418,8 @@ or `Border.builder()`, 13 line styles), alignment (`align`, `verticalAlign`, `wr
 `rotation`) and `numberFormat`. `NumberFormats` has common format codes.
 
 **Worksheet options** (`SheetOptions.builder()`): `freezeRows`, `freezeColumns`, `columnWidths`,
-`column(index, Column)` for width, column style and hidden columns, `hideGridLines`, `hidden`,
+`column(index, Column)` for width, column style and hidden columns (0-based: `column(0, ...)` is
+column A; `columnWidths(...)` starts at column A too), `hideGridLines`, `hidden`,
 `tabColor`, `autoFitColumns`, `rowOutlineLevels`, `outlineSummaryAbove`. They precede the cell data
 in the file, so they are fixed when the worksheet is added. Merges, filters and tables can be added
 at any time before the worksheet completes.
@@ -449,7 +455,7 @@ sheet.addRow("Product", "Units");
 sheet.addRow("Widget", 3);
 sheet.addRow("Gadget", 5);
 
-sheet.addTable(ExcelTable.builder(1, 1, sheet.rowNumber(), 2)
+sheet.addTable(ExcelTable.builder(0, 0, sheet.rowCount() - 1, 1)   // A1:B3, as 0-based indexes
         .name("Orders")                  // optional: Table1, Table2, ... otherwise
         .columns("Product", "Units")     // must match the header row
         .style(TableStyle.medium(9))     // light(1-21), medium(1-28), dark(1-11), custom("Name") or NONE
@@ -582,7 +588,8 @@ Using.resource(XlsxWriter.create(out)) { writer =>
 - **ExcelJS as a reader:** by default Hypaxel omits cell references that follow from a cell's
   position. That is valid and is read by Excel, LibreOffice, Apache POI and openpyxl, but ExcelJS
   fails on such files. Set `cellReferences(true)` if your files are read with ExcelJS.
-- **Excel limits apply:** 1,048,576 rows, 16,384 columns and 32,767 characters per cell.
+- **Excel limits apply:** 1,048,576 rows (indexes 0 to 1,048,575), 16,384 columns (indexes 0 to
+  16,383) and 32,767 characters per cell.
   Worksheet names have 1 to 31 characters, none of `: \ / ? * [ ]`, no leading or trailing
   apostrophe, and are unique ignoring case. Violations throw an `XlsxException`.
 - **Numbers:** Excel stores every number as a double. `long` values beyond 2^53 and `BigDecimal`

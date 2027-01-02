@@ -17,7 +17,7 @@ public final class XlsxException extends RuntimeException {
         DUPLICATE_SHEET_NAME,
         /** Rows are written in ascending order. */
         ROW_ORDER,
-        /** Row numbers range from 1 to 1,048,576. */
+        /** Row indexes range from 0 to 1,048,575 (Excel's rows 1 to 1,048,576). */
         ROW_OUT_OF_RANGE,
         /** A row has at most 16,384 columns. */
         TOO_MANY_COLUMNS,

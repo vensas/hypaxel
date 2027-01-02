@@ -1,6 +1,7 @@
 package de.vensas.hypaxel.internal;
 
 import de.vensas.hypaxel.AutoFit;
+import de.vensas.hypaxel.CellReference;
 import de.vensas.hypaxel.Column;
 import de.vensas.hypaxel.DocumentProperties;
 import de.vensas.hypaxel.ExcelTable;
@@ -18,6 +19,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeMap;
 
 /**
  * Turns cell calls into compressed XLSX bytes held in memory. It performs no I/O of its own: the
@@ -229,17 +232,30 @@ public final class WorkbookEngine {
         }
         x.raw("/>");
         AutoFit autoFit = o.autoFit();
+        SortedMap<Integer, Column> columns = columnNumbers(o.columns());
         if (autoFit != null) {
             // <cols> is inserted here once the sample has been measured.
-            fit = new ColumnFit(styles, autoFit, o.columns(), x.length());
-        } else if (!o.columns().isEmpty()) {
+            fit = new ColumnFit(styles, autoFit, columns, x.length());
+        } else if (!columns.isEmpty()) {
             x.raw("<cols>");
-            for (Map.Entry<Integer, Column> entry : o.columns().entrySet()) {
+            for (Map.Entry<Integer, Column> entry : columns.entrySet()) {
                 ColumnFit.writeColumn(x, entry.getKey(), entry.getValue(), entry.getValue().width());
             }
             x.raw("</cols>");
         }
         x.raw("<sheetData>");
+    }
+
+    /** Re-keys the 0-based column definitions of {@link SheetOptions#columns()} by 1-based column number. */
+    private static SortedMap<Integer, Column> columnNumbers(SortedMap<Integer, Column> columns) {
+        if (columns.isEmpty()) {
+            return columns;
+        }
+        TreeMap<Integer, Column> numbered = new TreeMap<>();
+        for (Map.Entry<Integer, Column> entry : columns.entrySet()) {
+            numbered.put(entry.getKey() + 1, entry.getValue());
+        }
+        return numbered;
     }
 
     /** Inserts the fitted {@code <cols>} into the held-back XML and resumes streaming. */
@@ -370,12 +386,12 @@ public final class WorkbookEngine {
 
     // ------------------------------------------------------------------ rows
 
-    /** Current (or last written) 1-based row number; 0 before the first row. */
+    /** Current (or last written) 1-based row number; 0 before the first row. Public as {@code Worksheet.rowCount()}. */
     public int row() {
         return row;
     }
 
-    /** 1-based column of the last written cell in the current row; 0 at the start of a row. */
+    /** 1-based column of the last written cell in the current row; 0 at the start of a row. Public as {@code Worksheet.columnCount()}. */
     public int column() {
         return column;
     }
@@ -389,7 +405,8 @@ public final class WorkbookEngine {
             throw rowOutOfRange(rowNumber);
         }
         if (rowNumber <= row) {
-            throw new XlsxException(Kind.ROW_ORDER, "rows must ascend: row " + rowNumber + " follows row " + row);
+            throw new XlsxException(Kind.ROW_ORDER,
+                    "rows must ascend: row index " + (rowNumber - 1) + " follows row index " + (row - 1));
         }
         checkStyle(style);
         if (!Double.isNaN(height) && !(height >= 0 && height <= 409)) {
@@ -631,8 +648,8 @@ public final class WorkbookEngine {
     public void writeString(String value, int style) {
         int length = value.length();
         if (length > MAX_TEXT_LENGTH) {
-            throw new XlsxException(Kind.TEXT_TOO_LONG, "cell at row " + (rowOpen ? row : row + 1) + ", column "
-                    + ((rowOpen ? column : 0) + 1) + " has " + length + " characters; the limit is " + MAX_TEXT_LENGTH);
+            throw new XlsxException(Kind.TEXT_TOO_LONG, "cell " + cellName(rowOpen ? row : row + 1, (rowOpen ? column : 0) + 1)
+                    + " has " + length + " characters; the limit is " + MAX_TEXT_LENGTH);
         }
         XmlBuffer x = beginCell(style);
         if (fit != null) {
@@ -725,7 +742,38 @@ public final class WorkbookEngine {
         }
     }
 
-    static void validateRange(int firstRow, int firstColumn, int lastRow, int lastColumn) {
+    /**
+     * Converts a 0-based row index from the public API to the 1-based row number used inside.
+     *
+     * @throws XlsxException {@link Kind#ROW_OUT_OF_RANGE} unless the index is within 0..1,048,575
+     */
+    public static int rowNumber(int rowIndex) {
+        if (rowIndex < 0 || rowIndex >= MAX_ROWS) {
+            throw rowOutOfRange((long) rowIndex + 1);
+        }
+        return rowIndex + 1;
+    }
+
+    /**
+     * Validates a range of 0-based, inclusive row and column indexes from the public API, so that
+     * adding 1 to each cannot overflow.
+     *
+     * @throws XlsxException {@link Kind#INVALID_ARGUMENT} unless rows are within 0..1,048,575,
+     *     columns within 0..16,383, and each last index is at least the first
+     */
+    public static void checkRange(int firstRow, int firstColumn, int lastRow, int lastColumn) {
+        validateRange((long) firstRow + 1, (long) firstColumn + 1, (long) lastRow + 1, (long) lastColumn + 1);
+    }
+
+    /** The A1 reference of a 1-based cell, or its 0-based indexes if it lies outside the sheet. */
+    private static String cellName(int row, int column) {
+        if (row >= 1 && row <= MAX_ROWS && column >= 1 && column <= MAX_COLUMNS) {
+            return CellReference.of(row - 1, column - 1);
+        }
+        return "at row index " + (row - 1) + ", column index " + (column - 1);
+    }
+
+    static void validateRange(long firstRow, long firstColumn, long lastRow, long lastColumn) {
         boolean rowsValid = firstRow >= 1 && lastRow >= firstRow && lastRow <= MAX_ROWS;
         boolean columnsValid = firstColumn >= 1 && lastColumn >= firstColumn && lastColumn <= MAX_COLUMNS;
         if (!rowsValid || !columnsValid) {
@@ -734,10 +782,10 @@ public final class WorkbookEngine {
     }
 
     private static XlsxException rowOutOfRange(long rowNumber) {
-        return new XlsxException(Kind.ROW_OUT_OF_RANGE, "row " + rowNumber + " is outside 1.." + MAX_ROWS);
+        return new XlsxException(Kind.ROW_OUT_OF_RANGE, "row index " + (rowNumber - 1) + " is outside 0.." + (MAX_ROWS - 1));
     }
 
     private XlsxException tooManyColumns() {
-        return new XlsxException(Kind.TOO_MANY_COLUMNS, "row " + Math.max(row, 1) + " exceeds " + MAX_COLUMNS + " columns");
+        return new XlsxException(Kind.TOO_MANY_COLUMNS, "row index " + (Math.max(row, 1) - 1) + " exceeds " + MAX_COLUMNS + " columns");
     }
 }

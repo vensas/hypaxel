@@ -24,7 +24,8 @@ final class TableDefinition {
         this.id = id;
         this.name = name;
         this.columns = columns;
-        this.range = new int[] {table.firstRow(), table.firstColumn(), table.lastRow(), table.lastColumn()};
+        // The table's 0-based indexes, validated by create, as the 1-based numbers used inside.
+        this.range = new int[] {table.firstRow() + 1, table.firstColumn() + 1, table.lastRow() + 1, table.lastColumn() + 1};
     }
 
     /** Validates {@code table}; {@code taken} reports whether a name is already used in the workbook. */
@@ -32,7 +33,7 @@ final class TableDefinition {
         int firstRow = table.firstRow();
         int lastRow = table.lastRow();
         int width = table.lastColumn() - table.firstColumn() + 1;
-        WorkbookEngine.validateRange(firstRow, table.firstColumn(), lastRow, table.lastColumn());
+        WorkbookEngine.checkRange(firstRow, table.firstColumn(), lastRow, table.lastColumn());
         if (table.headerRow() && firstRow == lastRow) {
             throw new XlsxException(Kind.INVALID_ARGUMENT, "a table with a header row needs at least one data row");
         }

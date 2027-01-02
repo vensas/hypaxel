@@ -11,8 +11,8 @@ import java.util.OptionalDouble;
 
 /**
  * One row of a worksheet that is being read. Values are read by 0-based column index (A = 0), so
- * {@code row.getString(0)} is column A, as in {@code row.toList().get(0)}; the row number stays
- * 1-based as shown in Excel.
+ * {@code row.getString(0)} is column A, as in {@code row.toList().get(0)}, and the row's position
+ * {@link #index()} is 0-based too: Excel's row 1 is index 0.
  *
  * <p>{@link SheetReader} reuses one {@code Row} for all rows of a sheet: its contents are only
  * valid until the next row is read. Keep {@link #copy()}, {@link #toList()} or the values you
@@ -30,9 +30,9 @@ public final class Row {
         this.buffer = buffer;
     }
 
-    /** Returns the 1-based row number as shown in Excel. */
-    public int number() {
-        return buffer.number;
+    /** Returns the 0-based index of the row in the worksheet: Excel's row 1 is index 0. */
+    public int index() {
+        return buffer.number - 1;
     }
 
     /** Returns the outline (grouping) level of the row, 0 to 7. */
@@ -64,8 +64,8 @@ public final class Row {
     }
 
     /**
-     * Returns the number of columns up to and including the last cell with a value (the 1-based
-     * column of that cell), or 0 for a row without values. {@link #values()} and {@link #toList()}
+     * Returns the number of columns up to and including the last cell with a value (the 0-based
+     * column index of that cell plus one), or 0 for a row without values. {@link #values()} and {@link #toList()}
      * have this many entries.
      */
     public int width() {
@@ -267,10 +267,10 @@ public final class Row {
         return new Row(buffer.copy());
     }
 
-    /** Returns the row number and the values, e.g. {@code 3: [Widget, , 12.5]}. */
+    /** Returns the 0-based row index and the values, e.g. {@code 2: [Widget, , 12.5]} for Excel's row 3. */
     @Override
     public String toString() {
-        StringBuilder out = new StringBuilder().append(number()).append(": [");
+        StringBuilder out = new StringBuilder().append(index()).append(": [");
         for (int column = 0; column < width(); column++) {
             if (column > 0) {
                 out.append(", ");

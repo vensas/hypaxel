@@ -94,7 +94,7 @@ class XmlBufferTest {
         assertEquals("FF305496 00000000", build(x -> x.putArgb(0xFF305496).raw(' ').putArgb(0)));
         for (int column = 1; column <= 16_384; column++) {
             int expected = column;
-            assertEquals(de.vensas.hypaxel.CellReference.columnName(expected), build(x -> x.putColumnName(expected)));
+            assertEquals(de.vensas.hypaxel.CellReference.columnName(expected - 1), build(x -> x.putColumnName(expected)));
         }
     }
 

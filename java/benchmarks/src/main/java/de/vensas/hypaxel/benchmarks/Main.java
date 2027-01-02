@@ -110,7 +110,7 @@ public final class Main {
                         .write(row.created()).write(row.active()).write(row.quantity()).write(row.comment()).write(row.ratio());
                 sheet.endRow();
                 if (merged && i % 10 == 0) {
-                    sheet.mergeCells(i + 1, 1, i + 1, 2);
+                    sheet.mergeCells(i, 0, i, 1); // A:B of the row just written (0-based)
                 }
             }
         }

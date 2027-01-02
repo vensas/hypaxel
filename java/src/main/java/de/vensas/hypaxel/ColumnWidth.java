@@ -7,8 +7,8 @@ import java.util.OptionalDouble;
  * {@link SheetReader#columnWidths()}. A run is reported when the file gives it a width, hides it,
  * or both.
  *
- * @param firstColumn the 1-based first column of the run
- * @param lastColumn the 1-based last column of the run
+ * @param firstColumn the 0-based index of the first column of the run (A = 0)
+ * @param lastColumn the 0-based index of the last column of the run, inclusive
  * @param width the width in characters of the default font, as in {@link Column#width()}; empty
  *     when the file stores none, for example for hidden columns without a width
  * @param hidden whether the file sets the hidden flag

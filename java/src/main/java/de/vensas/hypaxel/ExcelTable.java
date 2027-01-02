@@ -14,11 +14,14 @@ import java.util.Objects;
  * texts exactly as written in the range's first row: Excel identifies table columns by those names
  * and repairs the file otherwise.
  *
+ * <p>Row and column indexes are 0-based and inclusive: cell A1 is row 0, column 0.
+ *
  * <pre>{@code
  * sheet.addRow("Product", "Units");
  * sheet.addRow("Widget", 3);
  * sheet.addRow("Gadget", 5);
- * sheet.addTable(ExcelTable.builder(1, 1, sheet.rowNumber(), 2).name("Orders").columns("Product", "Units").build());
+ * // A1:B3: rows 0 to 2, columns 0 to 1
+ * sheet.addTable(ExcelTable.builder(0, 0, sheet.rowCount() - 1, 1).name("Orders").columns("Product", "Units").build());
  * }</pre>
  */
 public final class ExcelTable {
@@ -54,27 +57,31 @@ public final class ExcelTable {
         totalsRow = builder.totalsRow;
     }
 
-    /** Returns a builder for a table over a range (1-based, inclusive) whose first row is the header. */
+    /**
+     * Returns a builder for a table over a range of 0-based, inclusive row and column indexes whose
+     * first row is the header. The range is validated when the table is added to a worksheet: rows
+     * must be within 0..1,048,575 and columns within 0..16,383.
+     */
     public static Builder builder(int firstRow, int firstColumn, int lastRow, int lastColumn) {
         return new Builder(firstRow, firstColumn, lastRow, lastColumn);
     }
 
-    /** Returns the first row of the range, 1-based. */
+    /** Returns the 0-based index of the first row of the range. */
     public int firstRow() {
         return firstRow;
     }
 
-    /** Returns the first column of the range, 1-based. */
+    /** Returns the 0-based index of the first column of the range. */
     public int firstColumn() {
         return firstColumn;
     }
 
-    /** Returns the last row of the range, 1-based and inclusive. */
+    /** Returns the 0-based index of the last row of the range, inclusive. */
     public int lastRow() {
         return lastRow;
     }
 
-    /** Returns the last column of the range, 1-based and inclusive. */
+    /** Returns the 0-based index of the last column of the range, inclusive. */
     public int lastColumn() {
         return lastColumn;
     }
@@ -159,7 +166,8 @@ public final class ExcelTable {
 
     /**
      * Returns the name, range and options, e.g. {@code Orders A1:C10 [Product, Units] TableStyleMedium2}. A range
-     * outside the worksheet, which {@link Worksheet#addTable} would reject, is shown as {@code R0C1:R2C2}.
+     * outside the worksheet, which {@link Worksheet#addTable} would reject, is shown with its 0-based
+     * indexes, as in {@code R-1C0:R2C1}.
      */
     @Override
     public String toString() {
@@ -179,7 +187,7 @@ public final class ExcelTable {
     }
 
     private static boolean inSheet(int row, int column) {
-        return row >= 1 && row <= XlsxWriter.MAX_ROWS && column >= 1 && column <= XlsxWriter.MAX_COLUMNS;
+        return row >= 0 && row < XlsxWriter.MAX_ROWS && column >= 0 && column < XlsxWriter.MAX_COLUMNS;
     }
 
     /** Builder for {@link ExcelTable}. */

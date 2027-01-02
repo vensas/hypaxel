@@ -27,7 +27,8 @@ import java.util.Objects;
  * try (XlsxReader reader = XlsxReader.open(Path.of("orders.xlsx"));
  *         SheetReader rows = reader.worksheet("Orders")) {
  *     for (Row row = rows.nextRow(); row != null; row = rows.nextRow()) {
- *         System.out.println(row.number() + ": " + row.getString(0) + " " + row.getNumber(2)); // columns A and C
+ *         // 0-based positions: row.index() 0 is Excel's row 1, column 0 is A and 2 is C
+ *         System.out.println(row.index() + ": " + row.getString(0) + " " + row.getNumber(2));
  *     }
  * }
  * }</pre>
