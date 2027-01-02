@@ -67,6 +67,12 @@ Python, Node.js, .NET, Java, Go and PHP).
   objects (`values`, `rowNumber`, `outlineLevel`, `hidden`, `collapsed`, `height`) that keep their
   properties after `toArray()`; `SheetRows` is generic over the row type. Plain rows stay arrays,
   with no measurable change in speed.
+- **Python, Node.js and browsers: 1-based column access when reading**
+  ([#114](https://github.com/vensas/hypaxel/issues/114)). Rows with their properties read a value
+  by 1-based column, as the Rust, .NET, Go and Java readers do, so the same column number reads
+  the same cell in every language: Python `Row.get(column)` (`None` if empty or out of range),
+  Node.js `ReadRow.get(column)` (`null`). `row[i]` and `values[i]` stay list indexes, column
+  `i + 1`.
 - **PHP: document properties** ([#13](https://github.com/vensas/hypaxel/issues/13),
   [#65](https://github.com/vensas/hypaxel/issues/65)). `Writer::setProperties(DocumentProperties)`
   writes the core properties (title, subject, author, keywords, description, category, status,
