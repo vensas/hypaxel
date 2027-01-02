@@ -788,43 +788,49 @@ func (r *Row) Index() int { return r.index }
 // Len returns the number of cells with a value.
 func (r *Row) Len() int { return len(r.cells) }
 
-// LastColumn returns the 1-based column of the last cell with a value.
-func (r *Row) LastColumn() int {
+// Width returns the number of columns up to and including the last cell with a value, 0 for a
+// row without values. It is the length of the slice that [Row.AppendValues] appends.
+func (r *Row) Width() int {
 	if len(r.cells) == 0 {
 		return 0
 	}
 	return int(r.cells[len(r.cells)-1].column)
 }
 
-// Cell returns the 1-based column and the value of the i-th cell with a value, 0 <= i < Len.
+// Cell returns the 0-based column index (A = 0) and the value of the i-th cell with a value,
+// 0 <= i < Len.
 func (r *Row) Cell(i int) (column int, v Value) {
 	c := &r.cells[i]
-	return int(c.column), r.value(c)
+	return int(c.column) - 1, r.value(c)
 }
 
-// Cells returns an iterator over the 1-based column and the value of each cell with a value,
-// in column order.
+// Cells returns an iterator over the 0-based column index (A = 0) and the value of each cell
+// with a value, in column order, so that row.Get(column) returns the same value.
 func (r *Row) Cells() iter.Seq2[int, Value] {
 	return func(yield func(int, Value) bool) {
 		for i := range r.cells {
-			if !yield(int(r.cells[i].column), r.value(&r.cells[i])) {
+			if !yield(int(r.cells[i].column)-1, r.value(&r.cells[i])) {
 				return
 			}
 		}
 	}
 }
 
-// Get returns the value in a 1-based column, or an empty Value.
+// Get returns the value at a 0-based column index (A = 0), or an empty Value if the cell has
+// no value or the index is negative or beyond the last column.
 func (r *Row) Get(column int) Value {
-	i, found := slices.BinarySearchFunc(r.cells, column, func(c rawCell, column int) int { return int(c.column) - column })
+	if column < 0 || column >= MaxColumns {
+		return Value{}
+	}
+	i, found := slices.BinarySearchFunc(r.cells, column+1, func(c rawCell, column int) int { return int(c.column) - column })
 	if !found {
 		return Value{}
 	}
 	return r.value(&r.cells[i])
 }
 
-// AppendValues appends the values of columns 1 to LastColumn to dst, with empty Values for the
-// gaps, and returns the extended slice.
+// AppendValues appends [Row.Width] values to dst, entry i holding the value at column index i
+// (A = 0) and empty Values filling the gaps, and returns the extended slice.
 func (r *Row) AppendValues(dst []Value) []Value {
 	column := uint32(1)
 	for i := range r.cells {

@@ -95,7 +95,7 @@ func ExampleReader() {
 		row := rows.Row()
 		sep := ""
 		for column, v := range row.Cells() {
-			fmt.Printf("%s%s=%s (%s)", sep, hypaxel.CellRef(row.Index(), column), v, v.Kind())
+			fmt.Printf("%s%s=%s (%s)", sep, hypaxel.CellRef(row.Index(), column+1), v, v.Kind())
 			sep = " "
 		}
 		fmt.Println()
@@ -134,7 +134,7 @@ func ExampleRows_All() {
 		if err != nil {
 			panic(err)
 		}
-		if n, ok := row.Get(1).Float(); ok {
+		if n, ok := row.Get(0).Float(); ok {
 			total += n
 		}
 	}

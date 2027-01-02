@@ -98,7 +98,7 @@ func appendWorkbookRels(x []byte, sheetCount int, sharedStrings bool) []byte {
 	return append(x, "</Relationships>"...)
 }
 
-func appendContentTypes(x []byte, sheetCount, tableCount int, sharedStrings bool) []byte {
+func appendContentTypes(x []byte, sheetCount, tableCount int, sharedStrings bool, props propertyParts) []byte {
 	const spreadsheet = `ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.`
 	x = append(x, xmlDeclaration...)
 	x = append(x, `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">`...)
@@ -119,6 +119,15 @@ func appendContentTypes(x []byte, sheetCount, tableCount int, sharedStrings bool
 	if sharedStrings {
 		x = append(x, `<Override PartName="/xl/sharedStrings.xml" `+spreadsheet+`sharedStrings+xml"/>`...)
 	}
+	if props.core {
+		x = append(x, `<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>`...)
+	}
+	if props.extended {
+		x = append(x, `<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>`...)
+	}
+	if props.custom {
+		x = append(x, `<Override PartName="/docProps/custom.xml" ContentType="application/vnd.openxmlformats-officedocument.custom-properties+xml"/>`...)
+	}
 	return append(x, "</Types>"...)
 }
 
@@ -135,9 +144,30 @@ func appendSheetRels(x []byte, tables []tableMeta) []byte {
 	return append(x, "</Relationships>"...)
 }
 
-func appendRootRels(x []byte) []byte {
+func appendRootRels(x []byte, props propertyParts) []byte {
 	x = append(x, xmlDeclaration...)
-	return append(x, `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`...)
+	x = append(x, `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>`...)
+	id := uint64(1)
+	for _, part := range [3]struct {
+		present      bool
+		kind, target string
+	}{
+		{props.core, "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties", "docProps/core.xml"},
+		{props.extended, "http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties", "docProps/app.xml"},
+		{props.custom, "http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties", "docProps/custom.xml"},
+	} {
+		if part.present {
+			id++
+			x = append(x, `<Relationship Id="rId`...)
+			x = appendUint(x, id)
+			x = append(x, `" Type="`...)
+			x = append(x, part.kind...)
+			x = append(x, `" Target="`...)
+			x = append(x, part.target...)
+			x = append(x, `"/>`...)
+		}
+	}
+	return append(x, "</Relationships>"...)
 }
 
 type sharedStrings struct {

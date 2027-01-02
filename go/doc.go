@@ -45,7 +45,7 @@
 //	for rows.Next() {
 //		row := rows.Row()
 //		for column, v := range row.Cells() {
-//			fmt.Println(hypaxel.CellRef(row.Index(), column), v)
+//			fmt.Println(hypaxel.CellRef(row.Index(), column+1), v) // column is 0-based (A = 0)
 //		}
 //	}
 //	return rows.Err()

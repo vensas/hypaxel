@@ -125,8 +125,8 @@ func TestReadBackTablesRowPropertiesAndLayout(t *testing.T) {
 	if !ok1 || !ok2 || !ok3 || second != 40 || first <= third || third <= 0 {
 		t.Errorf("fitted widths: %v %v %v", first, second, third)
 	}
-	if row := mustNext(t, rows); row.Get(1).Text() != "a rather long piece of text" {
-		t.Errorf("first row after Layout: %v", row.Get(1))
+	if row := mustNext(t, rows); row.Get(0).Text() != "a rather long piece of text" {
+		t.Errorf("first row after Layout: %v", row.Get(0))
 	}
 }
 
@@ -305,9 +305,9 @@ func TestReadMalformedTablesAndLayout(t *testing.T) {
 }
 
 type emptyRowProps struct {
-	index, cells, lastColumn, level int
-	hidden                          bool
-	height                          float64
+	index, cells, width, level int
+	hidden                     bool
+	height                     float64
 }
 
 func readRowProps(t *testing.T, data []byte, sheet string, opts ...ReadOption) []emptyRowProps {
@@ -318,9 +318,9 @@ func readRowProps(t *testing.T, data []byte, sheet string, opts ...ReadOption) [
 	for rows.Next() {
 		row := rows.Row()
 		height, _ := row.Height()
-		seen = append(seen, emptyRowProps{row.Index(), row.Len(), row.LastColumn(), row.OutlineLevel(), row.Hidden(), height})
-		if got := len(row.AppendValues(nil)); got != row.LastColumn() {
-			t.Fatalf("row %d: %d values, last column %d", row.Index(), got, row.LastColumn())
+		seen = append(seen, emptyRowProps{row.Index(), row.Len(), row.Width(), row.OutlineLevel(), row.Hidden(), height})
+		if got := len(row.AppendValues(nil)); got != row.Width() {
+			t.Fatalf("row %d: %d values, width %d", row.Index(), got, row.Width())
 		}
 	}
 	noErr(t, rows.Err())
@@ -339,16 +339,16 @@ func TestReadReturnsRowsWithoutValuesOnRequest(t *testing.T) {
 		noErr(t, s.BeginRow(RowOptions{OutlineLevel: 1, Hidden: true}))
 		noErr(t, s.EndRow())
 	})
-	valued := []emptyRowProps{{index: 1, cells: 1, lastColumn: 1}, {index: 5, cells: 1, lastColumn: 1}}
+	valued := []emptyRowProps{{index: 1, cells: 1, width: 1}, {index: 5, cells: 1, width: 1}}
 	for _, opts := range [][]ReadOption{nil, {WithEmptyRows(false)}} {
 		if got := readRowProps(t, data, "Data", opts...); !reflect.DeepEqual(got, valued) {
 			t.Fatalf("default: %+v", got)
 		}
 	}
 	want := []emptyRowProps{
-		{index: 1, cells: 1, lastColumn: 1},
+		{index: 1, cells: 1, width: 1},
 		{index: 2, height: 40},
-		{index: 5, cells: 1, lastColumn: 1},
+		{index: 5, cells: 1, width: 1},
 		{index: 6, level: 1, hidden: true},
 	}
 	if got := readRowProps(t, data, "Data", WithEmptyRows(true)); !reflect.DeepEqual(got, want) {
@@ -359,7 +359,7 @@ func TestReadReturnsRowsWithoutValuesOnRequest(t *testing.T) {
 	want = []emptyRowProps{
 		{index: 2, height: 30},
 		{index: 3, hidden: true},
-		{index: 4, cells: 1, lastColumn: 1},
+		{index: 4, cells: 1, width: 1},
 		{index: 9},
 	}
 	if got := readRowProps(t, other, "S", WithEmptyRows(true)); !reflect.DeepEqual(got, want) {
@@ -608,7 +608,7 @@ func TestReadTableWithTotalsRowSavedByExcel(t *testing.T) {
 	if count != 1002 {
 		t.Errorf("rows: got %d, want 1002", count)
 	}
-	want := []string{"1=Total", "5=21.085", "6=33.736", "8=99696", "10=34500", "11=1000"}
+	want := []string{"0=Total", "4=21.085", "5=33.736", "7=99696", "9=34500", "10=1000"}
 	if !reflect.DeepEqual(totals, want) {
 		t.Errorf("totals row:\n got %v\nwant %v", totals, want)
 	}
@@ -674,7 +674,7 @@ func TestReadTableDownloadedFromGoogleSheets(t *testing.T) {
 			t.Errorf("row %d: height %v, %v", row.Index(), height, hasHeight)
 		}
 		if row.Index() == 2 {
-			if got, ok := row.Get(7).Float(); !ok || got != 250 {
+			if got, ok := row.Get(6).Float(); !ok || got != 250 {
 				t.Errorf("G2: got %v, %v, want the number 250", got, ok)
 			}
 		}
@@ -690,7 +690,7 @@ func TestReadTableDownloadedFromGoogleSheets(t *testing.T) {
 	if count != 903 {
 		t.Errorf("rows: got %d, want 903", count)
 	}
-	want := []string{"1=Total", "5=21.20421754", "6=33.92674806", "8=90058", "10=31060", "11=901"}
+	want := []string{"0=Total", "4=21.20421754", "5=33.92674806", "7=90058", "9=31060", "10=901"}
 	if !reflect.DeepEqual(totals, want) {
 		t.Errorf("totals row:\n got %v\nwant %v", totals, want)
 	}
@@ -897,13 +897,13 @@ func TestReadSheetExportedByNumbers(t *testing.T) {
 	}
 	want := []row{
 		{1, 311.6, ""},
-		{2, 27.65, "1:s=Table 1"},
-		{3, 20.25, "2:s=Category A 3:s=Category B"},
-		{4, 20.25, "1:s=Item 1 2:n=5 3:n=7"},
-		{5, 20.05, "1:s=Item 2 2:n=10 3:n=8"},
-		{6, 20.05, "1:s=Item 3 2:n=9 3:n=15"},
-		{7, 20.05, "1:s=Item 4 2:n=7 3:n=12"},
-		{8, 20.05, "1:s=Item 5 2:n=16 3:n=21"},
+		{2, 27.65, "0:s=Table 1"},
+		{3, 20.25, "1:s=Category A 2:s=Category B"},
+		{4, 20.25, "0:s=Item 1 1:n=5 2:n=7"},
+		{5, 20.05, "0:s=Item 2 1:n=10 2:n=8"},
+		{6, 20.05, "0:s=Item 3 1:n=9 2:n=15"},
+		{7, 20.05, "0:s=Item 4 1:n=7 2:n=12"},
+		{8, 20.05, "0:s=Item 5 1:n=16 2:n=21"},
 	}
 	var got []row
 	for rows.Next() {

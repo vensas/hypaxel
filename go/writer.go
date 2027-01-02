@@ -100,6 +100,7 @@ type Writer struct {
 	rowRef       [8]byte
 	rowRefLen    int
 	usesFormulas bool
+	properties   *DocumentProperties
 	closed       bool
 	err          error
 	scratch      [40]byte
@@ -472,6 +473,36 @@ func (w *Writer) Err() error {
 	return w.err
 }
 
+// SetProperties sets the document properties written when the workbook is closed: the title,
+// author, company, custom properties and the others in [DocumentProperties]. It can be called
+// at any time before [Writer.Close]; a later call replaces the properties of an earlier one, and
+// properties with no field set remove them. Only the parts in use are written, and none without
+// properties.
+//
+// It returns [ErrInvalidArgument] for text that is not valid UTF-8 or holds a control character
+// XML cannot hold (anything below U+0020 but tab, line feed and carriage return, and U+FFFE and
+// U+FFFF), for custom property names that are empty, longer than 255 characters or repeated
+// (ignoring case), for custom values that are not a string, number, bool or time.Time, for
+// numbers that are not finite and for dates outside the years 1 to 9999. The Writer stays
+// usable after such an error.
+func (w *Writer) SetProperties(properties DocumentProperties) error {
+	if w.closed {
+		return ErrClosed
+	}
+	if w.err != nil {
+		return w.err
+	}
+	n, err := properties.normalized()
+	if err != nil {
+		return err
+	}
+	w.properties = nil
+	if !n.IsZero() {
+		w.properties = &n
+	}
+	return nil
+}
+
 // Flush writes everything produced so far to the destination, including rows still held in
 // the compressor. Calling it often costs compression ratio; it is not needed for normal use.
 // Rows held back for [AutoFit] stay held back until the sample is complete.
@@ -550,10 +581,22 @@ func (w *Writer) Close() error {
 	w.writePart("xl/_rels/workbook.xml.rels", func(x []byte) []byte {
 		return appendWorkbookRels(x, len(w.sheets), shared)
 	})
+	props := w.properties.parts()
+	if props.core {
+		w.writePart("docProps/core.xml", w.properties.appendCore)
+	}
+	if props.extended {
+		w.writePart("docProps/app.xml", w.properties.appendExtended)
+	}
+	if props.custom {
+		w.writePart("docProps/custom.xml", w.properties.appendCustom)
+	}
 	w.writePart("[Content_Types].xml", func(x []byte) []byte {
-		return appendContentTypes(x, len(w.sheets), w.tableCount, shared)
+		return appendContentTypes(x, len(w.sheets), w.tableCount, shared, props)
 	})
-	w.writePart("_rels/.rels", appendRootRels)
+	w.writePart("_rels/.rels", func(x []byte) []byte {
+		return appendRootRels(x, props)
+	})
 	w.zip.finish()
 	w.drain()
 	return w.err
