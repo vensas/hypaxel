@@ -798,7 +798,7 @@ mod tests {
         let out = batch(bytes);
         let mut c = Cursor { data: &out, pos: 0 };
         assert_eq!((c.u8(), c.u8(), c.u8(), c.u32()), (TAG_LAYOUT, 1, 2, 1));
-        assert_eq!((c.u32(), c.u32(), c.f64(), c.u8()), (1, 1, 12.5, 0));
+        assert_eq!((c.u32(), c.u32(), c.f64(), c.u8()), (1, 1, 12.5, COLUMN_VISIBLE));
         assert_eq!((c.u8(), c.u32(), c.u32()), (TAG_ROW, 1, 1));
         assert_eq!((c.u8(), c.str()), (TAG_STRING, "Name".to_string()));
         assert_eq!((c.u8(), c.u8(), c.f64()), (TAG_ROW_PROPS, 2 | PROP_HIDDEN | PROP_COLLAPSED | PROP_HEIGHT, 20.5));
