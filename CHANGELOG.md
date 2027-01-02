@@ -18,6 +18,14 @@ Python, Node.js, .NET, Java, Go and PHP).
   reads all three kinds from any producer; missing parts and empty elements read as `None`.
   `PropertyDate` is a UTC time to the second, with `chrono` conversions behind the `chrono`
   feature. Output validates against the Open XML SDK and is read back by LibreOffice and openpyxl.
+- **PHP: document properties** ([#13](https://github.com/vensas/hypaxel/issues/13),
+  [#65](https://github.com/vensas/hypaxel/issues/65)). `Writer::setProperties(DocumentProperties)`
+  writes the core properties (title, subject, author, keywords, description, category, status,
+  last modified by, created, modified), the extended properties company, manager and application,
+  and custom properties of type text, number, boolean and date, in the same bytes as the Rust
+  core. `DocumentProperties` is immutable, with `withCustom()` and `customValue()`. Only the parts
+  in use are written: a workbook without properties is unchanged, and the current time is never
+  stamped. Invalid text, names, numbers and dates throw `InvalidArgumentException` when set.
 - **Node.js and browsers: merged ranges on read** ([#85](https://github.com/vensas/hypaxel/issues/85)).
   `Workbook.mergedRanges(sheet)` (name or 0-based index, the first sheet by default) returns a
   sheet's merged ranges as frozen `MergedRange` objects (`firstRow`, `firstColumn`, `lastRow`,

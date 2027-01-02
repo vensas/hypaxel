@@ -26,6 +26,9 @@ final class Workbook
     /** @var list<SheetInfo> */
     public array $sheets = [];
 
+    /** @var array<string, string> XML of the document properties parts in use, by part name */
+    public array $propertyParts = [];
+
     public function __construct(
         public readonly ZipStream $zip,
         public readonly Options $options,

@@ -15,6 +15,22 @@ final class Parts
     private const PACKAGE_REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
     private const CONTENT = 'application/vnd.openxmlformats-officedocument.spreadsheetml.';
 
+    /** Content type and root relationship type of each document properties part. */
+    private const PROPERTY_PARTS = [
+        PropertyParts::CORE => [
+            'application/vnd.openxmlformats-package.core-properties+xml',
+            self::PACKAGE_REL . '/metadata/core-properties',
+        ],
+        PropertyParts::EXTENDED => [
+            'application/vnd.openxmlformats-officedocument.extended-properties+xml',
+            self::REL . '/extended-properties',
+        ],
+        PropertyParts::CUSTOM => [
+            'application/vnd.openxmlformats-officedocument.custom-properties+xml',
+            self::REL . '/custom-properties',
+        ],
+    ];
+
     /**
      * @param list<SheetInfo> $sheets
      */
@@ -69,7 +85,10 @@ final class Parts
         return $x . '</Relationships>';
     }
 
-    public static function contentTypes(int $sheetCount, int $tableCount, bool $sharedStrings): string
+    /**
+     * @param list<string> $propertyParts names of the document properties parts in use, in the order core, extended, custom
+     */
+    public static function contentTypes(int $sheetCount, int $tableCount, bool $sharedStrings, array $propertyParts = []): string
     {
         $x = Xml::DECLARATION . '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
             . '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
@@ -84,6 +103,9 @@ final class Parts
         }
         if ($sharedStrings) {
             $x .= '<Override PartName="/xl/sharedStrings.xml" ContentType="' . self::CONTENT . 'sharedStrings+xml"/>';
+        }
+        foreach ($propertyParts as $part) {
+            $x .= '<Override PartName="/' . $part . '" ContentType="' . self::PROPERTY_PARTS[$part][0] . '"/>';
         }
 
         return $x . '</Types>';
@@ -102,9 +124,17 @@ final class Parts
         return $x . '</Relationships>';
     }
 
-    public static function rootRels(): string
+    /**
+     * @param list<string> $propertyParts names of the document properties parts in use, in the order core, extended, custom
+     */
+    public static function rootRels(array $propertyParts = []): string
     {
-        return Xml::DECLARATION . '<Relationships xmlns="' . self::PACKAGE_REL . '"><Relationship Id="rId1" Type="'
-            . self::REL . '/officeDocument" Target="xl/workbook.xml"/></Relationships>';
+        $x = Xml::DECLARATION . '<Relationships xmlns="' . self::PACKAGE_REL . '"><Relationship Id="rId1" Type="'
+            . self::REL . '/officeDocument" Target="xl/workbook.xml"/>';
+        foreach ($propertyParts as $i => $part) {
+            $x .= '<Relationship Id="rId' . ($i + 2) . '" Type="' . self::PROPERTY_PARTS[$part][1] . '" Target="' . $part . '"/>';
+        }
+
+        return $x . '</Relationships>';
     }
 }
