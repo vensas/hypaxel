@@ -22,12 +22,12 @@ public class XlsxReaderTests
 
     private static XlsxReader Reader(byte[] bytes, XlsxReaderOptions? options = null) => new(new MemoryStream(bytes), options);
 
-    /// <summary>Every row of a sheet as (row number, cells as text), dates in ISO 8601.</summary>
-    internal static List<(int Number, string Values)> Dump(byte[] bytes, string sheet)
+    /// <summary>Every row of a sheet as (0-based row index, cells as text), dates in ISO 8601.</summary>
+    internal static List<(int Index, string Values)> Dump(byte[] bytes, string sheet)
     {
         using var reader = Reader(bytes);
         using var rows = reader.OpenWorksheet(sheet);
-        return rows.Select(row => (row.Number, J(row.GetValues().Select(v => v.ToString()).ToArray()))).ToList();
+        return rows.Select(row => (row.Index, J(row.GetValues().Select(v => v.ToString()).ToArray()))).ToList();
     }
 
     internal static string J(params string[] values) => string.Join("|", values);
@@ -95,7 +95,7 @@ public class XlsxReaderTests
 
         Assert.True(rows.Read());
         var row = rows.Row;
-        Assert.Equal(1, row.Number);
+        Assert.Equal(0, row.Index);
         Assert.Equal(ExcelValue.FromString("text"), row[0]);
         Assert.Equal(ExcelValue.FromNumber(42), row[1]);
         Assert.Equal(ExcelValue.FromNumber(-1_234_567_890_123), row[2]);
@@ -153,7 +153,7 @@ public class XlsxReaderTests
         // A formula without a cached value and a styled blank have no value; "" is a string.
         Assert.True(rows.Read());
         row = rows.Row;
-        Assert.Equal(4, row.Number);
+        Assert.Equal(3, row.Index);
         Assert.Equal([new XlsxCell(2, ExcelValue.FromString(""), storage == StringStorage.SharedStrings ? row.Cells[0].SharedStringIndex : -1)], row.Cells.ToArray());
 
         Assert.False(rows.Read());
@@ -230,8 +230,8 @@ public class XlsxReaderTests
         Assert.Equal(SheetVisibility.Visible, reader.Sheets[0].Visibility);
         Assert.Equal(SheetKind.Worksheet, reader.Sheets[0].Kind);
 
-        Assert.Equal([(1, J("c", "3"))], Dump(bytes, "q&a <1>"));
-        Assert.Equal([(1, J("b", "2"))], Dump(bytes, "Secret"));
+        Assert.Equal([(0, J("c", "3"))], Dump(bytes, "q&a <1>"));
+        Assert.Equal([(0, J("b", "2"))], Dump(bytes, "Secret"));
         var missing = Assert.Throws<KeyNotFoundException>(() => reader.OpenWorksheet("Missing"));
         Assert.Contains("'First'", missing.Message);
         Assert.Throws<ArgumentOutOfRangeException>(() => reader.OpenWorksheet(3));
@@ -276,27 +276,27 @@ public class XlsxReaderTests
     }
 
     [Fact]
-    public void SkipsMissingAndValuelessRowsAndReportsRowNumbers()
+    public void SkipsMissingAndValuelessRowsAndReportsRowIndexes()
     {
         var bytes = Write(w =>
         {
             var s = w.AddWorksheet("S");
             s.AddRow("first");
-            s.BeginRow(5, height: 30);
+            s.BeginRow(4, height: 30);
             s.EndRow();
-            s.BeginRow(1_000);
+            s.BeginRow(999);
             s.SkipCells(2);
             s.Write("C1000");
             s.EndRow();
-            s.BeginRow(CellReference.MaxRows);
+            s.BeginRow(CellReference.MaxRows - 1);
             s.SkipCells(CellReference.MaxColumns - 1);
             s.Write("last");
             s.EndRow();
         });
         using var reader = Reader(bytes);
         using var rows = reader.OpenWorksheet("S");
-        var seen = rows.Select(r => (r.Number, r.Width, r.GetValues().Length, r.Count)).ToList();
-        Assert.Equal([(1, 1, 1, 1), (1_000, 3, 3, 1), (CellReference.MaxRows, CellReference.MaxColumns, CellReference.MaxColumns, 1)], seen);
+        var seen = rows.Select(r => (r.Index, r.Width, r.GetValues().Length, r.Count)).ToList();
+        Assert.Equal([(0, 1, 1, 1), (999, 3, 3, 1), (CellReference.MaxRows - 1, CellReference.MaxColumns, CellReference.MaxColumns, 1)], seen);
     }
 
     [Fact]
@@ -311,7 +311,7 @@ public class XlsxReaderTests
         rows.Row.GetValues(buffer);
         Assert.Equal([ExcelValue.Empty, ExcelValue.FromNumber(2), ExcelValue.Empty, ExcelValue.FromString("d")], buffer);
         Assert.Equal(6, rows.Row.GetValues().Length);
-        Assert.Equal("2: B2=2 D2=d F2=6", rows.Row.ToString());
+        Assert.Equal("Row 1: B2=2 D2=d F2=6", rows.Row.ToString());
 
         // 0-based column indexes: the dense values, the indexer and the cells' columns agree.
         var row = rows.Row;
@@ -347,10 +347,10 @@ public class XlsxReaderTests
         var bytes = SingleSheet(sheet);
         Assert.Equal(
             [
-                (1, J("1", "ab", "FALSE")),
-                (3, J("1", "", "4")),
-                (4, J("Tokyo & ", "2024-05-01T08:30:00", "<cdata> & A", "line1\nline2", "#N/A", "1500")),
-                (5, J("7", "8", "not a date", "", "", "TRUE")),
+                (0, J("1", "ab", "FALSE")),
+                (2, J("1", "", "4")),
+                (3, J("Tokyo & ", "2024-05-01T08:30:00", "<cdata> & A", "line1\nline2", "#N/A", "1500")),
+                (4, J("7", "8", "not a date", "", "", "TRUE")),
             ],
             Dump(bytes, "S"));
     }
@@ -362,7 +362,7 @@ public class XlsxReaderTests
         const string sheet = """<worksheet><sheetData><row r="1"><c r="A1" s="1"><v>45413</v></c><c r="B1" s="2"><v>45413</v></c><c r="C1" s="3"><v>45413</v></c><c r="D1" s="99"><v>1</v></c></row></sheetData></worksheet>""";
         const string rels = """<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="/xl/styles.xml"/>""";
         var bytes = SingleSheet(sheet, rels, ("xl/styles.xml", styles));
-        Assert.Equal([(1, J("2024-05-01", "2024-05-01", "45413", "1"))], Dump(bytes, "S"));
+        Assert.Equal([(0, J("2024-05-01", "2024-05-01", "45413", "1"))], Dump(bytes, "S"));
     }
 
     [Fact]
@@ -412,14 +412,14 @@ public class XlsxReaderTests
         var badSst = RowsException(SingleSheet("""<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>7</v></c></row></sheetData></worksheet>"""));
         Assert.Equal(XlsxReadErrorKind.Malformed, badSst.Kind);
         Assert.Equal("xl/worksheets/sheet1.xml", badSst.Part);
-        Assert.Contains("Row 1", badSst.Message);
+        Assert.Contains("Row index 0", badSst.Message);
 
         Assert.Contains("invalid number \"1,5\"", RowsError(SingleSheet("""<worksheet><sheetData><row r="1"><c r="A1"><v>1,5</v></c></row></sheetData></worksheet>""")));
         Assert.Contains("invalid boolean", RowsError(SingleSheet("""<worksheet><sheetData><row r="1"><c r="A1" t="b"><v>yes</v></c></row></sheetData></worksheet>""")));
         Assert.Contains("invalid reference", RowsError(SingleSheet("""<worksheet><sheetData><row r="1"><c r="ABCD1"><v>1</v></c></row></sheetData></worksheet>""")));
         Assert.Contains("unknown type", RowsError(SingleSheet("""<worksheet><sheetData><row r="1"><c r="A1" t="x"><v>1</v></c></row></sheetData></worksheet>""")));
-        Assert.Contains("invalid row number", RowsError(SingleSheet("""<worksheet><sheetData><row r="x"><c r="A1"><v>1</v></c></row></sheetData></worksheet>""")));
-        Assert.Contains("outside 1..1048576", RowsError(SingleSheet("""<worksheet><sheetData><row r="1048577"><c r="A1"><v>1</v></c></row></sheetData></worksheet>""")));
+        Assert.Contains("invalid row reference", RowsError(SingleSheet("""<worksheet><sheetData><row r="x"><c r="A1"><v>1</v></c></row></sheetData></worksheet>""")));
+        Assert.Contains("r=\"1048577\", outside Excel's rows 1 to 1048576", RowsError(SingleSheet("""<worksheet><sheetData><row r="1048577"><c r="A1"><v>1</v></c></row></sheetData></worksheet>""")));
         Assert.Contains("DTD", RowsError(SingleSheet("""<!DOCTYPE lol [<!ENTITY a "aaaa">]><worksheet><sheetData/></worksheet>""")));
         Assert.Contains("Unexpected end", RowsError(SingleSheet("""<worksheet><sheetData><row r="1"><c r="A1"><v>1</v></c>""")));
 
@@ -454,7 +454,7 @@ public class XlsxReaderTests
             }
         }
 
-        Assert.Equal([(1, J("zip64", "64"))], Dump(stream.ToArray(), "S"));
+        Assert.Equal([(0, J("zip64", "64"))], Dump(stream.ToArray(), "S"));
     }
 
     [Fact]
@@ -495,7 +495,7 @@ public class XlsxReaderTests
             using (var rows = reader.OpenWorksheet("Orders"))
             {
                 Assert.True(rows.Read());
-                Assert.Equal("1: A1=Widget B1=12.5", rows.Row.ToString());
+                Assert.Equal("Row 0: A1=Widget B1=12.5", rows.Row.ToString());
             }
 
             File.Delete(path);
@@ -548,7 +548,7 @@ public class XlsxReaderTests
         var sum = 0.0;
         foreach (var row in rows)
         {
-            Assert.Equal(count + 1, row.Number);
+            Assert.Equal(count, row.Index);
             Assert.True(row.TryGetDouble(2, out var value));
             sum += value;
             count++;

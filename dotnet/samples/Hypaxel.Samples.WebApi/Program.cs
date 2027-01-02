@@ -26,16 +26,16 @@ app.MapGet("/report.xlsx", () => Results.Extensions.Excel(async (writer, ct) =>
 
     var sheet = writer.AddWorksheet("Summary", new WorksheetOptions { FrozenRows = 3 }.SetColumnWidths(18, 14, 14));
     await sheet.AddRowAsync([CellValue.From("Quarterly revenue", title)], ct);
-    sheet.MergeCells(1, 1, 1, 3);
+    sheet.MergeCells(0, 0, 0, 2); // A1:C1 (positions are 0-based)
     await sheet.EndRowAsync(ct); // blank row 2
     await sheet.AddRowAsync([CellValue.From("Region", header), CellValue.From("Revenue", header), CellValue.From("Share", header)], ct);
 
     string[] regions = ["North", "South", "East", "West"];
     foreach (var region in regions)
     {
-        var row = sheet.RowNumber + 1;
+        var revenue = CellReference.ToA1(sheet.RowCount, 1); // column B of the row written next, e.g. "B4"
         await sheet.AddRowAsync(
-            [region, CellValue.From(Random.Shared.Next(10_000, 99_999) * 1.01, money), CellValue.Formula($"B{row}/SUM(B$4:B${3 + regions.Length})")],
+            [region, CellValue.From(Random.Shared.Next(10_000, 99_999) * 1.01, money), CellValue.Formula($"{revenue}/SUM(B$4:B${3 + regions.Length})")],
             ct);
     }
 

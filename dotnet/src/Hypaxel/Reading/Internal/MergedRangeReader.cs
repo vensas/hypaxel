@@ -90,7 +90,7 @@ internal static class MergedRangeReader
         ranges.Add(range);
     }
 
-    /// <summary>Parses <c>A1:C3</c> or a single cell; a reversed range such as <c>C3:A1</c> is normalised.</summary>
+    /// <summary>Parses <c>A1:C3</c> or a single cell into 0-based indexes; a reversed range such as <c>C3:A1</c> is normalised.</summary>
     internal static bool TryParse(ReadOnlySpan<byte> raw, out MergedRange range)
     {
         range = default;
@@ -103,7 +103,8 @@ internal static class MergedRangeReader
             return false;
         }
 
-        range = new MergedRange(Math.Min(r1, r2), Math.Min(c1, c2), Math.Max(r1, r2), Math.Max(c1, c2));
+        // TryParseCell gives 1-based numbers; MergedRange holds 0-based indexes.
+        range = new MergedRange(Math.Min(r1, r2) - 1, Math.Min(c1, c2) - 1, Math.Max(r1, r2) - 1, Math.Max(c1, c2) - 1);
         return true;
     }
 }

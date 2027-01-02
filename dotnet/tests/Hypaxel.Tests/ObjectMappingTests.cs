@@ -56,7 +56,7 @@ public class ObjectMappingTests
         string[] expectedHeaders = ["Customer #", "Name", "Balance", "LastOrder", "Status", "Key", "Small", "Score"];
         for (var i = 0; i < expectedHeaders.Length; i++)
         {
-            Assert.Equal(expectedHeaders[i], wb.Value("Customers", CellReference.ToA1(1, i + 1)));
+            Assert.Equal(expectedHeaders[i], wb.Value("Customers", CellReference.ToA1(0, i)));
         }
 
         Assert.Null(wb.Value("Customers", "I1")); // [ExcelIgnore]

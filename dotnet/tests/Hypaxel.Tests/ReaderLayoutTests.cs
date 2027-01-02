@@ -28,7 +28,7 @@ public class ReaderLayoutTests
     [Fact]
     public void ReadsBackTablesWrittenByHypaxel()
     {
-        var full = new ExcelTable(1, 1, 3, 2)
+        var full = new ExcelTable(0, 0, 2, 1)
         {
             Name = "Orders",
             Columns = ["Product <&>", "Line\nbreak"],
@@ -46,8 +46,8 @@ public class ReaderLayoutTests
             sheet.AddRow("Widget", 3);
             sheet.AddRow("Gadget", 5);
             sheet.AddTable(full);
-            sheet.AddTable(new ExcelTable(1, 4, 3, 5) { ShowHeaderRow = false });
-            sheet.AddTable(new ExcelTable(5, 1, 6, 1) { Columns = ["Only"], Style = TableStyle.None });
+            sheet.AddTable(new ExcelTable(0, 3, 2, 4) { ShowHeaderRow = false });
+            sheet.AddTable(new ExcelTable(4, 0, 5, 0) { Columns = ["Only"], Style = TableStyle.None });
             w.AddWorksheet("Plain").AddRow(1);
         });
 
@@ -61,7 +61,7 @@ public class ReaderLayoutTests
         Assert.Equal(first, reader.GetTables("data")[0]);
 
         var second = tables[1];
-        Assert.Equal((1, 4, 3, 5), (second.FirstRow, second.FirstColumn, second.LastRow, second.LastColumn));
+        Assert.Equal((0, 3, 2, 4), (second.FirstRow, second.FirstColumn, second.LastRow, second.LastColumn));
         Assert.Equal("Table2", second.Name);
         Assert.Equal(["Column1", "Column2"], second.Columns);
         Assert.Equal(TableStyle.Default, second.Style);
@@ -90,7 +90,7 @@ public class ReaderLayoutTests
             var sheet = w.AddWorksheet("Data");
             sheet.AddRow("A", "B");
             sheet.AddRow(1, 2);
-            sheet.AddTable(new ExcelTable(1, 1, 2, 2) { Name = "T", Columns = ["A", "B"], Style = TableStyle.Light(21) });
+            sheet.AddTable(new ExcelTable(0, 0, 1, 1) { Name = "T", Columns = ["A", "B"], Style = TableStyle.Light(21) });
         });
         using var reader = Reader(bytes);
         var table = Assert.Single(reader.GetTables(0));
@@ -114,7 +114,7 @@ public class ReaderLayoutTests
         {
             var options = new WorksheetOptions { RowOutlineLevels = 2, OutlineSummaryAbove = true }
                 .SetColumnWidths(12.5, 30)
-                .SetColumn(4, ColumnDefinition.WithWidth(7) with { Hidden = true });
+                .SetColumn(3, ColumnDefinition.WithWidth(7) with { Hidden = true });
             var sheet = w.AddWorksheet("Grouped", options);
             sheet.BeginRow(new RowOptions { Collapsed = true, Height = 24.5 });
             sheet.AddRow("North", 300);
@@ -133,20 +133,20 @@ public class ReaderLayoutTests
         Assert.True(rows.OutlineSummaryAbove);
         Assert.Equal(2, rows.RowOutlineLevels);
         Assert.Equal(
-            [new ColumnWidth(1, 1, 12.5), new ColumnWidth(2, 2, 30), new ColumnWidth(4, 4, 7, Hidden: true)],
+            [new ColumnWidth(0, 0, 12.5), new ColumnWidth(1, 1, 30), new ColumnWidth(3, 3, 7, Hidden: true)],
             rows.ColumnWidths);
-        Assert.Equal((false, false, true, false), (rows.IsColumnHidden(2), rows.IsColumnHidden(3), rows.IsColumnHidden(4), rows.IsColumnHidden(0)));
-        Assert.Equal(30, rows.GetColumnWidth(2));
-        Assert.Null(rows.GetColumnWidth(3));
-        Assert.Null(rows.GetColumnWidth(0));
+        Assert.Equal((false, false, true, false), (rows.IsColumnHidden(1), rows.IsColumnHidden(2), rows.IsColumnHidden(3), rows.IsColumnHidden(-1)));
+        Assert.Equal(30, rows.GetColumnWidth(1));
+        Assert.Null(rows.GetColumnWidth(2));
+        Assert.Null(rows.GetColumnWidth(-1));
 
-        var seen = rows.Select(r => (r.Number, r.OutlineLevel, r.Hidden, r.Collapsed, r.Height)).ToList();
+        var seen = rows.Select(r => (r.Index, r.OutlineLevel, r.Hidden, r.Collapsed, r.Height)).ToList();
         Assert.Equal(
             [
-                (1, 0, false, true, 24.5),
-                (2, 1, true, false, null),
-                (3, 2, false, false, null),
-                (5, 0, false, false, (double?)null),
+                (0, 0, false, true, 24.5),
+                (1, 1, true, false, null),
+                (2, 2, false, false, null),
+                (4, 0, false, false, (double?)null),
             ],
             seen);
         Assert.Equal(3, rows.ColumnWidths.Count);
@@ -166,7 +166,7 @@ public class ReaderLayoutTests
     {
         var bytes = Write(w =>
         {
-            var sheet = w.AddWorksheet("Fit", new WorksheetOptions().AutoFitColumns().SetColumn(2, ColumnDefinition.WithWidth(40)));
+            var sheet = w.AddWorksheet("Fit", new WorksheetOptions().AutoFitColumns().SetColumn(1, ColumnDefinition.WithWidth(40)));
             sheet.AddRow("a rather long piece of text", "x", "short");
             sheet.AddRow("b", "y", "z");
         });
@@ -174,10 +174,10 @@ public class ReaderLayoutTests
         using var reader = Reader(bytes);
         using var rows = reader.OpenWorksheet(0);
         var widths = rows.ColumnWidths;
-        Assert.Equal([1, 2, 3], widths.Select(c => c.FirstColumn));
-        Assert.Equal(40, rows.GetColumnWidth(2));
-        Assert.True(rows.GetColumnWidth(1) > rows.GetColumnWidth(3));
-        Assert.True(rows.GetColumnWidth(3) > 0);
+        Assert.Equal([0, 1, 2], widths.Select(c => c.FirstColumn));
+        Assert.Equal(40, rows.GetColumnWidth(1));
+        Assert.True(rows.GetColumnWidth(0) > rows.GetColumnWidth(2));
+        Assert.True(rows.GetColumnWidth(2) > 0);
         Assert.Equal(2, rows.Count());
     }
 
@@ -214,22 +214,26 @@ public class ReaderLayoutTests
         Assert.True(rows.OutlineSummaryAbove);
         Assert.Equal(7, rows.RowOutlineLevels);
         Assert.Equal(
-            [new ColumnWidth(1, 16384, 9.5), new ColumnWidth(2, 3, 20), new ColumnWidth(4, 4, null, Hidden: true), new ColumnWidth(5, 16384, 10, Hidden: true)],
+            [new ColumnWidth(0, 16383, 9.5), new ColumnWidth(1, 2, 20), new ColumnWidth(3, 3, null, Hidden: true), new ColumnWidth(4, 16383, 10, Hidden: true)],
             rows.ColumnWidths);
-        Assert.False(rows.IsColumnHidden(9));
+        Assert.False(rows.IsColumnHidden(8));
         Assert.True(rows.ColumnWidths[2].Hidden);
-        Assert.Equal(9.5, rows.GetColumnWidth(3));
-        Assert.Equal(9.5, rows.GetColumnWidth(16384));
-        Assert.Null(rows.GetColumnWidth(16385));
+        Assert.Equal(9.5, rows.GetColumnWidth(0));
+        Assert.Equal(9.5, rows.GetColumnWidth(2));
+        Assert.Equal(9.5, rows.GetColumnWidth(16383));
+        Assert.Null(rows.GetColumnWidth(16384));
+        Assert.Null(rows.GetColumnWidth(-1));
+        Assert.False(rows.IsColumnHidden(16384));
+        Assert.True(rows.IsColumnVisible(16384));
 
         Assert.Equal(
             [
-                (1, 0, false, false, 18.75),
-                (2, 7, true, true, 30),
-                (3, 0, false, false, null),
-                (5, 4, false, false, (double?)null),
+                (0, 0, false, false, 18.75),
+                (1, 7, true, true, 30),
+                (2, 0, false, false, null),
+                (4, 4, false, false, (double?)null),
             ],
-            rows.Select(r => (r.Number, r.OutlineLevel, r.Hidden, r.Collapsed, r.Height)).ToList());
+            rows.Select(r => (r.Index, r.OutlineLevel, r.Hidden, r.Collapsed, r.Height)).ToList());
     }
 
     [Fact]
@@ -240,7 +244,7 @@ public class ReaderLayoutTests
         {
             using var rows = reader.OpenWorksheet(0);
             Assert.False(rows.Read());
-            Assert.Equal(3, rows.GetColumnWidth(1));
+            Assert.Equal(3, rows.GetColumnWidth(0));
         }
 
         using (var reader = Reader(SingleSheet($"""<worksheet xmlns="{Main}"><cols><col min="1" max="1" width="3"/>""")))
@@ -286,7 +290,7 @@ public class ReaderLayoutTests
         var first = tables[2];
         Assert.True(first.HasTotalsRow);
         Assert.Equal("Sales_2024", first.Name);
-        Assert.Equal((2, 2, 10, 4), (first.FirstRow, first.FirstColumn, first.LastRow, first.LastColumn));
+        Assert.Equal((1, 1, 9, 3), (first.FirstRow, first.FirstColumn, first.LastRow, first.LastColumn));
         Assert.Equal(["Region & \nCountry", "Net", "Größe _x0041_"], first.Columns);
         Assert.Equal(TableStyle.Custom("My Custom Style"), first.Style);
         Assert.True(first.ShowHeaderRow);
@@ -299,7 +303,7 @@ public class ReaderLayoutTests
         var second = tables[0];
         Assert.False(second.HasTotalsRow);
         Assert.Equal("OnlyName", second.Name);
-        Assert.Equal((1, 1, 1, 1), (second.FirstRow, second.FirstColumn, second.LastRow, second.LastColumn));
+        Assert.Equal((0, 0, 0, 0), (second.FirstRow, second.FirstColumn, second.LastRow, second.LastColumn));
         Assert.Equal([""], second.Columns);
         Assert.Equal(TableStyle.None, second.Style);
         Assert.False(second.ShowHeaderRow);
@@ -341,9 +345,9 @@ public class ReaderLayoutTests
     [Fact]
     public void ReadsBackCustomTableStyles()
     {
-        var custom = new ExcelTable(1, 1, 2, 1) { Name = "Branded", Columns = ["a"], Style = TableStyle.Custom("Brand <&> Ü") };
-        var builtIn = new ExcelTable(1, 3, 2, 3) { Name = "Plain", Columns = ["c"], Style = TableStyle.Medium(9) };
-        var lookalike = new ExcelTable(1, 5, 2, 5) { Name = "Lookalike", Columns = ["e"], Style = TableStyle.Custom("TableStyleMedium9") };
+        var custom = new ExcelTable(0, 0, 1, 0) { Name = "Branded", Columns = ["a"], Style = TableStyle.Custom("Brand <&> Ü") };
+        var builtIn = new ExcelTable(0, 2, 1, 2) { Name = "Plain", Columns = ["c"], Style = TableStyle.Medium(9) };
+        var lookalike = new ExcelTable(0, 4, 1, 4) { Name = "Lookalike", Columns = ["e"], Style = TableStyle.Custom("TableStyleMedium9") };
         var bytes = Write(w =>
         {
             var sheet = w.AddWorksheet("Data");
@@ -379,17 +383,17 @@ public class ReaderLayoutTests
         using var reader = Reader(SingleSheet(sheet));
         using var rows = reader.OpenWorksheet(0);
         Assert.Equal(
-            [new ColumnWidth(1, 1, 12), new ColumnWidth(2, 3, null, Hidden: true), new ColumnWidth(5, 5, null, Hidden: true)],
+            [new ColumnWidth(0, 0, 12), new ColumnWidth(1, 2, null, Hidden: true), new ColumnWidth(4, 4, null, Hidden: true)],
             rows.ColumnWidths);
+        Assert.True(rows.IsColumnHidden(1));
         Assert.True(rows.IsColumnHidden(2));
-        Assert.True(rows.IsColumnHidden(3));
-        Assert.False(rows.IsColumnHidden(4));
-        Assert.True(rows.IsColumnHidden(5));
-        Assert.False(rows.IsColumnHidden(6));
+        Assert.False(rows.IsColumnHidden(3));
+        Assert.True(rows.IsColumnHidden(4));
+        Assert.False(rows.IsColumnHidden(5));
+        Assert.Null(rows.GetColumnWidth(1));
         Assert.Null(rows.GetColumnWidth(2));
         Assert.Null(rows.GetColumnWidth(3));
-        Assert.Null(rows.GetColumnWidth(4));
-        Assert.Equal(12, rows.GetColumnWidth(1));
+        Assert.Equal(12, rows.GetColumnWidth(0));
     }
 
     [Fact]
@@ -410,9 +414,9 @@ public class ReaderLayoutTests
         using var reader = Reader(SingleSheet(sheet));
         using var rows = reader.OpenWorksheet(0);
         Assert.Equal([false, false, false, false, true], rows.ColumnWidths.Select(c => c.Visible));
-        Assert.Equal(0, rows.GetColumnWidth(1));
-        Assert.False(rows.IsColumnHidden(1));
-        Assert.Equal([false, false, false, false, true, true], Enumerable.Range(1, 6).Select(rows.IsColumnVisible));
+        Assert.Equal(0, rows.GetColumnWidth(0));
+        Assert.False(rows.IsColumnHidden(0));
+        Assert.Equal([false, false, false, false, true, true], Enumerable.Range(0, 6).Select(rows.IsColumnVisible));
     }
 
     [Theory]
@@ -670,16 +674,16 @@ public class ReaderLayoutTests
         var unread = reader.OpenWorksheet(0);
         unread.Dispose();
         Assert.Throws<ObjectDisposedException>(() => unread.ColumnWidths);
-        Assert.Throws<ObjectDisposedException>(() => unread.GetColumnWidth(1));
-        Assert.Throws<ObjectDisposedException>(() => unread.IsColumnHidden(1));
+        Assert.Throws<ObjectDisposedException>(() => unread.GetColumnWidth(0));
+        Assert.Throws<ObjectDisposedException>(() => unread.IsColumnHidden(0));
         Assert.Throws<ObjectDisposedException>(() => unread.OutlineSummaryAbove);
         Assert.Throws<ObjectDisposedException>(() => unread.RowOutlineLevels);
 
         var read = reader.OpenWorksheet(0);
         Assert.Single(read.ColumnWidths);
         read.Dispose();
-        Assert.Equal(9, read.GetColumnWidth(1));
-        Assert.True(read.IsColumnHidden(1));
+        Assert.Equal(9, read.GetColumnWidth(0));
+        Assert.True(read.IsColumnHidden(0));
 
         var streamed = reader.OpenWorksheet(0);
         Assert.True(streamed.Read());
@@ -712,7 +716,7 @@ public class ReaderLayoutTests
         Assert.Throws<ObjectDisposedException>(() => disposed.GetTables(0));
     }
 
-    private static List<(int Number, int Count, int Width, int Level, bool Hidden, bool Collapsed, double? Height)> RowsOf(byte[] bytes, bool includeEmptyRows)
+    private static List<(int Index, int Count, int Width, int Level, bool Hidden, bool Collapsed, double? Height)> RowsOf(byte[] bytes, bool includeEmptyRows)
     {
         using var reader = new XlsxReader(new MemoryStream(bytes), new XlsxReaderOptions { IncludeEmptyRows = includeEmptyRows });
         using var rows = reader.OpenWorksheet(0);
@@ -720,7 +724,7 @@ public class ReaderLayoutTests
         foreach (var row in rows)
         {
             Assert.Equal(row.Width, row.GetValues().Length);
-            seen.Add((row.Number, row.Count, row.Width, row.OutlineLevel, row.Hidden, row.Collapsed, row.Height));
+            seen.Add((row.Index, row.Count, row.Width, row.OutlineLevel, row.Hidden, row.Collapsed, row.Height));
         }
 
         return seen;
@@ -735,17 +739,17 @@ public class ReaderLayoutTests
             sheet.AddRow("first");
             sheet.BeginRow(new RowOptions { Height = 40 });
             sheet.EndRow();
-            sheet.BeginRow(5);
+            sheet.BeginRow(4);
             sheet.AddRow(5);
             sheet.BeginRow(new RowOptions { OutlineLevel = 1, Hidden = true });
             sheet.EndRow();
         });
 
         Assert.Equal(
-            [(1, 1, 1, 0, false, false, null), (5, 1, 1, 0, false, false, null)],
+            [(0, 1, 1, 0, false, false, null), (4, 1, 1, 0, false, false, null)],
             RowsOf(bytes, includeEmptyRows: false));
         Assert.Equal(
-            [(1, 1, 1, 0, false, false, null), (2, 0, 0, 0, false, false, 40.0), (5, 1, 1, 0, false, false, null), (6, 0, 0, 1, true, false, null)],
+            [(0, 1, 1, 0, false, false, null), (1, 0, 0, 0, false, false, 40.0), (4, 1, 1, 0, false, false, null), (5, 0, 0, 1, true, false, null)],
             RowsOf(bytes, includeEmptyRows: true));
     }
 
@@ -755,9 +759,9 @@ public class ReaderLayoutTests
         var bytes = SheetWithTables(
             """<sheetData><row r="2" ht="30"/><row r="3" hidden="1" collapsed="1"><c r="A3" s="1"/></row><row></row><row><c><v>1</v></c></row></sheetData>""");
 
-        Assert.Equal([(5, 1, 1, 0, false, false, null)], RowsOf(bytes, includeEmptyRows: false));
+        Assert.Equal([(4, 1, 1, 0, false, false, null)], RowsOf(bytes, includeEmptyRows: false));
         Assert.Equal(
-            [(2, 0, 0, 0, false, false, 30.0), (3, 0, 0, 0, true, true, null), (4, 0, 0, 0, false, false, null), (5, 1, 1, 0, false, false, null)],
+            [(1, 0, 0, 0, false, false, 30.0), (2, 0, 0, 0, true, true, null), (3, 0, 0, 0, false, false, null), (4, 1, 1, 0, false, false, null)],
             RowsOf(bytes, includeEmptyRows: true));
 
         var empty = SheetWithTables("<sheetData/>");
@@ -793,27 +797,27 @@ public class ReaderLayoutTests
         Assert.True(rows.OutlineSummaryAbove);
         Assert.Equal(2, rows.RowOutlineLevels);
         Assert.Equal(
-            [new ColumnWidth(1, 1, 14), new ColumnWidth(2, 2, 22.5), new ColumnWidth(4, 4, 6, Hidden: true)],
+            [new ColumnWidth(0, 0, 14), new ColumnWidth(1, 1, 22.5), new ColumnWidth(3, 3, 6, Hidden: true)],
             rows.ColumnWidths);
-        Assert.True(rows.IsColumnHidden(4));
+        Assert.True(rows.IsColumnHidden(3));
 
         Assert.Equal(
             [
-                (1, 3, 0, false, false, defaultHeight),
-                (2, 3, 1, false, secondRowCollapsed, defaultHeight),
-                (3, 3, 2, true, false, defaultHeight),
-                (4, 3, 1, false, true, 30.0),
-                (6, 0, 0, false, false, 45.0),
+                (0, 3, 0, false, false, defaultHeight),
+                (1, 3, 1, false, secondRowCollapsed, defaultHeight),
+                (2, 3, 2, true, false, defaultHeight),
+                (3, 3, 1, false, true, 30.0),
+                (5, 0, 0, false, false, 45.0),
+                (6, 2, 0, false, false, defaultHeight),
                 (7, 2, 0, false, false, defaultHeight),
-                (8, 2, 0, false, false, defaultHeight),
             ],
-            rows.Select(r => (r.Number, r.Count, r.OutlineLevel, r.Hidden, r.Collapsed, r.Height)).ToList());
+            rows.Select(r => (r.Index, r.Count, r.OutlineLevel, r.Hidden, r.Collapsed, r.Height)).ToList());
     }
 
     [Fact]
     public void ReadsTablesRowsAndLayoutSavedByExcel()
     {
-        var orders = new ExcelTable(1, 1, 4, 3)
+        var orders = new ExcelTable(0, 0, 3, 2)
         {
             Name = "Orders",
             Style = TableStyle.Dark(3),
@@ -822,15 +826,15 @@ public class ReaderLayoutTests
             HighlightFirstColumn = true,
             HighlightLastColumn = true,
         };
-        var plain = new ExcelTable(7, 1, 8, 2) { Name = "Table2", Style = TableStyle.None, ShowHeaderRow = false, ShowAutoFilter = false };
+        var plain = new ExcelTable(6, 0, 7, 1) { Name = "Table2", Style = TableStyle.None, ShowHeaderRow = false, ShowAutoFilter = false };
         AssertSavedWorkbook("excel.xlsx", orders, plain, defaultHeight: null, secondRowCollapsed: true);
     }
 
     [Fact]
     public void ReadsTablesRowsAndLayoutSavedByLibreOffice()
     {
-        var orders = new ExcelTable(1, 1, 4, 3) { Name = "Orders", Style = TableStyle.None, ShowRowStripes = false };
-        var plain = new ExcelTable(7, 1, 8, 2)
+        var orders = new ExcelTable(0, 0, 3, 2) { Name = "Orders", Style = TableStyle.None, ShowRowStripes = false };
+        var plain = new ExcelTable(6, 0, 7, 1)
         {
             Name = "Table2",
             Style = TableStyle.None,
@@ -849,7 +853,7 @@ public class ReaderLayoutTests
     public void ReadsTheTablesNextToAMissingTablePart()
     {
         using var reader = XlsxReader.Open(TestData("excel-missing-table.xlsx"));
-        var orders = new ExcelTable(1, 1, 4, 3)
+        var orders = new ExcelTable(0, 0, 3, 2)
         {
             Name = "Orders",
             Columns = ["Product", "Units & more", "Price"],
@@ -872,9 +876,9 @@ public class ReaderLayoutTests
     {
         using var reader = XlsxReader.Open(TestData("excel-zero-width.xlsx"));
         using var rows = reader.OpenWorksheet(0);
-        Assert.Equal([new ColumnWidth(1, 1, 10.5), new ColumnWidth(2, 2, 0, Hidden: true)], rows.ColumnWidths);
+        Assert.Equal([new ColumnWidth(0, 0, 10.5), new ColumnWidth(1, 1, 0, Hidden: true)], rows.ColumnWidths);
         Assert.Equal([true, false], rows.ColumnWidths.Select(c => c.Visible));
-        Assert.Equal([true, false, true], new[] { 1, 2, 3 }.Select(rows.IsColumnVisible));
+        Assert.Equal([true, false, true], new[] { 0, 1, 2 }.Select(rows.IsColumnVisible));
     }
 
     [Fact]
@@ -884,13 +888,13 @@ public class ReaderLayoutTests
         Assert.Equal(["Inventory"], reader.SheetNames);
 
         var table = Assert.Single(reader.GetTables(0));
-        Assert.Equal(new ExcelTable(1, 1, 1002, 11) { Name = "Table1", Columns = InventoryColumns, HasTotalsRow = true }, table);
+        Assert.Equal(new ExcelTable(0, 0, 1001, 10) { Name = "Table1", Columns = InventoryColumns, HasTotalsRow = true }, table);
 
         using var rows = reader.OpenWorksheet(0);
         Assert.False(rows.OutlineSummaryAbove);
         Assert.Equal(11, rows.ColumnWidths.Count);
-        Assert.Equal(new ColumnWidth(1, 1, 11.6640625), rows.ColumnWidths[0]);
-        Assert.Equal(new ColumnWidth(11, 11, 13.1640625), rows.ColumnWidths[10]);
+        Assert.Equal(new ColumnWidth(0, 0, 11.6640625), rows.ColumnWidths[0]);
+        Assert.Equal(new ColumnWidth(10, 10, 13.1640625), rows.ColumnWidths[10]);
 
         var count = 0;
         var totals = new List<(int Column, ExcelValue Value)>();
@@ -899,7 +903,7 @@ public class ReaderLayoutTests
             var row = rows.Row;
             count++;
             Assert.Equal((0, false, (double?)null), (row.OutlineLevel, row.Hidden, row.Height));
-            if (row.Number == 1002)
+            if (row.Index == 1001)
             {
                 totals.AddRange(row.Cells.Select(c => (c.Column, c.Value)));
             }
@@ -925,7 +929,7 @@ public class ReaderLayoutTests
         Assert.Equal(["Inventory"], reader.SheetNames);
 
         var table = Assert.Single(reader.GetTables(0));
-        var expected = new ExcelTable(1, 1, 903, 11)
+        var expected = new ExcelTable(0, 0, 902, 10)
         {
             Name = "Table1",
             Columns = InventoryColumns,
@@ -943,9 +947,9 @@ public class ReaderLayoutTests
         using var rows = reader.OpenWorksheet(0);
         Assert.False(rows.OutlineSummaryAbove);
         Assert.Equal(12, rows.ColumnWidths.Count);
-        Assert.Equal(new ColumnWidth(1, 1, 11.63), rows.ColumnWidths[0]);
-        Assert.Equal(new ColumnWidth(12, 26, 8.88), rows.ColumnWidths[11]);
-        Assert.Equal(8.88, rows.GetColumnWidth(20));
+        Assert.Equal(new ColumnWidth(0, 0, 11.63), rows.ColumnWidths[0]);
+        Assert.Equal(new ColumnWidth(11, 25, 8.88), rows.ColumnWidths[11]);
+        Assert.Equal(8.88, rows.GetColumnWidth(19));
 
         var count = 0;
         var totals = new List<(int Column, ExcelValue Value)>();
@@ -954,13 +958,13 @@ public class ReaderLayoutTests
             var row = rows.Row;
             count++;
             Assert.Equal((0, false), (row.OutlineLevel, row.Hidden));
-            Assert.Equal(row.Number == 1 ? null : 15.75, row.Height);
-            if (row.Number == 2)
+            Assert.Equal(row.Index == 0 ? null : 15.75, row.Height);
+            if (row.Index == 1)
             {
                 Assert.Equal(ExcelValue.FromNumber(250), row[6]);
             }
 
-            if (row.Number == 903)
+            if (row.Index == 902)
             {
                 totals.AddRange(row.Cells.Select(c => (c.Column, c.Value)));
             }
@@ -991,24 +995,24 @@ public class ReaderLayoutTests
             using var rows = reader.OpenWorksheet(0);
             Assert.Equal(
                 [
-                    new ColumnWidth(1, 1, 24.6719),
-                    new ColumnWidth(2, 2, 18.3672),
-                    new ColumnWidth(3, 5, 18.7188),
-                    new ColumnWidth(6, 16384, 27.75),
+                    new ColumnWidth(0, 0, 24.6719),
+                    new ColumnWidth(1, 1, 18.3672),
+                    new ColumnWidth(2, 4, 18.7188),
+                    new ColumnWidth(5, 16383, 27.75),
                 ],
                 rows.ColumnWidths);
             Assert.False(rows.OutlineSummaryAbove);
             Assert.Equal(0, rows.RowOutlineLevels);
 
-            var seen = new List<(int Number, double? Height, ExcelValue[] Values)>();
+            var seen = new List<(int Index, double? Height, ExcelValue[] Values)>();
             while (rows.Read())
             {
-                seen.Add((rows.Row.Number, rows.Row.Height, rows.Row.GetValues()));
+                seen.Add((rows.Row.Index, rows.Row.Height, rows.Row.GetValues()));
             }
 
             var n = ExcelValue.FromNumber;
             var s = ExcelValue.FromString;
-            Assert.Equal([1, 2, 3, 4, 5, 6, 7, 8], seen.Select(r => r.Number));
+            Assert.Equal([0, 1, 2, 3, 4, 5, 6, 7], seen.Select(r => r.Index));
             Assert.Equal([311.6, 27.65, 20.25, 20.25, 20.05, 20.05, 20.05, 20.05], seen.Select(r => r.Height));
             Assert.Empty(seen[0].Values);
             Assert.Equal([s("Table 1")], seen[1].Values);
@@ -1024,7 +1028,7 @@ public class ReaderLayoutTests
         using var plain = XlsxReader.Open(path);
         using var defaultRows = plain.OpenWorksheet(0);
         Assert.True(defaultRows.Read());
-        Assert.Equal(2, defaultRows.Row.Number);
+        Assert.Equal(1, defaultRows.Row.Index);
     }
 
     [Fact]
@@ -1033,14 +1037,14 @@ public class ReaderLayoutTests
         string Table(string range) => $"""<table xmlns="{Main}" ref="{range}"/>""";
         using var reader = Reader(SheetWithTables("<sheetData/>", Table("D5:E6"), Table("A5:B6"), Table("C1:D2"), Table("A1:B2")));
         Assert.Equal(
-            [(1, 1), (1, 3), (5, 1), (5, 4)],
+            [(0, 0), (0, 2), (4, 0), (4, 3)],
             reader.GetTables(0).Select(t => (t.FirstRow, t.FirstColumn)).ToList());
     }
 
     [Fact]
     public void TableNamesThatLookLikeExcelEscapesRoundTrip()
     {
-        var table = new ExcelTable(1, 1, 2, 1) { Name = "T_x0041_", Columns = ["a_x0042_"] };
+        var table = new ExcelTable(0, 0, 1, 0) { Name = "T_x0041_", Columns = ["a_x0042_"] };
         var bytes = Write(w =>
         {
             var sheet = w.AddWorksheet("S");
@@ -1062,8 +1066,8 @@ public class ReaderLayoutTests
     [Fact]
     public void ComparesTablesByTheirColumnNames()
     {
-        var a = new ExcelTable(1, 1, 2, 2) { Name = "T", Columns = ["x", "y"] };
-        var b = new ExcelTable(1, 1, 2, 2) { Name = "T", Columns = new List<string> { "x", "y" } };
+        var a = new ExcelTable(0, 0, 1, 1) { Name = "T", Columns = ["x", "y"] };
+        var b = new ExcelTable(0, 0, 1, 1) { Name = "T", Columns = new List<string> { "x", "y" } };
         Assert.Equal(a, b);
         Assert.Equal(a.GetHashCode(), b.GetHashCode());
         Assert.NotEqual(a, b with { Columns = ["x", "Y"] });
@@ -1169,7 +1173,7 @@ public class ReaderLayoutTests
         {
             using var rows = reader.OpenWorksheet(0);
             Assert.Contains("CRC-32", Assert.Throws<XlsxReadException>(() => rows.ColumnWidths).Message);
-            Assert.Contains("CRC-32", Assert.Throws<XlsxReadException>(() => rows.GetColumnWidth(1)).Message);
+            Assert.Contains("CRC-32", Assert.Throws<XlsxReadException>(() => rows.GetColumnWidth(0)).Message);
             Assert.Contains("CRC-32", Assert.Throws<XlsxReadException>(() => rows.Read()).Message);
         }
 
@@ -1203,7 +1207,7 @@ public class ReaderLayoutTests
             using var rows = reader.OpenWorksheet(0);
             Assert.Contains("16384 column ranges", Assert.Throws<XlsxReadException>(() => rows.Read()).Message);
             Assert.Contains("16384 column ranges", Assert.Throws<XlsxReadException>(() => rows.Read()).Message);
-            Assert.Contains("16384 column ranges", Assert.Throws<XlsxReadException>(() => rows.IsColumnHidden(1)).Message);
+            Assert.Contains("16384 column ranges", Assert.Throws<XlsxReadException>(() => rows.IsColumnHidden(0)).Message);
         }
     }
 }

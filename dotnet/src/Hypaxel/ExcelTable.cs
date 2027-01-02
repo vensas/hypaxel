@@ -170,12 +170,12 @@ public readonly record struct TableStyle
 /// await sheet.AddRowAsync("Product", "Units");
 /// await sheet.AddRowAsync("Widget", 3);
 /// await sheet.AddRowAsync("Gadget", 5);
-/// sheet.AddTable(new ExcelTable(1, 1, sheet.RowNumber, 2) { Name = "Orders", Columns = ["Product", "Units"] });
+/// sheet.AddTable(new ExcelTable(0, 0, sheet.RowCount - 1, 1) { Name = "Orders", Columns = ["Product", "Units"] });   // A1:B3
 /// </code>
 /// </example>
 public sealed record ExcelTable
 {
-    /// <summary>Creates a table over a range (1-based, inclusive) whose first row is the header.</summary>
+    /// <summary>Creates a table over a range (0-based, inclusive: 0, 0 is cell A1) whose first row is the header.</summary>
     public ExcelTable(int firstRow, int firstColumn, int lastRow, int lastColumn)
     {
         FirstRow = firstRow;
@@ -184,12 +184,17 @@ public sealed record ExcelTable
         LastColumn = lastColumn;
     }
 
-#pragma warning disable CS1591
+    /// <summary>0-based index of the top row (the header row, if the table has one).</summary>
     public int FirstRow { get; init; }
+
+    /// <summary>0-based index of the left column (A = 0).</summary>
     public int FirstColumn { get; init; }
+
+    /// <summary>0-based index of the bottom row.</summary>
     public int LastRow { get; init; }
+
+    /// <summary>0-based index of the right column.</summary>
     public int LastColumn { get; init; }
-#pragma warning restore CS1591
 
     /// <summary>
     /// Workbook-unique name used in structured references (e.g. <c>Orders[Units]</c>); null gives
@@ -311,13 +316,13 @@ internal sealed class TableDefinition
     private readonly string[] _columns;
     private readonly ExcelTable _table;
 
-    private TableDefinition(ExcelTable table, int id, string name, string[] columns)
+    private TableDefinition(ExcelTable table, CellRange range, int id, string name, string[] columns)
     {
         _table = table;
         _columns = columns;
         Id = id;
         Name = name;
-        Range = new CellRange(table.FirstRow, table.FirstColumn, table.LastRow, table.LastColumn);
+        Range = range;
     }
 
     public int Id { get; }
@@ -330,7 +335,7 @@ internal sealed class TableDefinition
     public static TableDefinition Create(ExcelTable table, int id, Func<string, bool> isTaken)
     {
         ArgumentNullException.ThrowIfNull(table);
-        var range = CellRange.Create(table.FirstRow, table.FirstColumn, table.LastRow, table.LastColumn);
+        var range = CellRange.FromIndexes(table.FirstRow, table.FirstColumn, table.LastRow, table.LastColumn);
         if (table.ShowHeaderRow && range.FirstRow == range.LastRow)
         {
             throw new ArgumentException("A table with a header row needs at least one data row.", nameof(table));
@@ -401,7 +406,7 @@ internal sealed class TableDefinition
             }
         }
 
-        return new TableDefinition(table, id, name, columns);
+        return new TableDefinition(table, range, id, name, columns);
     }
 
     public void WriteTo(Utf8XmlBuffer x)
@@ -572,26 +577,27 @@ internal sealed class TableDefinition
     }
 }
 
-/// <summary>An inclusive, validated range of cells.</summary>
+/// <summary>An inclusive, validated range of cells, held as 1-based row and column numbers like the file format.</summary>
 internal readonly record struct CellRange(int FirstRow, int FirstColumn, int LastRow, int LastColumn)
 {
-    public static CellRange Create(int firstRow, int firstColumn, int lastRow, int lastColumn)
+    /// <summary>Validates a range of 0-based positions, as the public API takes them, and converts it to 1-based numbers.</summary>
+    public static CellRange FromIndexes(int firstRow, int firstColumn, int lastRow, int lastColumn)
     {
-        CellReference.ValidateRow(firstRow);
-        CellReference.ValidateColumn(firstColumn);
-        CellReference.ValidateRow(lastRow);
-        CellReference.ValidateColumn(lastColumn);
+        CellReference.ValidateRowIndex(firstRow, nameof(firstRow));
+        CellReference.ValidateColumnIndex(firstColumn, nameof(firstColumn));
+        CellReference.ValidateRowIndex(lastRow, nameof(lastRow));
+        CellReference.ValidateColumnIndex(lastColumn, nameof(lastColumn));
         if (lastRow < firstRow || lastColumn < firstColumn)
         {
             throw new ArgumentException("The range end must not precede its start.");
         }
 
-        return new CellRange(firstRow, firstColumn, lastRow, lastColumn);
+        return new CellRange(firstRow + 1, firstColumn + 1, lastRow + 1, lastColumn + 1);
     }
 
     /// <summary>True when the two ranges share at least one cell.</summary>
     public bool Overlaps(CellRange other) =>
         FirstRow <= other.LastRow && other.FirstRow <= LastRow && FirstColumn <= other.LastColumn && other.FirstColumn <= LastColumn;
 
-    public override string ToString() => CellReference.ToRange(FirstRow, FirstColumn, LastRow, LastColumn);
+    public override string ToString() => CellReference.FormatRange(FirstRow, FirstColumn, LastRow, LastColumn);
 }

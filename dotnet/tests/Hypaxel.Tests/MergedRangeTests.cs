@@ -29,8 +29,8 @@ public class MergedRangeTests
         throw new FileNotFoundException($"testdata/reader/{name} was not found above {AppContext.BaseDirectory}.");
     }
 
-    private static readonly MergedRange[] SalesMerges = [new(1, 1, 1, 7), new(2, 2, 2, 4), new(2, 5, 2, 7)];
-    private static readonly MergedRange[] LayoutMerges = [new(1, 1, 4, 1), new(1, 4, 3, 6), new(6, 2, 6, 3)];
+    private static readonly MergedRange[] SalesMerges = [new(0, 0, 0, 6), new(1, 1, 1, 3), new(1, 4, 1, 6)];
+    private static readonly MergedRange[] LayoutMerges = [new(0, 0, 3, 0), new(0, 3, 2, 5), new(5, 1, 5, 2)];
 
     [Theory]
     [InlineData("excel-merges.xlsx")]
@@ -43,17 +43,17 @@ public class MergedRangeTests
         Assert.Equal(SalesMerges, reader.GetMergedRanges(0));
 
         var table = Assert.Single(reader.GetTables("Sales"));
-        Assert.Equal((3, 1, 9, 7), (table.FirstRow, table.FirstColumn, table.LastRow, table.LastColumn));
+        Assert.Equal((2, 0, 8, 6), (table.FirstRow, table.FirstColumn, table.LastRow, table.LastColumn));
         using var rows = reader.OpenWorksheet("Sales");
         Assert.True(rows.Read());
-        Assert.Equal(1, rows.Row.Number);
+        Assert.Equal(0, rows.Row.Index);
     }
 
     [Fact]
     public void ReadsTheMergedTitleSavedByNumbers()
     {
         using var reader = XlsxReader.Open(TestData("numbers.xlsx"));
-        Assert.Equal([new MergedRange(2, 1, 2, 5)], reader.GetMergedRanges(0));
+        Assert.Equal([new MergedRange(1, 0, 1, 4)], reader.GetMergedRanges(0));
     }
 
     [Fact]
@@ -82,7 +82,17 @@ public class MergedRangeTests
     {
         var bytes = SheetWithMerges("""<mergeCell ref="C5:A1"/><mergeCell ref="B7"/><mergeCell ref="D9:D9"/><mergeCell ref=" $A$10:$B$10 "/><x:mergeCell xmlns:x="urn:x" ref="A3:B2"></x:mergeCell>""");
         using var reader = Reader(bytes);
-        Assert.Equal([new(1, 1, 5, 3), new(2, 1, 3, 2), new(10, 1, 10, 2)], reader.GetMergedRanges(0));
+        Assert.Equal([new(0, 0, 4, 2), new(1, 0, 2, 1), new(9, 0, 9, 1)], reader.GetMergedRanges(0));
+    }
+
+    [Fact]
+    public void ReportsZeroBasedIndexesUpToTheSheetEdges()
+    {
+        var bytes = SheetWithMerges("""<mergeCell ref="XFC1048575:XFD1048576"/><mergeCell ref="A1:B1"/>""");
+        using var reader = Reader(bytes);
+        Assert.Equal(
+            [new(0, 0, 0, 1), new(CellReference.MaxRows - 2, CellReference.MaxColumns - 2, CellReference.MaxRows - 1, CellReference.MaxColumns - 1)],
+            reader.GetMergedRanges(0));
     }
 
     [Fact]
@@ -90,10 +100,10 @@ public class MergedRangeTests
     {
         MergedRange[] sameStart =
         [
-            new(1, 1, 2, 2), new(1, 1, 1, 3), new(1, 1, 3, 1),
-            .. Enumerable.Range(1, 40).Select(i => new MergedRange(1, 1, (i * 13 % 41) + 2, (i * 7 % 41) + 2)),
+            new(0, 0, 1, 1), new(0, 0, 0, 2), new(0, 0, 2, 0),
+            .. Enumerable.Range(1, 40).Select(i => new MergedRange(0, 0, (i * 13 % 41) + 1, (i * 7 % 41) + 1)),
         ];
-        MergedRange[] later = [new(2, 3, 2, 4), new(5, 1, 5, 2), new(1, 2, 1, 4)];
+        MergedRange[] later = [new(1, 2, 1, 3), new(4, 0, 4, 1), new(0, 1, 0, 3)];
         var merges = string.Concat(later.Take(2).Concat(sameStart.Take(20)).Concat(later.Skip(2)).Concat(sameStart.Skip(20))
             .Select(r => $"""<mergeCell ref="{CellReference.ToRange(r.FirstRow, r.FirstColumn, r.LastRow, r.LastColumn)}"/>"""));
 
@@ -151,7 +161,7 @@ public class MergedRangeTests
             using var reader = Reader(bytes);
             using (var rows = reader.OpenWorksheet(0))
             {
-                Assert.Equal([1, 2], rows.Select(r => r.Number).ToArray());
+                Assert.Equal([0, 1], rows.Select(r => r.Index).ToArray());
             }
 
             Assert.Equal(XlsxReadErrorKind.Malformed, Assert.Throws<XlsxReadException>(() => reader.GetMergedRanges(0)).Kind);
@@ -208,17 +218,17 @@ public class MergedRangeTests
         var bytes = Write(w =>
         {
             var sheet = w.AddWorksheet("Data");
-            sheet.MergeCells(1, 1, 1, 3);
+            sheet.MergeCells(0, 0, 0, 2);
             for (var i = 0; i < 20_000; i++)
             {
                 sheet.AddRow(i, "text </sheetData> & <mergeCell ref=\"A1:Z9\"/>", i * 0.5);
             }
 
-            sheet.MergeCells(20_000, 2, 20_001, 3);
+            sheet.MergeCells(19_999, 1, 20_000, 2);
         });
 
         using var reader = Reader(bytes, new XlsxReaderOptions { BackgroundDecompression = background });
-        Assert.Equal([new(1, 1, 1, 3), new(20_000, 2, 20_001, 3)], reader.GetMergedRanges(0));
+        Assert.Equal([new(0, 0, 0, 2), new(19_999, 1, 20_000, 2)], reader.GetMergedRanges(0));
     }
 
     private static MergedRange[] ReadPart(string xml, int buffer)
@@ -237,10 +247,10 @@ public class MergedRangeTests
         var xml = $"""<?xml version="1.0"?><x:worksheet xmlns:x="{Main}"><x:dimension ref="A1"/><x:sheetData>{tricky}{tricky}</x:sheetData ><x:mergeCells><x:mergeCell ref="B2:C3"/></x:mergeCells><x:extLst><x:ext/></x:extLst></x:worksheet>""";
         for (var buffer = 1; buffer <= 96; buffer++)
         {
-            Assert.Equal([new MergedRange(2, 2, 3, 3)], ReadPart(xml, buffer));
+            Assert.Equal([new MergedRange(1, 1, 2, 2)], ReadPart(xml, buffer));
         }
 
-        Assert.Equal([new MergedRange(2, 2, 3, 3)], ReadPart(xml.Replace("x:", "", StringComparison.Ordinal).Replace("xmlns:x", "xmlns", StringComparison.Ordinal), 16));
+        Assert.Equal([new MergedRange(1, 1, 2, 2)], ReadPart(xml.Replace("x:", "", StringComparison.Ordinal).Replace("xmlns:x", "xmlns", StringComparison.Ordinal), 16));
     }
 
     [Fact]
@@ -249,7 +259,7 @@ public class MergedRangeTests
         foreach (var run in new[] { new string('a', 300_000), string.Concat(Enumerable.Repeat("</sheetData", 30_000)), "</x:" + string.Concat(Enumerable.Repeat("sheetData:", 30_000)), string.Concat(Enumerable.Repeat("</sheetData ", 30_000)) })
         {
             var xml = $"""<worksheet><sheetData><row><c t="inlineStr"><is><t>{run}</t></is></c></row></sheetData><mergeCells><mergeCell ref="A1:B1"/></mergeCells></worksheet>""";
-            Assert.Equal([new MergedRange(1, 1, 1, 2)], ReadPart(xml, 64 * 1024));
+            Assert.Equal([new MergedRange(0, 0, 0, 1)], ReadPart(xml, 64 * 1024));
         }
     }
 
@@ -269,7 +279,7 @@ public class MergedRangeTests
         var markup = where == "markup" ? run : "";
         var xml = $"""<worksheet><sheetData><row><c t="inlineStr"><is><t>{text}</t></is></c></row>{markup}</sheetData><mergeCells><mergeCell ref="A1:B1"/></mergeCells></worksheet>""";
         using var reader = new Utf8XmlReader(new MemoryStream(Encoding.UTF8.GetBytes(xml)), "test.xml");
-        Assert.Equal([new MergedRange(1, 1, 1, 2)], MergedRangeReader.Read(reader, int.MaxValue));
+        Assert.Equal([new MergedRange(0, 0, 0, 1)], MergedRangeReader.Read(reader, int.MaxValue));
         Assert.InRange(reader.SkipScanned, run.Length / 2, 4L * xml.Length);
     }
 
@@ -278,7 +288,7 @@ public class MergedRangeTests
     {
         var xml = $"""<worksheet><sheetData><row><c t="inlineStr"><is><t></x:{string.Concat(Enumerable.Repeat("sheetData:", 30_000))}</t></is></c></row></sheetData><mergeCells><mergeCell ref="A1:B1"/></mergeCells></worksheet>""";
         using var reader = new Utf8XmlReader(new MemoryStream(Encoding.UTF8.GetBytes(xml)), "test.xml");
-        Assert.Equal([new MergedRange(1, 1, 1, 2)], MergedRangeReader.Read(reader, int.MaxValue));
+        Assert.Equal([new MergedRange(0, 0, 0, 1)], MergedRangeReader.Read(reader, int.MaxValue));
         Assert.InRange(reader.SkipScanned, 300_000, 4L * xml.Length);
     }
 
@@ -288,7 +298,7 @@ public class MergedRangeTests
         var markup = string.Concat(Enumerable.Repeat("""<?a </sheetData>?><!-- </x:sheetData> --><![CDATA[</sheetData>]]>sheetData<?b?><!---->""", 4));
         var xml = $"""<x:worksheet xmlns:x="{Main}"><x:sheetData><x:row/>{markup}<x:row>{markup}</x:row>{markup}</x:sheetData><x:mergeCells><x:mergeCell ref="B2:C3"/></x:mergeCells></x:worksheet>""";
         var whole = ReadPart(xml, xml.Length + 1);
-        Assert.Equal([new MergedRange(2, 2, 3, 3)], whole);
+        Assert.Equal([new MergedRange(1, 1, 2, 2)], whole);
         for (var buffer = 1; buffer <= 96; buffer++)
         {
             Assert.Equal(whole, ReadPart(xml, buffer));

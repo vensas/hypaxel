@@ -170,13 +170,13 @@ public class LayoutTests
                 s.AddRow("Widget", i, 2.5);
             }
 
-            s.AddTable(new ExcelTable(1, 1, s.RowNumber, 3) { Name = "Orders", Columns = ["Product", "Units", "Line\nbreak"] });
-            s.AddTable(new ExcelTable(10, 1, 12, 2) { ShowHeaderRow = false, Style = TableStyle.None });
+            s.AddTable(new ExcelTable(0, 0, s.RowCount - 1, 2) { Name = "Orders", Columns = ["Product", "Units", "Line\nbreak"] });
+            s.AddTable(new ExcelTable(9, 0, 11, 1) { ShowHeaderRow = false, Style = TableStyle.None });
 
             s = w.AddWorksheet("Second");
             s.AddRow("A & B");
             s.AddRow(1);
-            s.AddTable(new ExcelTable(1, 1, 2, 1) { Columns = ["A & B"], Style = TableStyle.Light(1), ShowColumnStripes = true });
+            s.AddTable(new ExcelTable(0, 0, 1, 0) { Columns = ["A & B"], Style = TableStyle.Light(1), ShowColumnStripes = true });
         });
 
         foreach (var part in new[] { "xl/tables/table1.xml", "xl/tables/table2.xml", "xl/tables/table3.xml", "xl/worksheets/_rels/sheet1.xml.rels", "xl/worksheets/_rels/sheet2.xml.rels" })
@@ -221,40 +221,117 @@ public class LayoutTests
         using (var w = new XlsxWriter(stream))
         {
             var s = w.AddWorksheet("S");
-            static ExcelTable T(int lastRow, int lastColumn) => new(1, 1, lastRow, lastColumn);
+            static ExcelTable T(int lastRow, int lastColumn) => new(0, 0, lastRow, lastColumn);
 
-            Assert.Throws<ArgumentException>(() => s.AddTable(T(3, 2)));                                          // header names are required
-            Assert.Throws<ArgumentException>(() => s.AddTable(T(1, 1) with { Columns = ["a"] }));                // needs a data row
-            Assert.Throws<ArgumentException>(() => s.AddTable(T(3, 2) with { Columns = ["a"] }));                // column count
-            Assert.Throws<ArgumentException>(() => s.AddTable(T(3, 2) with { Columns = ["a", "A"] }));           // duplicate column
-            Assert.Throws<ArgumentException>(() => s.AddTable(T(3, 2) with { Columns = ["a", ""] }));            // empty column
-            Assert.Contains("totals row", Assert.Throws<ArgumentException>(() => s.AddTable(T(3, 1) with { Columns = ["a"], HasTotalsRow = true })).Message);
-            Assert.Throws<ArgumentException>(() => s.AddTable(T(3, 1) with { Columns = ["a"], Name = "A1" }));
-            Assert.Throws<ArgumentException>(() => s.AddTable(T(3, 1) with { Columns = ["a"], Name = "my table" }));
+            Assert.Throws<ArgumentException>(() => s.AddTable(T(2, 1)));                                          // header names are required
+            Assert.Throws<ArgumentException>(() => s.AddTable(T(0, 0) with { Columns = ["a"] }));                // needs a data row
+            Assert.Throws<ArgumentException>(() => s.AddTable(T(2, 1) with { Columns = ["a"] }));                // column count
+            Assert.Throws<ArgumentException>(() => s.AddTable(T(2, 1) with { Columns = ["a", "A"] }));           // duplicate column
+            Assert.Throws<ArgumentException>(() => s.AddTable(T(2, 1) with { Columns = ["a", ""] }));            // empty column
+            Assert.Contains("totals row", Assert.Throws<ArgumentException>(() => s.AddTable(T(2, 0) with { Columns = ["a"], HasTotalsRow = true })).Message);
+            Assert.Throws<ArgumentException>(() => s.AddTable(T(2, 0) with { Columns = ["a"], Name = "A1" }));
+            Assert.Throws<ArgumentException>(() => s.AddTable(T(2, 0) with { Columns = ["a"], Name = "my table" }));
             Assert.Throws<ArgumentOutOfRangeException>(() => TableStyle.Medium(29));
             Assert.Throws<ArgumentOutOfRangeException>(() => TableStyle.Light(0));
             Assert.Throws<ArgumentOutOfRangeException>(() => TableStyle.Dark(12));
 
-            s.AddTable(T(3, 1) with { Columns = ["a"], Name = "Data" });
-            Assert.Throws<InvalidOperationException>(() => s.AddTable(new ExcelTable(3, 1, 5, 1) { Columns = ["b"] }));
-            Assert.Throws<ArgumentException>(() => s.AddTable(new ExcelTable(10, 1, 12, 1) { Columns = ["b"], Name = "DATA" }));
-            Assert.Throws<InvalidOperationException>(() => s.MergeCells(2, 1, 2, 3));
-            Assert.Throws<InvalidOperationException>(() => s.SetAutoFilter(1, 1, 9, 1));
+            s.AddTable(T(2, 0) with { Columns = ["a"], Name = "Data" });
+            Assert.Throws<InvalidOperationException>(() => s.AddTable(new ExcelTable(2, 0, 4, 0) { Columns = ["b"] }));
+            Assert.Throws<ArgumentException>(() => s.AddTable(new ExcelTable(9, 0, 11, 0) { Columns = ["b"], Name = "DATA" }));
+            Assert.Throws<InvalidOperationException>(() => s.MergeCells(1, 0, 1, 2));
+            Assert.Throws<InvalidOperationException>(() => s.SetAutoFilter(0, 0, 8, 0));
 
-            s.MergeCells(20, 1, 20, 2);
-            Assert.Throws<InvalidOperationException>(() => s.AddTable(new ExcelTable(19, 1, 21, 1) { Columns = ["c"] }));
-            s.SetAutoFilter(30, 1, 40, 2);
-            Assert.Throws<InvalidOperationException>(() => s.AddTable(new ExcelTable(35, 2, 36, 2) { Columns = ["d"] }));
+            s.MergeCells(19, 0, 19, 1);
+            Assert.Throws<InvalidOperationException>(() => s.AddTable(new ExcelTable(18, 0, 20, 0) { Columns = ["c"] }));
+            s.SetAutoFilter(29, 0, 39, 1);
+            Assert.Throws<InvalidOperationException>(() => s.AddTable(new ExcelTable(34, 1, 35, 1) { Columns = ["d"] }));
 
             // Names are unique across worksheets.
             s = w.AddWorksheet("T");
-            Assert.Throws<ArgumentException>(() => s.AddTable(T(3, 1) with { Columns = ["a"], Name = "data" }));
-            s.AddTable(T(3, 1) with { Columns = ["a"] });
+            Assert.Throws<ArgumentException>(() => s.AddTable(T(2, 0) with { Columns = ["a"], Name = "data" }));
+            s.AddTable(T(2, 0) with { Columns = ["a"] });
             w.Complete();
         }
 
         using var output = new Output(stream.ToArray());
         Assert.Contains("name=\"Table2\"", output.Part("xl/tables/table2.xml"));
+    }
+
+    [Fact]
+    public void RangesTakeZeroBasedIndexes()
+    {
+        using var output = Write(w =>
+        {
+            var s = w.AddWorksheet("S");
+            s.AddRow("a", "b");
+            s.AddRow(1, 2);
+            s.MergeCells(5, 0, 5, 1);
+            s.MergeCells(CellReference.MaxRows - 2, CellReference.MaxColumns - 2, CellReference.MaxRows - 1, CellReference.MaxColumns - 1);
+            s.SetAutoFilter(10, 3, 20, 4);
+            s.AddTable(new ExcelTable(0, 0, 1, 1) { Columns = ["a", "b"] });
+            s.AddTable(new ExcelTable(30, CellReference.MaxColumns - 1, CellReference.MaxRows - 3, CellReference.MaxColumns - 1) { ShowHeaderRow = false });
+
+            foreach (var invalid in new (int, int, int, int)[]
+            {
+                (-1, 0, 0, 1), (0, -1, 0, 1), (0, 0, CellReference.MaxRows, 0), (0, 0, 0, CellReference.MaxColumns),
+                (CellReference.MaxRows, 0, CellReference.MaxRows, 1), (int.MinValue, 0, 0, 1), (0, 0, int.MaxValue, 1),
+            })
+            {
+                var (r1, c1, r2, c2) = invalid;
+                Assert.Throws<ArgumentOutOfRangeException>(() => s.MergeCells(r1, c1, r2, c2));
+                Assert.Throws<ArgumentOutOfRangeException>(() => s.SetAutoFilter(r1, c1, r2, c2));
+                Assert.Throws<ArgumentOutOfRangeException>(() => s.AddTable(new ExcelTable(r1, c1, r2, c2) { ShowHeaderRow = false }));
+            }
+
+            Assert.Throws<ArgumentException>(() => s.MergeCells(7, 0, 7, 0));   // a single cell
+            Assert.Throws<ArgumentException>(() => s.MergeCells(7, 1, 7, 0));   // reversed
+        });
+
+        var xml = output.Part("xl/worksheets/sheet1.xml");
+        Assert.Contains("<autoFilter ref=\"D11:E21\"/>", xml);
+        Assert.Contains("<mergeCell ref=\"A6:B6\"/><mergeCell ref=\"XFC1048575:XFD1048576\"/>", xml);
+        Assert.Contains("ref=\"A1:B2\"", output.Part("xl/tables/table1.xml"));
+        Assert.Contains("ref=\"XFD31:XFD1048574\"", output.Part("xl/tables/table2.xml"));
+        Assert.Contains("'S'!$D$11:$E$21", output.Part("xl/workbook.xml"));
+    }
+
+    [Fact]
+    public void ColumnOptionsTakeZeroBasedIndexes()
+    {
+        var options = new WorksheetOptions()
+            .SetColumnWidths(11, 12)
+            .SetColumn(0, new ColumnDefinition { Width = 20, Hidden = true })
+            .SetColumn(CellReference.MaxColumns - 1, ColumnDefinition.WithWidth(5));
+        Assert.Equal([0, 1, CellReference.MaxColumns - 1], options.Columns.Keys);
+        Assert.Throws<ArgumentOutOfRangeException>(() => options.SetColumn(CellReference.MaxColumns, ColumnDefinition.WithWidth(1)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => options.SetColumn(-1, ColumnDefinition.WithWidth(1)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new WorksheetOptions().SetColumnWidths(new double[CellReference.MaxColumns + 1]));
+
+        using (var w = new XlsxWriter(new MemoryStream()))
+        {
+            var negative = new WorksheetOptions();
+            negative.Columns[-1] = ColumnDefinition.WithWidth(1);
+            Assert.Throws<ArgumentOutOfRangeException>(() => w.AddWorksheet("A", negative));
+            var beyond = new WorksheetOptions();
+            beyond.Columns[CellReference.MaxColumns] = ColumnDefinition.WithWidth(1);
+            Assert.Throws<ArgumentOutOfRangeException>(() => w.AddWorksheet("B", beyond));
+            Assert.Empty(w.Worksheets);
+        }
+
+        foreach (var autoFit in new[] { false, true })
+        {
+            var sheetOptions = new WorksheetOptions { AutoFit = autoFit ? new AutoFitOptions() : null };
+            foreach (var (column, definition) in options.Columns)
+            {
+                sheetOptions.Columns[column] = definition;
+            }
+
+            using var output = Write(w => w.AddWorksheet("S", sheetOptions).AddRow("x"));
+            var xml = output.Part("xl/worksheets/sheet1.xml");
+            Assert.Contains("<col min=\"1\" max=\"1\" width=\"20\" customWidth=\"1\" hidden=\"1\"/>", xml);
+            Assert.Contains("<col min=\"2\" max=\"2\" width=\"12\" customWidth=\"1\"/>", xml);
+            Assert.Contains("<col min=\"16384\" max=\"16384\" width=\"5\" customWidth=\"1\"/>", xml);
+        }
     }
 
     [Fact]
@@ -266,8 +343,8 @@ public class LayoutTests
             s.AddRow("a", "b");
             s.AddRow(1, 2);
             s.AddRow(3, 4);
-            s.AddTable(new ExcelTable(1, 1, 2, 1) { Columns = ["a"], Style = TableStyle.Custom("Corporate <Blue> & \"Bold\"") });
-            s.AddTable(new ExcelTable(1, 2, 3, 2) { Columns = ["b"], Style = TableStyle.Custom("TableStyleMedium9") });
+            s.AddTable(new ExcelTable(0, 0, 1, 0) { Columns = ["a"], Style = TableStyle.Custom("Corporate <Blue> & \"Bold\"") });
+            s.AddTable(new ExcelTable(0, 1, 2, 1) { Columns = ["b"], Style = TableStyle.Custom("TableStyleMedium9") });
         });
 
         Assert.Contains("<tableStyleInfo name=\"Corporate &lt;Blue&gt; &amp; &quot;Bold&quot;\" showFirstColumn=\"0\"", output.Part("xl/tables/table1.xml"));
@@ -304,7 +381,7 @@ public class LayoutTests
     {
         using var w = new XlsxWriter(new MemoryStream());
         var s = w.AddWorksheet("S");
-        var table = new ExcelTable(1, 1, 3, 1) { Columns = ["a"], Style = TableStyle.FromName(new string('s', 256)) };
+        var table = new ExcelTable(0, 0, 2, 0) { Columns = ["a"], Style = TableStyle.FromName(new string('s', 256)) };
         var e = Assert.Throws<ArgumentException>(() => s.AddTable(table));
         Assert.Contains("invalid table style name", e.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Throws<ArgumentException>(() => s.AddTable(table with { Style = TableStyle.FromName("x\u0001") }));
@@ -404,8 +481,8 @@ public class LayoutTests
                 var money = w.AddStyle(new CellStyle { NumberFormat = NumberFormats.Thousands2 });
                 var options = new WorksheetOptions()
                     .AutoFitColumns()
-                    .SetColumn(2, ColumnDefinition.WithWidth(30))
-                    .SetColumn(6, new ColumnDefinition { Hidden = true });
+                    .SetColumn(1, ColumnDefinition.WithWidth(30))               // B
+                    .SetColumn(5, new ColumnDefinition { Hidden = true });     // F
                 var s = w.AddWorksheet("Fit", options);
                 s.AddRow(CellValue.From("Name", header), "fixed", CellValue.From(1_234_567.0, money), true, CellValue.From("x", big));
                 s.AddRow("A much longer product name", "x", CellValue.From(1.0, money), false, CellValue.From("x", big));
@@ -418,6 +495,7 @@ public class LayoutTests
 
         var xml = output.Part("xl/worksheets/sheet1.xml");
         var cols = ColumnWidths(xml);
+        // The file's 1-based column numbers (min), not API indexes.
         double? Width(int column) => cols.Where(c => c.Column == column).Select(c => (double?)c.Width).FirstOrDefault();
 
         Assert.InRange(Width(1)!.Value, 40, 49.99);                  // longest line of column A
@@ -590,7 +668,7 @@ public class LayoutTests
             s.Write("  Store");
             s.Write(4);
             s.EndRow();
-            s.AddTable(new ExcelTable(1, 1, 3, 2) { Columns = ["Region", "Revenue"] });
+            s.AddTable(new ExcelTable(0, 0, 2, 1) { Columns = ["Region", "Revenue"] });
         });
 
         var xml = output.Part("xl/worksheets/sheet1.xml");

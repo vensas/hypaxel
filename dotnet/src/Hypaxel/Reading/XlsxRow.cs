@@ -12,7 +12,7 @@ namespace Hypaxel;
 /// </summary>
 /// <remarks>
 /// Columns are addressed by 0-based column index (A = 0), so <c>row[i]</c>, <see cref="GetValues()"/><c>[i]</c>
-/// and <see cref="XlsxCell.Column"/> agree; <see cref="Number"/> stays the 1-based Excel row. Shared strings, numbers, booleans and dates are returned without
+/// and <see cref="XlsxCell.Column"/> agree, and <see cref="Index"/> is the 0-based row index (Excel's row 1 is index 0). Shared strings, numbers, booleans and dates are returned without
 /// allocating; inline strings and error texts allocate a string when converted to <see cref="string"/>
 /// or <see cref="ExcelValue"/>. <see cref="TryGetText"/> reads any text without allocating.
 /// </remarks>
@@ -28,8 +28,11 @@ public sealed class XlsxRow
         _is1904 = is1904;
     }
 
-    /// <summary>1-based row number as shown in Excel.</summary>
-    public int Number { get; internal set; }
+    /// <summary>0-based row index: 0 for Excel's row 1, 1,048,575 for the last row. Set once <see cref="WorksheetReader.Read"/> has returned true.</summary>
+    public int Index => RowNumber - 1;
+
+    /// <summary>The 1-based row number the file stores, used internally.</summary>
+    internal int RowNumber { get; private set; }
 
     /// <summary>Outline (grouping) level, 0–7.</summary>
     public int OutlineLevel { get; private set; }
@@ -207,14 +210,14 @@ public sealed class XlsxRow
         }
     }
 
-    /// <summary>The row as tab-separated values, for debugging.</summary>
+    /// <summary>The row index and the row's cells with their A1 references, for debugging, e.g. <c>Row 0: A1=Name B1=3</c>.</summary>
     public override string ToString()
     {
         var text = new StringBuilder();
-        text.Append(Number).Append(':');
+        text.Append("Row ").Append(Index).Append(':');
         foreach (var cell in Cells)
         {
-            text.Append(' ').Append(CellReference.ToA1(Number, cell.Column + 1)).Append('=').Append(cell.Value.ToString());
+            text.Append(' ').Append(CellReference.FormatA1(RowNumber, cell.Column + 1)).Append('=').Append(cell.Value.ToString());
         }
 
         return text.ToString();
@@ -222,7 +225,7 @@ public sealed class XlsxRow
 
     internal void Reset(int number, int outlineLevel, bool hidden, bool collapsed, double? height)
     {
-        Number = number;
+        RowNumber = number;
         OutlineLevel = outlineLevel;
         Hidden = hidden;
         Collapsed = collapsed;

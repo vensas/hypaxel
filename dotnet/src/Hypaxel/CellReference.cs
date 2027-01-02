@@ -3,6 +3,10 @@ using System.Globalization;
 namespace Hypaxel;
 
 /// <summary>Helpers for A1-style cell references.</summary>
+/// <remarks>
+/// Positions are 0-based like every position in the public API: row 0, column 0 is cell A1, and
+/// column 16383 is XFD. A1 strings keep Excel's notation.
+/// </remarks>
 public static class CellReference
 {
     /// <summary>Maximum number of rows in an XLSX worksheet.</summary>
@@ -37,54 +41,74 @@ public static class CellReference
         return names;
     }
 
+    /// <summary>The column letters of a 1-based column number; internal positions are 1-based like the file format.</summary>
     internal static ReadOnlySpan<byte> ColumnNameUtf8(int column) => s_columnNames[column];
 
-    /// <summary>Returns the column letters for a 1-based column index (1 → "A", 27 → "AA").</summary>
+    /// <summary>Returns the column letters for a 0-based column index (0 → "A", 26 → "AA", 16383 → "XFD").</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="column"/> is outside 0 to 16383.</exception>
     public static string ColumnName(int column)
     {
-        ValidateColumn(column);
-        return System.Text.Encoding.ASCII.GetString(s_columnNames[column]);
+        ValidateColumnIndex(column, nameof(column));
+        return System.Text.Encoding.ASCII.GetString(s_columnNames[column + 1]);
     }
 
-    /// <summary>Returns an A1-style reference for a 1-based row and column.</summary>
+    /// <summary>Returns an A1-style reference for a 0-based row and column index (0, 0 → "A1").</summary>
+    /// <exception cref="ArgumentOutOfRangeException">The row is outside 0 to 1048575 or the column outside 0 to 16383.</exception>
     public static string ToA1(int row, int column)
     {
-        ValidateRow(row);
-        return ColumnName(column) + row.ToString(CultureInfo.InvariantCulture);
+        ValidateRowIndex(row, nameof(row));
+        ValidateColumnIndex(column, nameof(column));
+        return FormatA1(row + 1, column + 1);
     }
 
-    /// <summary>Returns an A1-style range reference, e.g. "A1:C10".</summary>
+    /// <summary>Returns an A1-style range reference for 0-based, inclusive positions, e.g. (0, 0, 9, 2) → "A1:C10".</summary>
+    /// <exception cref="ArgumentOutOfRangeException">A row is outside 0 to 1048575 or a column outside 0 to 16383.</exception>
+    /// <exception cref="ArgumentException">The range end precedes its start.</exception>
     public static string ToRange(int firstRow, int firstColumn, int lastRow, int lastColumn)
     {
+        ValidateRowIndex(firstRow, nameof(firstRow));
+        ValidateColumnIndex(firstColumn, nameof(firstColumn));
+        ValidateRowIndex(lastRow, nameof(lastRow));
+        ValidateColumnIndex(lastColumn, nameof(lastColumn));
         if (lastRow < firstRow || lastColumn < firstColumn)
         {
             throw new ArgumentException("The range end must not precede its start.");
         }
 
-        return ToA1(firstRow, firstColumn) + ":" + ToA1(lastRow, lastColumn);
+        return FormatRange(firstRow + 1, firstColumn + 1, lastRow + 1, lastColumn + 1);
     }
 
-    /// <summary>Returns an absolute A1-style range reference, e.g. "$A$1:$C$10".</summary>
+    /// <summary>Formats a valid 1-based row and column number as an A1-style reference.</summary>
+    internal static string FormatA1(int row, int column) =>
+        System.Text.Encoding.ASCII.GetString(s_columnNames[column]) + row.ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>Formats a valid range of 1-based row and column numbers, e.g. "A1:C10".</summary>
+    internal static string FormatRange(int firstRow, int firstColumn, int lastRow, int lastColumn) =>
+        FormatA1(firstRow, firstColumn) + ":" + FormatA1(lastRow, lastColumn);
+
+    /// <summary>Returns an absolute A1-style range reference of 1-based row and column numbers, e.g. "$A$1:$C$10".</summary>
     internal static string ToAbsoluteRange(int firstRow, int firstColumn, int lastRow, int lastColumn)
     {
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"${ColumnName(firstColumn)}${firstRow}:${ColumnName(lastColumn)}${lastRow}");
+            $"${System.Text.Encoding.ASCII.GetString(s_columnNames[firstColumn])}${firstRow}:${System.Text.Encoding.ASCII.GetString(s_columnNames[lastColumn])}${lastRow}");
     }
 
-    internal static void ValidateRow(int row)
+    /// <summary>Rejects a 0-based row index outside 0 to <see cref="MaxRows"/> - 1.</summary>
+    internal static void ValidateRowIndex(int row, string paramName)
     {
-        if ((uint)(row - 1) >= MaxRows)
+        if ((uint)row >= MaxRows)
         {
-            throw new ArgumentOutOfRangeException(nameof(row), row, $"Row must be between 1 and {MaxRows}.");
+            throw new ArgumentOutOfRangeException(paramName, row, $"Row index must be between 0 and {MaxRows - 1}.");
         }
     }
 
-    internal static void ValidateColumn(int column)
+    /// <summary>Rejects a 0-based column index outside 0 to <see cref="MaxColumns"/> - 1.</summary>
+    internal static void ValidateColumnIndex(int column, string paramName)
     {
-        if ((uint)(column - 1) >= MaxColumns)
+        if ((uint)column >= MaxColumns)
         {
-            throw new ArgumentOutOfRangeException(nameof(column), column, $"Column must be between 1 and {MaxColumns}.");
+            throw new ArgumentOutOfRangeException(paramName, column, $"Column index must be between 0 and {MaxColumns - 1}.");
         }
     }
 }

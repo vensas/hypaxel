@@ -53,7 +53,7 @@ internal sealed class Workbook : IDisposable
                     column++;
                 }
 
-                if (CellReference.ToA1((int)row.RowIndex!.Value, column) == reference)
+                if (CellReference.ToA1((int)row.RowIndex!.Value - 1, column - 1) == reference)
                 {
                     return cell;
                 }

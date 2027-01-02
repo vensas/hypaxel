@@ -152,13 +152,13 @@ public class XlsxWriterTests
         {
             var options = new WorksheetOptions { FrozenRows = 1, FrozenColumns = 2, ShowGridLines = false, TabColor = ExcelColor.Blue }
                 .SetColumnWidths(10, 20, 30)
-                .SetColumn(5, new ColumnDefinition { Hidden = true });
+                .SetColumn(4, new ColumnDefinition { Hidden = true });
             var sheet = w.AddWorksheet("Opts", options);
             sheet.BeginRow(height: 30);
             sheet.Write("Header");
             await sheet.EndRowAsync();
-            sheet.MergeCells(2, 1, 3, 2);
-            sheet.SetAutoFilter(1, 1, 5, 3);
+            sheet.MergeCells(1, 0, 2, 1);
+            sheet.SetAutoFilter(0, 0, 4, 2);
             sheet.SkipRows(3);
             await sheet.AddRowAsync("row 5");
             w.AddWorksheet("Hidden", new WorksheetOptions { Hidden = true });
@@ -167,7 +167,9 @@ public class XlsxWriterTests
         var ws = wb.SheetPart("Opts").Worksheet;
         var pane = ws.Descendants<DocumentFormat.OpenXml.Spreadsheet.Pane>().Single();
         Assert.Equal("C2", pane.TopLeftCell!.Value);
-        Assert.Equal(4, ws.Descendants<DocumentFormat.OpenXml.Spreadsheet.Column>().Count());
+        var columns = ws.Descendants<DocumentFormat.OpenXml.Spreadsheet.Column>().ToList();
+        Assert.Equal([1u, 2u, 3u, 5u], columns.Select(c => c.Min!.Value));
+        Assert.True(columns[3].Hidden!.Value); // column index 4 is E
         Assert.Equal("A2:B3", ws.Descendants<DocumentFormat.OpenXml.Spreadsheet.MergeCell>().Single().Reference!.Value);
         Assert.Equal("A1:C5", ws.Descendants<DocumentFormat.OpenXml.Spreadsheet.AutoFilter>().Single().Reference!.Value);
         Assert.Equal("row 5", wb.Value("Opts", "A5"));
@@ -217,8 +219,47 @@ public class XlsxWriterTests
     {
         using var writer = new XlsxWriter(new MemoryStream());
         var sheet = writer.AddWorksheet("S");
+        sheet.BeginRow(4);
+        Assert.Equal(5, sheet.RowCount);
+        Assert.Throws<InvalidOperationException>(() => sheet.BeginRow(4));
+        Assert.Throws<InvalidOperationException>(() => sheet.BeginRow(3, new RowOptions()));
         sheet.BeginRow(5);
-        Assert.Throws<InvalidOperationException>(() => sheet.BeginRow(5));
+        Assert.Equal(6, sheet.RowCount);
+    }
+
+    [Fact]
+    public async Task BeginRowAt_TakesZeroBasedIndexes()
+    {
+        using var wb = await WriteAsync(w =>
+        {
+            var sheet = w.AddWorksheet("S");
+            Assert.Equal(0, sheet.RowCount);
+            Assert.Throws<ArgumentOutOfRangeException>(() => sheet.BeginRow(-1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => sheet.BeginRow(CellReference.MaxRows));
+            Assert.Throws<ArgumentOutOfRangeException>(() => sheet.BeginRow(CellReference.MaxRows, new RowOptions()));
+            Assert.Throws<ArgumentOutOfRangeException>(() => sheet.BeginRow(int.MinValue));
+            Assert.Throws<ArgumentOutOfRangeException>(() => sheet.BeginRow(int.MaxValue));
+            sheet.BeginRow(0);
+            Assert.Equal(1, sheet.RowCount);
+            Assert.Equal(0, sheet.ColumnCount);
+            sheet.Write("A1");
+            sheet.SkipCells(1);
+            sheet.Write("C1");
+            Assert.Equal(3, sheet.ColumnCount);
+            sheet.BeginRow(2, new RowOptions { Height = 20 });
+            sheet.Write("A3");
+            sheet.BeginRow(CellReference.MaxRows - 1);
+            sheet.Write("last");
+            Assert.Equal(CellReference.MaxRows, sheet.RowCount);
+            Assert.Throws<ArgumentOutOfRangeException>(() => sheet.BeginRow());
+            Assert.Throws<ArgumentOutOfRangeException>(() => sheet.SkipRows(1));
+            return Task.CompletedTask;
+        });
+
+        Assert.Equal("A1", wb.Value("S", "A1"));
+        Assert.Equal("C1", wb.Value("S", "C1"));
+        Assert.Equal("A3", wb.Value("S", "A3"));
+        Assert.Equal("last", wb.Value("S", "A1048576"));
     }
 
     [Fact]
@@ -371,11 +412,28 @@ public class XlsxWriterTests
     [Fact]
     public void CellReference_Helpers()
     {
-        Assert.Equal("A", CellReference.ColumnName(1));
-        Assert.Equal("Z", CellReference.ColumnName(26));
-        Assert.Equal("AA", CellReference.ColumnName(27));
-        Assert.Equal("XFD", CellReference.ColumnName(16384));
-        Assert.Equal("B3:D10", CellReference.ToRange(3, 2, 10, 4));
+        Assert.Equal("A", CellReference.ColumnName(0));
+        Assert.Equal("Z", CellReference.ColumnName(25));
+        Assert.Equal("AA", CellReference.ColumnName(26));
+        Assert.Equal("XFD", CellReference.ColumnName(16383));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CellReference.ColumnName(16384));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CellReference.ColumnName(-1));
+
+        Assert.Equal("A1", CellReference.ToA1(0, 0));
+        Assert.Equal("XFD1048576", CellReference.ToA1(1_048_575, 16383));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CellReference.ToA1(1_048_576, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CellReference.ToA1(0, 16384));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CellReference.ToA1(-1, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CellReference.ToA1(0, -1));
+
+        Assert.Equal("B3:D10", CellReference.ToRange(2, 1, 9, 3));
+        Assert.Equal("A1:XFD1048576", CellReference.ToRange(0, 0, 1_048_575, 16383));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CellReference.ToRange(0, 0, 1_048_576, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CellReference.ToRange(0, 0, 0, 16384));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CellReference.ToRange(-1, 0, 0, 0));
+        Assert.Throws<ArgumentException>(() => CellReference.ToRange(1, 0, 0, 0));
+        var error = Assert.Throws<ArgumentOutOfRangeException>(() => CellReference.ToA1(1_048_576, 0));
+        Assert.Contains("Row index must be between 0 and 1048575", error.Message);
     }
 
     [Fact]

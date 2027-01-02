@@ -10,8 +10,8 @@ namespace Hypaxel;
 /// The rows of one worksheet, read front to back. Created by <see cref="XlsxReader.OpenWorksheet(string)"/>.
 /// </summary>
 /// <remarks>
-/// Rows that are missing from the file or only carry formatting are skipped; <see cref="XlsxRow.Number"/>
-/// tells where a row is. When the rows end, the rest of the worksheet part is read without parsing so that
+/// Rows that are missing from the file or only carry formatting are skipped; <see cref="XlsxRow.Index"/>
+/// tells where a row is (0-based: Excel's row 1 is index 0). When the rows end, the rest of the worksheet part is read without parsing so that
 /// its size and CRC-32 are verified; if reading the layout fails, the layout members and <see cref="Read"/>
 /// report that failure from then on. With <see cref="XlsxReaderOptions.IncludeEmptyRows"/>, rows that the file stores
 /// without values are returned as well. The reader is forward-only: enumerating it a second time continues where the
@@ -24,7 +24,7 @@ namespace Hypaxel;
 /// {
 ///     foreach (var cell in row.Cells)
 ///     {
-///         Console.WriteLine($"{CellReference.ToA1(row.Number, cell.Column + 1)} = {cell.Value}");
+///         Console.WriteLine($"{CellReference.ToA1(row.Index, cell.Column)} = {cell.Value}");
 ///     }
 /// }
 /// </code>
@@ -123,7 +123,7 @@ public sealed class WorksheetReader : IEnumerable<XlsxRow>, IDisposable
         }
     }
 
-    /// <summary>True if a 1-based column is hidden.</summary>
+    /// <summary>True if the column with this 0-based index (A = 0) is hidden. An index outside the sheet is not hidden.</summary>
     /// <exception cref="XlsxReadException">The worksheet part is damaged.</exception>
     /// <exception cref="ObjectDisposedException">The reader was disposed before the layout was read.</exception>
     public bool IsColumnHidden(int column)
@@ -140,7 +140,7 @@ public sealed class WorksheetReader : IEnumerable<XlsxRow>, IDisposable
         return false;
     }
 
-    /// <summary>False if a 1-based column is hidden or has a width of 0; Excel shows neither.</summary>
+    /// <summary>False if the column with this 0-based index (A = 0) is hidden or has a width of 0; Excel shows neither.</summary>
     /// <exception cref="XlsxReadException">The worksheet part is damaged.</exception>
     /// <exception cref="ObjectDisposedException">The reader was disposed before the layout was read.</exception>
     public bool IsColumnVisible(int column)
@@ -158,8 +158,8 @@ public sealed class WorksheetReader : IEnumerable<XlsxRow>, IDisposable
     }
 
     /// <summary>
-    /// The width of a 1-based column in characters of the default font; null if the sheet leaves it at the default
-    /// or hides it without storing a width.
+    /// The width of the column with this 0-based index (A = 0) in characters of the default font; null if the sheet
+    /// leaves it at the default or hides it without storing a width.
     /// </summary>
     /// <exception cref="XlsxReadException">The worksheet part is damaged.</exception>
     /// <exception cref="ObjectDisposedException">The reader was disposed before the layout was read.</exception>
@@ -220,7 +220,7 @@ public sealed class WorksheetReader : IEnumerable<XlsxRow>, IDisposable
                                 hasNumber = true;
                                 if (!StyleTable.TryParseInt(attributes.Value, out number))
                                 {
-                                    throw _xml.Malformed("A row has an invalid row number.");
+                                    throw _xml.Malformed("A row has an invalid row reference (r attribute).");
                                 }
                             }
                             else if (name.SequenceEqual("outlineLevel"u8))
@@ -243,7 +243,7 @@ public sealed class WorksheetReader : IEnumerable<XlsxRow>, IDisposable
 
                         if (number is < 1 or > CellReference.MaxRows)
                         {
-                            throw _xml.Malformed($"Row number {number} is outside 1..{CellReference.MaxRows}.");
+                            throw _xml.Malformed($"A row has the reference r=\"{number}\", outside Excel's rows 1 to {CellReference.MaxRows}.");
                         }
 
                         _previousRow = number;
@@ -363,7 +363,8 @@ public sealed class WorksheetReader : IEnumerable<XlsxRow>, IDisposable
             throw _xml.Malformed("The sheet defines more than 16384 column ranges.");
         }
 
-        _columnWidths.Add(new ColumnWidth((int)first, (int)last, width, hidden));
+        // The file's min and max are 1-based; ColumnWidth reports 0-based indexes.
+        _columnWidths.Add(new ColumnWidth((int)first - 1, (int)last - 1, width, hidden));
     }
 
     private static uint ParseColumnBound(ReadOnlySpan<byte> raw) =>
@@ -521,12 +522,12 @@ public sealed class WorksheetReader : IEnumerable<XlsxRow>, IDisposable
     {
         if (column is < 1 or > CellReference.MaxColumns)
         {
-            throw _xml.Malformed($"Row {_row.Number} has a cell with an invalid reference.");
+            throw _xml.Malformed($"Row index {_row.Index} has a cell with an invalid reference.");
         }
 
         if (cellType == (CellType)255)
         {
-            throw _xml.Malformed($"Row {_row.Number} has a cell with an unknown type.");
+            throw _xml.Malformed($"Row index {_row.Index} has a cell with an unknown type.");
         }
     }
 
@@ -536,7 +537,7 @@ public sealed class WorksheetReader : IEnumerable<XlsxRow>, IDisposable
         {
             throw XlsxReadException.LimitExceeded(
                 _xml.Part,
-                $"Row {_row.Number} holds more than {_maxRowTextBytes} bytes of text (XlsxReaderOptions.MaxRowTextBytes).");
+                $"Row index {_row.Index} holds more than {_maxRowTextBytes} bytes of text (XlsxReaderOptions.MaxRowTextBytes).");
         }
     }
 
@@ -764,7 +765,7 @@ public sealed class WorksheetReader : IEnumerable<XlsxRow>, IDisposable
 
         if (_row.Count >= CellReference.MaxColumns)
         {
-            throw _xml.Malformed($"Row {_row.Number} has more than {CellReference.MaxColumns} cells.");
+            throw _xml.Malformed($"Row index {_row.Index} has more than {CellReference.MaxColumns} cells.");
         }
 
         _row.Add(cell);
@@ -829,7 +830,7 @@ public sealed class WorksheetReader : IEnumerable<XlsxRow>, IDisposable
             shown = shown[..40];
         }
 
-        return _xml.Malformed($"Row {_row.Number} has an invalid {what} \"{shown}\".");
+        return _xml.Malformed($"Row index {_row.Index} has an invalid {what} \"{shown}\".");
     }
 
     private static CellType ParseCellType(ReadOnlySpan<byte> raw) => raw.Length switch
@@ -944,8 +945,8 @@ public sealed class WorksheetReader : IEnumerable<XlsxRow>, IDisposable
 }
 
 /// <summary>A run of adjacent columns that share one width.</summary>
-/// <param name="FirstColumn">1-based first column of the run.</param>
-/// <param name="LastColumn">1-based last column of the run.</param>
+/// <param name="FirstColumn">0-based index of the first column of the run (A = 0).</param>
+/// <param name="LastColumn">0-based index of the last column of the run.</param>
 /// <param name="Width">
 /// Width in characters of the default font, as in <see cref="ColumnDefinition.Width"/>; null if the file stores
 /// none (a hidden run without a width).
