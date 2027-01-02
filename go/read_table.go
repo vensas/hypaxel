@@ -13,7 +13,7 @@ const tableColumnCost = 32
 
 // ColumnWidth is a run of adjacent columns that share one width or are hidden.
 type ColumnWidth struct {
-	// FirstColumn and LastColumn are 1-based and inclusive.
+	// FirstColumn and LastColumn are 0-based column indexes (A = 0) and inclusive.
 	FirstColumn, LastColumn int
 	// Width is in characters of the default font, as in [SheetOptions]. It is 0 when HasWidth
 	// is false.
@@ -42,7 +42,7 @@ type SheetLayout struct {
 	RowOutlineLevels int
 }
 
-// ColumnWidth returns the width of a 1-based column, and false if the sheet leaves it at the
+// ColumnWidth returns the width of the column at a 0-based index (A = 0), and false if the sheet leaves it at the
 // default or stores no width for it.
 func (l *SheetLayout) ColumnWidth(column int) (float64, bool) {
 	for _, c := range l.ColumnWidths {
@@ -53,7 +53,7 @@ func (l *SheetLayout) ColumnWidth(column int) (float64, bool) {
 	return 0, false
 }
 
-// ColumnHidden reports whether a 1-based column is hidden.
+// ColumnHidden reports whether the column at a 0-based index (A = 0) is hidden.
 func (l *SheetLayout) ColumnHidden(column int) bool {
 	for _, c := range l.ColumnWidths {
 		if column >= c.FirstColumn && column <= c.LastColumn {
@@ -63,7 +63,8 @@ func (l *SheetLayout) ColumnHidden(column int) bool {
 	return false
 }
 
-// ColumnVisible reports false if a 1-based column is hidden or has a width of 0.
+// ColumnVisible reports false if the column at a 0-based index (A = 0) is hidden or has a
+// width of 0.
 func (l *SheetLayout) ColumnVisible(column int) bool {
 	for _, c := range l.ColumnWidths {
 		if column >= c.FirstColumn && column <= c.LastColumn {
@@ -175,7 +176,7 @@ func (r *Reader) readTable(part string, budget *int) (Table, error) {
 			if !ok {
 				return Table{}, x.malformed("the table has no valid cell range")
 			}
-			t.FirstRow, t.FirstColumn, t.LastRow, t.LastColumn = rng[0], rng[1], rng[2], rng[3]
+			t.FirstRow, t.FirstColumn, t.LastRow, t.LastColumn = rng[0]-1, rng[1]-1, rng[2]-1, rng[3]-1
 			// Excel escapes table names like other text: T_x0041_ is stored as T_x005f_x0041_.
 			if t.Name, ok = tableName(x.attrs, "displayName"); !ok {
 				t.Name, _ = tableName(x.attrs, "name")
@@ -276,8 +277,8 @@ func builtInTableStyle(name string) (TableStyle, bool) {
 	return TableStyle{}, false
 }
 
-// parseRange parses A1:C10, or a single cell, into first row, first column, last row and last
-// column.
+// parseRange parses A1:C10, or a single cell, into the 1-based first row, first column, last
+// row and last column.
 func parseRange(raw []byte) ([4]int, bool) {
 	s := string(trimSpace(raw))
 	first, last, found := strings.Cut(s, ":")
@@ -292,6 +293,7 @@ func parseRange(raw []byte) ([4]int, bool) {
 	return [4]int{r1, c1, r2, c2}, true
 }
 
+// parseCellRef parses an A1-style reference, with or without $, into a 1-based row and column.
 func parseCellRef(s string) (row, column int, ok bool) {
 	letters, digits := 0, 0
 	for i := 0; i < len(s); i++ {

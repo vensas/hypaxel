@@ -33,8 +33,10 @@ func wantRanges(t *testing.T, got []MergedRange, want ...MergedRange) {
 }
 
 var (
-	salesMerges  = []MergedRange{{1, 1, 1, 7}, {2, 2, 2, 4}, {2, 5, 2, 7}}
-	layoutMerges = []MergedRange{{1, 1, 4, 1}, {1, 4, 3, 6}, {6, 2, 6, 3}}
+	// A1:G1, B2:D2, E2:G2
+	salesMerges = []MergedRange{{0, 0, 0, 6}, {1, 1, 1, 3}, {1, 4, 1, 6}}
+	// A1:A4, D1:F3, B6:C6
+	layoutMerges = []MergedRange{{0, 0, 3, 0}, {0, 3, 2, 5}, {5, 1, 5, 2}}
 )
 
 func TestReadMergedRangesSavedByExcelAndLibreOffice(t *testing.T) {
@@ -50,14 +52,14 @@ func TestReadMergedRangesSavedByExcelAndLibreOffice(t *testing.T) {
 			wantRanges(t, got, salesMerges...)
 
 			tables := mustTables(t, r, "Sales")
-			if len(tables) != 1 || tables[0].FirstRow != 3 || tables[0].FirstColumn != 1 || tables[0].LastRow != 9 || tables[0].LastColumn != 7 {
+			if len(tables) != 1 || tables[0].FirstRow != 2 || tables[0].FirstColumn != 0 || tables[0].LastRow != 8 || tables[0].LastColumn != 6 {
 				t.Errorf("tables: %+v", tables)
 			}
 			rows, err := r.Rows("Sales")
 			noErr(t, err)
 			defer rows.Close()
-			if row := mustNext(t, rows); row.Index() != 1 {
-				t.Errorf("first row = %d", row.Index())
+			if row := mustNext(t, rows); row.Index() != 0 {
+				t.Errorf("first row index = %d", row.Index())
 			}
 		})
 	}
@@ -69,7 +71,7 @@ func TestReadMergedTitleSavedByNumbers(t *testing.T) {
 	defer r.Close()
 	got, err := r.MergedRangesAt(0)
 	noErr(t, err)
-	wantRanges(t, got, MergedRange{2, 1, 2, 5})
+	wantRanges(t, got, MergedRange{1, 0, 1, 4})
 }
 
 func TestMergedRangesRoundTripThroughTheWriter(t *testing.T) {
@@ -93,7 +95,14 @@ func TestMergedRangesNormaliseReversedAndSkipSingleCellRanges(t *testing.T) {
 	data := sheetWithMerges(t, `<mergeCell ref="C5:A1"/><mergeCell ref="B7"/><mergeCell ref="D9:D9"/><mergeCell ref=" $A$10:$B$10 "/><x:mergeCell xmlns:x="urn:x" ref="A3:B2"></x:mergeCell>`, "<sheetData/>")
 	got, err := openBytes(t, data).MergedRangesAt(0)
 	noErr(t, err)
-	wantRanges(t, got, MergedRange{1, 1, 5, 3}, MergedRange{2, 1, 3, 2}, MergedRange{10, 1, 10, 2})
+	wantRanges(t, got, MergedRange{0, 0, 4, 2}, MergedRange{1, 0, 2, 1}, MergedRange{9, 0, 9, 1})
+}
+
+func TestMergedRangesAreZeroBasedUpToTheLastCell(t *testing.T) {
+	data := sheetWithMerges(t, `<mergeCell ref="XFC1048575:XFD1048576"/><mergeCell ref="A1:B1"/><mergeCell ref="A2:XFD1048574"/>`, "<sheetData/>")
+	got, err := openBytes(t, data).MergedRangesAt(0)
+	noErr(t, err)
+	wantRanges(t, got, MergedRange{0, 0, 0, 1}, MergedRange{1, 0, MaxRows - 3, MaxColumns - 1}, MergedRange{MaxRows - 2, MaxColumns - 2, MaxRows - 1, MaxColumns - 1})
 }
 
 func TestMergedRangesRejectUnparseableAndOutOfSheetReferences(t *testing.T) {
@@ -138,7 +147,7 @@ func TestRowsIgnoreMalformedMergeCells(t *testing.T) {
 	const sheetData = `<sheetData><row r="1"><c r="A1"><v>1</v></c></row><row r="2"><c r="A2"><v>2</v></c></row></sheetData>`
 	for _, merges := range []string{`<mergeCell ref="nope"/>`, `<mergeCell ref="A1:B1"/><!x>`} {
 		data := sheetWithMerges(t, merges, sheetData)
-		wantRows(t, dump(t, data, "S"), dr(1, "1"), dr(2, "2"))
+		wantRows(t, dump(t, data, "S"), dr(0, "1"), dr(1, "2"))
 		_, err := openBytes(t, data).MergedRangesAt(0)
 		wantErr(t, err, ErrMalformed)
 	}
@@ -180,16 +189,16 @@ func TestMergedRangesReportMissingWorksheetPartAndIgnoreChartSheets(t *testing.T
 func TestMergedRangesSkipLargeCellDataOfAWrittenSheet(t *testing.T) {
 	data := writeBook(t, func(w *Writer) {
 		s := mustSheet(t, w, "Data")
-		noErr(t, s.MergeCells(1, 1, 1, 3))
+		noErr(t, s.MergeCells(0, 0, 0, 2))
 		for i := range 20_000 {
 			noErr(t, s.WriteRow(i, `text </sheetData> & <mergeCell ref="A1:Z9"/>`, float64(i)*0.5))
 		}
-		noErr(t, s.MergeCells(20_000, 2, 20_001, 3))
+		noErr(t, s.MergeCells(19_999, 1, 20_000, 2))
 	})
 	for _, concurrent := range []bool{false, true} {
 		got, err := openBytes(t, data, WithConcurrentInflate(concurrent)).MergedRangesAt(0)
 		noErr(t, err)
-		wantRanges(t, got, MergedRange{1, 1, 1, 3}, MergedRange{20_000, 2, 20_001, 3})
+		wantRanges(t, got, MergedRange{0, 0, 0, 2}, MergedRange{19_999, 1, 20_000, 2})
 	}
 }
 
@@ -248,12 +257,12 @@ func TestSkipToEndTagFindsTheEndOfSheetDataAcrossBufferBoundaries(t *testing.T) 
 		if err != nil {
 			t.Fatalf("chunk %d: %v", chunk, err)
 		}
-		wantRanges(t, got, MergedRange{2, 2, 3, 3})
+		wantRanges(t, got, MergedRange{1, 1, 2, 2})
 	}
 	plain := strings.ReplaceAll(strings.ReplaceAll(xml, "x:", ""), "xmlns:x", "xmlns")
 	got, err := readMergedPart(plain, 16)
 	noErr(t, err)
-	wantRanges(t, got, MergedRange{2, 2, 3, 3})
+	wantRanges(t, got, MergedRange{1, 1, 2, 2})
 }
 
 func TestSkipToEndTagStaysLinearOnCraftedInput(t *testing.T) {
@@ -273,7 +282,7 @@ func TestSkipToEndTagStaysLinearOnCraftedInput(t *testing.T) {
 		x := newXMLReader(strings.NewReader(xml), "test.xml")
 		got, err := readMergedRanges(x, 1<<30)
 		noErr(t, err)
-		wantRanges(t, got, MergedRange{1, 1, 1, 2})
+		wantRanges(t, got, MergedRange{0, 0, 0, 1})
 		// Each of the three searches looks at every byte about once.
 		if x.skipScanned > 4*len(xml) {
 			t.Errorf("%s: the skip looked at %d bytes of %d", c.name, x.skipScanned, len(xml))

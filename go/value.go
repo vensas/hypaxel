@@ -143,8 +143,7 @@ func (s *Sheet) unsupported(v any) {
 
 func (s *Sheet) failValue(v any, err error) {
 	if s.usable() {
-		row, column := s.w.nextCell()
-		s.w.fail(fmt.Errorf("%w: %T at row %d, column %d", err, v, row, column))
+		s.w.fail(fmt.Errorf("%w: %T in cell %s", err, v, s.w.nextCell()))
 	}
 }
 

@@ -188,7 +188,7 @@ func TestTextEscaping(t *testing.T) {
 			check(t, s.EndRow())
 		}, hypaxel.WithSharedStrings(shared))
 		for i, want := range texts {
-			if got := cell(t, f, "Text", hypaxel.CellRef(i+1, 1)); got != want {
+			if got := cell(t, f, "Text", hypaxel.CellRef(i, 0)); got != want {
 				if len(want) > 60 {
 					t.Errorf("shared=%v row %d: long text differs (got %d bytes, want %d)", shared, i+1, len(got), len(want))
 				} else {
@@ -196,7 +196,7 @@ func TestTextEscaping(t *testing.T) {
 				}
 			}
 		}
-		if got, want := cell(t, f, "Text", hypaxel.CellRef(len(texts)+1, 1)), "bad � utf8 ���"; got != want {
+		if got, want := cell(t, f, "Text", hypaxel.CellRef(len(texts), 0)), "bad � utf8 ���"; got != want {
 			t.Errorf("shared=%v invalid UTF-8: got %q, want %q", shared, got, want)
 		}
 	}
@@ -239,17 +239,17 @@ func TestDateSystems(t *testing.T) {
 		}
 		for i, m := range moments {
 			if date1904 && m.Year() < 1904 {
-				if got, want := cell(t, f, "Dates", hypaxel.CellRef(i+1, 1)), m.Format("2006-01-02T15:04:05"); got != want {
+				if got, want := cell(t, f, "Dates", hypaxel.CellRef(i, 0)), m.Format("2006-01-02T15:04:05"); got != want {
 					t.Errorf("1904 system, %v: got %q, want ISO text %q", m, got, want)
 				}
 				continue
 			}
 			// excelize renders serial 0 of the 1904 system as "1900-01-00"; the raw value is checked below.
 			epoch1904 := date1904 && m.Equal(moments[5])
-			if got, want := cell(t, f, "Dates", hypaxel.CellRef(i+1, 1)), m.Format("2006-01-02 15:04:05"); got != want && !epoch1904 {
+			if got, want := cell(t, f, "Dates", hypaxel.CellRef(i, 0)), m.Format("2006-01-02 15:04:05"); got != want && !epoch1904 {
 				t.Errorf("date1904=%v %v: got %q, want %q", date1904, m, got, want)
 			}
-			serial, err := f.GetCellValue("Dates", hypaxel.CellRef(i+1, 2), raw)
+			serial, err := f.GetCellValue("Dates", hypaxel.CellRef(i, 1), raw)
 			check(t, err)
 			if strings.Contains(serial, ".") {
 				t.Errorf("WriteDate(%v) kept a time of day: %s", m, serial)
@@ -264,21 +264,21 @@ func TestDateSystems(t *testing.T) {
 		if id := styleAt(t, f, "Dates", "C1").NumFmt; id != 22 {
 			t.Errorf("unstyled time uses number format %d, want 22", id)
 		}
-		last := len(moments) + 1
-		if got := cell(t, f, "Dates", hypaxel.CellRef(last, 1)); got != "" {
+		last := len(moments)
+		if got := cell(t, f, "Dates", hypaxel.CellRef(last, 0)); got != "" {
 			t.Errorf("zero time: got %q, want a blank cell", got)
 		}
-		if got := cell(t, f, "Dates", hypaxel.CellRef(last, 2)); got != "1850-06-01T08:30:00" {
+		if got := cell(t, f, "Dates", hypaxel.CellRef(last, 1)); got != "1850-06-01T08:30:00" {
 			t.Errorf("date before the epoch: got %q", got)
 		}
-		if got := cell(t, f, "Dates", hypaxel.CellRef(last, 3)); got != "1850-06-01" {
+		if got := cell(t, f, "Dates", hypaxel.CellRef(last, 2)); got != "1850-06-01" {
 			t.Errorf("date-only before the epoch: got %q", got)
 		}
 		// excelize shifts [h]:mm:ss values by the 1904 epoch, so the rendering is checked in the 1900 system only.
-		if got := cell(t, f, "Dates", hypaxel.CellRef(last, 4)); got != "36:15:05" && !date1904 {
+		if got := cell(t, f, "Dates", hypaxel.CellRef(last, 3)); got != "36:15:05" && !date1904 {
 			t.Errorf("duration: got %q, want 36:15:05", got)
 		}
-		if got := cell(t, f, "Dates", hypaxel.CellRef(last, 4), raw); !strings.HasPrefix(got, "1.5104745370") {
+		if got := cell(t, f, "Dates", hypaxel.CellRef(last, 3), raw); !strings.HasPrefix(got, "1.5104745370") {
 			t.Errorf("duration serial: got %q", got)
 		}
 	}
@@ -393,7 +393,7 @@ func TestAllBorderStyles(t *testing.T) {
 		check(t, s.EndRow())
 	})
 	for i := range styles {
-		style := styleAt(t, f, "Borders", hypaxel.CellRef(1, i+1))
+		style := styleAt(t, f, "Borders", hypaxel.CellRef(0, i))
 		if len(style.Border) == 0 {
 			t.Errorf("column %d: no border read back", i+1)
 			continue
@@ -428,11 +428,11 @@ func TestWorksheetLayout(t *testing.T) {
 		s.SkipCells(2)
 		s.WriteString("C5")
 		check(t, s.EndRow())
-		check(t, s.BeginRow(hypaxel.RowOptions{Index: 10}))
+		check(t, s.BeginRowAt(9, hypaxel.RowOptions{}))
 		s.WriteString("A10")
-		check(t, s.MergeCells(1, 1, 1, 2))
-		check(t, s.MergeCells(5, 3, 7, 5))
-		check(t, s.AutoFilter(1, 1, 10, 4))
+		check(t, s.MergeCells(0, 0, 0, 1))
+		check(t, s.MergeCells(4, 2, 6, 4))
+		check(t, s.AutoFilter(0, 0, 9, 3))
 
 		rows := addSheet(t, w, "Rows only", hypaxel.SheetOptions{FrozenRows: 2})
 		check(t, rows.WriteRow("x"))
@@ -440,7 +440,7 @@ func TestWorksheetLayout(t *testing.T) {
 		check(t, cols.WriteRow("x"))
 		hidden := addSheet(t, w, "Hidden", hypaxel.SheetOptions{Hidden: true})
 		check(t, hidden.WriteRow("secret"))
-		check(t, hidden.AutoFilter(1, 1, 1, 1))
+		check(t, hidden.AutoFilter(0, 0, 0, 0))
 	})
 
 	if got := f.GetSheetList(); !slices.Equal(got, []string{"Layout", "Rows only", "Cols only", "Hidden"}) {

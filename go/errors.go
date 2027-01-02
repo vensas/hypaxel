@@ -3,7 +3,7 @@ package hypaxel
 import "errors"
 
 // Errors returned by a Writer and a Reader. Returned errors wrap one of these values with details
-// such as the row and column, so test them with errors.Is.
+// such as the cell reference, so test them with errors.Is.
 var (
 	// ErrInvalidSheetName reports a worksheet name that is empty, longer than 31 characters,
 	// contains one of : \ / ? * [ ], starts or ends with an apostrophe, or is "History".
@@ -12,8 +12,8 @@ var (
 	ErrDuplicateSheetName = errors.New("hypaxel: duplicate worksheet name")
 	// ErrRowOrder reports a row index that does not come after the rows already written.
 	ErrRowOrder = errors.New("hypaxel: rows must be written in ascending order")
-	// ErrRowOutOfRange reports a row outside 1..1,048,576.
-	ErrRowOutOfRange = errors.New("hypaxel: row is outside 1..1048576")
+	// ErrRowOutOfRange reports a row index outside 0..1,048,575 (Excel rows 1 to 1,048,576).
+	ErrRowOutOfRange = errors.New("hypaxel: row index is outside 0..1048575")
 	// ErrTooManyColumns reports a row with more than 16,384 columns.
 	ErrTooManyColumns = errors.New("hypaxel: row exceeds 16384 columns")
 	// ErrTextTooLong reports cell text longer than 32,767 UTF-16 code units.

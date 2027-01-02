@@ -210,20 +210,25 @@ func appendRange(dst []byte, r cellRange) []byte {
 	return appendCellRef(dst, r.lastRow, r.lastColumn)
 }
 
-// ColumnName returns the column letters for a 1-based column index (1 is "A", 27 is "AA"),
-// or "" when the index is outside 1..16384.
+// ColumnName returns the column letters for a 0-based column index (0 is "A", 26 is "AA",
+// 16383 is "XFD"), or "" when the index is outside 0..16383.
 func ColumnName(column int) string {
-	if column < 1 || column > MaxColumns {
+	if column < 0 || column >= MaxColumns {
 		return ""
 	}
-	return string(appendColumnName(nil, uint32(column)))
+	return string(appendColumnName(nil, uint32(column)+1))
 }
 
-// CellRef returns an A1-style reference for a 1-based row and column, or "" when either is
-// out of range.
+// CellRef returns the A1-style reference for a 0-based row and column index (CellRef(0, 0) is
+// "A1", CellRef(4, 2) is "C5"), or "" when either is out of range.
 func CellRef(row, column int) string {
-	if row < 1 || row > MaxRows || column < 1 || column > MaxColumns {
+	if row < 0 || row >= MaxRows || column < 0 || column >= MaxColumns {
 		return ""
 	}
-	return string(appendCellRef(nil, uint32(row), uint32(column)))
+	return cellName(uint32(row)+1, uint32(column)+1)
+}
+
+// cellName returns the A1-style reference for a 1-based row and column.
+func cellName(row, column uint32) string {
+	return string(appendCellRef(nil, row, column))
 }

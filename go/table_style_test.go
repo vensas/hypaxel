@@ -12,7 +12,7 @@ func TestCustomTableStyleIsWrittenVerbatim(t *testing.T) {
 		s := mustSheet(t, w, "S")
 		noErr(t, s.WriteRow("a"))
 		noErr(t, s.WriteRow(1))
-		noErr(t, s.AddTable(Table{FirstRow: 1, FirstColumn: 1, LastRow: 2, LastColumn: 1, Columns: []string{"a"},
+		noErr(t, s.AddTable(Table{FirstRow: 0, FirstColumn: 0, LastRow: 1, LastColumn: 0, Columns: []string{"a"},
 			Style: TableStyleCustom(`Brand & "Co" <_x0041_> ü`)}))
 	})
 	contains(t, parts["xl/tables/table1.xml"], `<tableStyleInfo name="Brand &amp; &quot;Co&quot; &lt;_x0041_&gt; ü" showFirstColumn`)
@@ -22,7 +22,7 @@ func TestCustomTableStyleValidation(t *testing.T) {
 	w := NewWriter(&bytes.Buffer{})
 	s := mustSheet(t, w, "S")
 	styled := func(style TableStyle) Table {
-		return Table{FirstRow: 1, FirstColumn: 1, LastRow: 3, LastColumn: 1, Columns: []string{"a"}, Style: style}
+		return Table{FirstRow: 0, FirstColumn: 0, LastRow: 2, LastColumn: 0, Columns: []string{"a"}, Style: style}
 	}
 	for _, name := range []string{"", strings.Repeat("x", 256), strings.Repeat("😀", 128), "a\tb", "a\nb", "a\rb", "a\x00b", "a\x1fb", "a￾b", "a\xffb"} {
 		err := s.AddTable(styled(TableStyleCustom(name)))
@@ -54,9 +54,9 @@ func TestCustomTableStyleEqualityAndString(t *testing.T) {
 
 func TestCustomTableStyleRoundTrip(t *testing.T) {
 	tables := []Table{
-		{FirstRow: 1, FirstColumn: 1, LastRow: 2, LastColumn: 1, Name: "Custom", Columns: []string{"a"}, Style: TableStyleCustom(" Brand & Co_x0041_ ")},
-		{FirstRow: 1, FirstColumn: 3, LastRow: 2, LastColumn: 3, Name: "Lookalike", Columns: []string{"c"}, Style: TableStyleCustom("TableStyleMedium9")},
-		{FirstRow: 1, FirstColumn: 5, LastRow: 2, LastColumn: 5, Name: "BuiltIn", Columns: []string{"e"}, Style: TableStyleLight(4)},
+		{FirstRow: 0, FirstColumn: 0, LastRow: 1, LastColumn: 0, Name: "Custom", Columns: []string{"a"}, Style: TableStyleCustom(" Brand & Co_x0041_ ")},
+		{FirstRow: 0, FirstColumn: 2, LastRow: 1, LastColumn: 2, Name: "Lookalike", Columns: []string{"c"}, Style: TableStyleCustom("TableStyleMedium9")},
+		{FirstRow: 0, FirstColumn: 4, LastRow: 1, LastColumn: 4, Name: "BuiltIn", Columns: []string{"e"}, Style: TableStyleLight(4)},
 	}
 	data := writeBook(t, func(w *Writer) {
 		s := mustSheet(t, w, "S")

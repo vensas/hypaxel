@@ -111,14 +111,14 @@ func TestTables(t *testing.T) {
 		for i := range 5 {
 			noErr(t, s.WriteRow("Widget", i, 2.5))
 		}
-		noErr(t, s.AddTable(Table{FirstRow: 1, FirstColumn: 1, LastRow: s.Row(), LastColumn: 3,
+		noErr(t, s.AddTable(Table{FirstRow: 0, FirstColumn: 0, LastRow: s.RowCount() - 1, LastColumn: 2,
 			Name: "Orders", Columns: []string{"Product", "Units", "Line\nbreak"}}))
-		noErr(t, s.AddTable(Table{FirstRow: 10, FirstColumn: 1, LastRow: 12, LastColumn: 2, NoHeaderRow: true, Style: TableStyleNone}))
+		noErr(t, s.AddTable(Table{FirstRow: 9, FirstColumn: 0, LastRow: 11, LastColumn: 1, NoHeaderRow: true, Style: TableStyleNone}))
 
 		s = mustSheet(t, w, "Second")
 		noErr(t, s.WriteRow("A & B"))
 		noErr(t, s.WriteRow(1))
-		noErr(t, s.AddTable(Table{FirstRow: 1, FirstColumn: 1, LastRow: 2, LastColumn: 1,
+		noErr(t, s.AddTable(Table{FirstRow: 0, FirstColumn: 0, LastRow: 1, LastColumn: 0,
 			Columns: []string{"A & B"}, Style: TableStyleLight(1), ColumnStripes: true}))
 	})
 
@@ -158,23 +158,23 @@ func TestTableValidation(t *testing.T) {
 	w := NewWriter(&bytes.Buffer{})
 	s := mustSheet(t, w, "S")
 	tbl := func(lastRow, lastColumn int, columns ...string) Table {
-		return Table{FirstRow: 1, FirstColumn: 1, LastRow: lastRow, LastColumn: lastColumn, Columns: columns}
+		return Table{FirstRow: 0, FirstColumn: 0, LastRow: lastRow, LastColumn: lastColumn, Columns: columns}
 	}
 	named := func(t Table, name string) Table { t.Name = name; return t }
 	styled := func(t Table, style TableStyle) Table { t.Style = style; return t }
 
-	wantErr(t, s.AddTable(tbl(3, 2)), ErrInvalidArgument)                           // header names are required
-	wantErr(t, s.AddTable(tbl(1, 1, "a")), ErrInvalidArgument)                      // needs a data row
-	wantErr(t, s.AddTable(tbl(3, 2, "a")), ErrInvalidArgument)                      // column count
-	wantErr(t, s.AddTable(tbl(3, 2, "a", "A")), ErrInvalidArgument)                 // duplicate column
-	wantErr(t, s.AddTable(tbl(3, 2, "a", "")), ErrInvalidArgument)                  // empty column
-	wantErr(t, s.AddTable(tbl(3, 1, strings.Repeat("x", 256))), ErrInvalidArgument) // long column
-	wantErr(t, s.AddTable(tbl(0, 1, "a")), ErrInvalidArgument)                      // range
-	wantErr(t, s.AddTable(named(tbl(3, 1, "a"), "A1")), ErrInvalidTableName)
-	wantErr(t, s.AddTable(named(tbl(3, 1, "a"), "my table")), ErrInvalidTableName)
-	wantErr(t, s.AddTable(styled(tbl(3, 1, "a"), TableStyleMedium(29))), ErrInvalidArgument)
-	wantErr(t, s.AddTable(styled(tbl(3, 1, "a"), TableStyle{id: 0x0900})), ErrInvalidArgument)
-	totals := tbl(3, 1, "a")
+	wantErr(t, s.AddTable(tbl(2, 1)), ErrInvalidArgument)                           // header names are required
+	wantErr(t, s.AddTable(tbl(0, 0, "a")), ErrInvalidArgument)                      // needs a data row
+	wantErr(t, s.AddTable(tbl(2, 1, "a")), ErrInvalidArgument)                      // column count
+	wantErr(t, s.AddTable(tbl(2, 1, "a", "A")), ErrInvalidArgument)                 // duplicate column
+	wantErr(t, s.AddTable(tbl(2, 1, "a", "")), ErrInvalidArgument)                  // empty column
+	wantErr(t, s.AddTable(tbl(2, 0, strings.Repeat("x", 256))), ErrInvalidArgument) // long column
+	wantErr(t, s.AddTable(tbl(-1, 0, "a")), ErrInvalidArgument)                     // range
+	wantErr(t, s.AddTable(named(tbl(2, 0, "a"), "A1")), ErrInvalidTableName)
+	wantErr(t, s.AddTable(named(tbl(2, 0, "a"), "my table")), ErrInvalidTableName)
+	wantErr(t, s.AddTable(styled(tbl(2, 0, "a"), TableStyleMedium(29))), ErrInvalidArgument)
+	wantErr(t, s.AddTable(styled(tbl(2, 0, "a"), TableStyle{id: 0x0900})), ErrInvalidArgument)
+	totals := tbl(2, 0, "a")
 	totals.TotalsRow = true
 	err := s.AddTable(totals)
 	wantErr(t, err, ErrInvalidArgument)
@@ -182,21 +182,21 @@ func TestTableValidation(t *testing.T) {
 		t.Errorf("unexpected message: %v", err)
 	}
 
-	noErr(t, s.AddTable(named(tbl(3, 1, "a"), "Data")))
-	wantErr(t, s.AddTable(Table{FirstRow: 3, FirstColumn: 1, LastRow: 5, LastColumn: 1, Columns: []string{"b"}}), ErrOverlappingRange)
-	wantErr(t, s.AddTable(Table{FirstRow: 10, FirstColumn: 1, LastRow: 12, LastColumn: 1, Columns: []string{"b"}, Name: "DATA"}), ErrDuplicateTableName)
-	wantErr(t, s.MergeCells(2, 1, 2, 3), ErrOverlappingRange)
-	wantErr(t, s.AutoFilter(1, 1, 9, 1), ErrOverlappingRange)
+	noErr(t, s.AddTable(named(tbl(2, 0, "a"), "Data")))
+	wantErr(t, s.AddTable(Table{FirstRow: 2, FirstColumn: 0, LastRow: 4, LastColumn: 0, Columns: []string{"b"}}), ErrOverlappingRange)
+	wantErr(t, s.AddTable(Table{FirstRow: 9, FirstColumn: 0, LastRow: 11, LastColumn: 0, Columns: []string{"b"}, Name: "DATA"}), ErrDuplicateTableName)
+	wantErr(t, s.MergeCells(1, 0, 1, 2), ErrOverlappingRange)
+	wantErr(t, s.AutoFilter(0, 0, 8, 0), ErrOverlappingRange)
 
-	noErr(t, s.MergeCells(20, 1, 20, 2))
-	wantErr(t, s.AddTable(Table{FirstRow: 19, FirstColumn: 1, LastRow: 21, LastColumn: 1, Columns: []string{"c"}}), ErrOverlappingRange)
-	noErr(t, s.AutoFilter(30, 1, 40, 2))
-	wantErr(t, s.AddTable(Table{FirstRow: 35, FirstColumn: 2, LastRow: 36, LastColumn: 2, Columns: []string{"d"}}), ErrOverlappingRange)
+	noErr(t, s.MergeCells(19, 0, 19, 1))
+	wantErr(t, s.AddTable(Table{FirstRow: 18, FirstColumn: 0, LastRow: 20, LastColumn: 0, Columns: []string{"c"}}), ErrOverlappingRange)
+	noErr(t, s.AutoFilter(29, 0, 39, 1))
+	wantErr(t, s.AddTable(Table{FirstRow: 34, FirstColumn: 1, LastRow: 35, LastColumn: 1, Columns: []string{"d"}}), ErrOverlappingRange)
 
 	// Names are unique across worksheets.
 	s = mustSheet(t, w, "T")
-	wantErr(t, s.AddTable(named(tbl(3, 1, "a"), "data")), ErrDuplicateTableName)
-	noErr(t, s.AddTable(tbl(3, 1, "a")))
+	wantErr(t, s.AddTable(named(tbl(2, 0, "a"), "data")), ErrDuplicateTableName)
+	noErr(t, s.AddTable(tbl(2, 0, "a")))
 	noErr(t, w.Close())
 }
 
@@ -423,7 +423,7 @@ func TestEverythingTogether(t *testing.T) {
 		s.WriteString("  Store")
 		s.WriteInt(4)
 		noErr(t, s.EndRow())
-		noErr(t, s.AddTable(Table{FirstRow: 1, FirstColumn: 1, LastRow: 3, LastColumn: 2, Columns: []string{"Region", "Revenue"}}))
+		noErr(t, s.AddTable(Table{FirstRow: 0, FirstColumn: 0, LastRow: 2, LastColumn: 1, Columns: []string{"Region", "Revenue"}}))
 	})
 	sheet := parts["xl/worksheets/sheet1.xml"]
 	last := -1

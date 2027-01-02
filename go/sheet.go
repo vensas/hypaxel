@@ -19,11 +19,8 @@ type Sheet struct {
 	w *Writer
 }
 
-// RowOptions configures a row started with [Sheet.BeginRow].
+// RowOptions configures a row started with [Sheet.BeginRow] or [Sheet.BeginRowAt].
 type RowOptions struct {
-	// Index is the 1-based row number, which must be greater than any row written so far.
-	// Zero means the next row.
-	Index int
 	// Height in points, up to 409; zero keeps the default height.
 	Height float64
 	// Style applies to the cells of the row that are not written.
@@ -57,37 +54,47 @@ func (s *Sheet) usable() bool {
 	return true
 }
 
-// Row returns the current (or last written) 1-based row number, 0 before the first row.
-func (s *Sheet) Row() int {
+// RowCount returns the number of rows started so far, rows left empty by [Sheet.SkipRows] and
+// [Sheet.EndRow] included. It is also the 0-based index the next row gets, so the current (or
+// last written) row has the index RowCount() - 1.
+func (s *Sheet) RowCount() int {
 	return int(s.w.row)
 }
 
-// Column returns the 1-based column of the last written cell, 0 at the start of a row.
-func (s *Sheet) Column() int {
+// ColumnCount returns the number of cells in the current (or last written) row so far, skipped
+// cells included, and 0 at the start of a row. While a row is open it is also the 0-based
+// column index the next cell gets.
+func (s *Sheet) ColumnCount() int {
 	return int(s.w.column)
 }
 
-// BeginRow starts a row explicitly, to give it a height, a style, an outline level, a hidden
-// state or a row number further down. Cell writes start the next row implicitly, so it is not
-// needed otherwise. Fill the row with cell writes, or with one whole-row write such as
-// [Sheet.WriteRow] or [Sheet.WriteStruct], which uses the begun row while it has no cells:
+// BeginRow starts the next row explicitly, to give it a height, a style, an outline level or a
+// hidden state. Cell writes start the next row implicitly, so it is not needed otherwise. Fill
+// the row with cell writes, or with one whole-row write such as [Sheet.WriteRow] or
+// [Sheet.WriteStruct], which uses the begun row while it has no cells:
 //
 //	sheet.BeginRow(hypaxel.RowOptions{OutlineLevel: 1})
 //	sheet.WriteRow("Store A", 120)
 func (s *Sheet) BeginRow(opts RowOptions) error {
+	return s.beginRow(int(s.w.row), opts)
+}
+
+// BeginRowAt is like [Sheet.BeginRow] for the row at a 0-based index (row 1 in Excel is 0),
+// which must not be less than [Sheet.RowCount]; the rows in between are left empty.
+func (s *Sheet) BeginRowAt(index int, opts RowOptions) error {
+	return s.beginRow(index, opts)
+}
+
+func (s *Sheet) beginRow(index int, opts RowOptions) error {
 	if !s.usable() {
 		return s.w.err
 	}
 	w := s.w
-	row := opts.Index
-	if row == 0 {
-		row = int(w.row) + 1
-	}
 	switch {
-	case row < 1 || row > MaxRows:
-		return fmt.Errorf("%w: row %d", ErrRowOutOfRange, row)
-	case uint32(row) <= w.row:
-		return fmt.Errorf("%w: row %d follows row %d", ErrRowOrder, row, w.row)
+	case index < 0 || index >= MaxRows:
+		return fmt.Errorf("%w: row index %d", ErrRowOutOfRange, index)
+	case index < int(w.row):
+		return fmt.Errorf("%w: row index %d comes before the next row index %d", ErrRowOrder, index, w.row)
 	case !w.validStyle(opts.Style):
 		return fmt.Errorf("%w: row style %d", ErrInvalidStyle, opts.Style)
 	case !(opts.Height >= 0 && opts.Height <= 409):
@@ -100,7 +107,7 @@ func (s *Sheet) BeginRow(opts RowOptions) error {
 	if w.rowOpen {
 		w.closeRow()
 	}
-	w.openRow(uint32(row), &opts)
+	w.openRow(uint32(index)+1, &opts)
 	w.rowExplicit = true
 	return w.err
 }
@@ -157,19 +164,19 @@ func (w *Writer) beginNextRow() bool {
 		w.closeRow()
 	}
 	if w.row >= MaxRows {
-		w.fail(fmt.Errorf("%w: row %d", ErrRowOutOfRange, uint64(w.row)+1))
+		w.fail(fmt.Errorf("%w: row index %d", ErrRowOutOfRange, w.row))
 		return false
 	}
 	w.openRow(w.row+1, nil)
 	return true
 }
 
-// nextCell returns the position the next cell write goes to, for error messages.
-func (w *Writer) nextCell() (row, column uint32) {
+// nextCell returns the A1 reference of the cell the next write goes to, for error messages.
+func (w *Writer) nextCell() string {
 	if w.rowOpen {
-		return w.row, w.column + 1
+		return cellName(w.row, w.column+1)
 	}
-	return w.row + 1, 1
+	return cellName(w.row+1, 1)
 }
 
 func (w *Writer) closeRow() {
@@ -234,22 +241,25 @@ func (s *Sheet) SkipCells(count int) {
 	}
 	column := int64(w.column) + int64(count)
 	if column > MaxColumns {
-		w.fail(fmt.Errorf("%w: row %d", ErrTooManyColumns, w.row))
+		w.fail(fmt.Errorf("%w: row index %d", ErrTooManyColumns, w.row-1))
 		return
 	}
 	w.column = uint32(column)
 }
 
+// newRange validates a range of 0-based, inclusive positions and returns it 1-based, as the
+// file stores it.
 func newRange(firstRow, firstColumn, lastRow, lastColumn int) (cellRange, error) {
-	if firstRow < 1 || lastRow < firstRow || lastRow > MaxRows ||
-		firstColumn < 1 || lastColumn < firstColumn || lastColumn > MaxColumns {
-		return cellRange{}, fmt.Errorf("%w: cell range", ErrInvalidArgument)
+	if firstRow < 0 || lastRow < firstRow || lastRow >= MaxRows ||
+		firstColumn < 0 || lastColumn < firstColumn || lastColumn >= MaxColumns {
+		return cellRange{}, fmt.Errorf("%w: cell range (row indexes 0..1048575, column indexes 0..16383, first <= last)", ErrInvalidArgument)
 	}
-	return cellRange{uint32(firstRow), uint32(firstColumn), uint32(lastRow), uint32(lastColumn)}, nil
+	return cellRange{uint32(firstRow) + 1, uint32(firstColumn) + 1, uint32(lastRow) + 1, uint32(lastColumn) + 1}, nil
 }
 
-// MergeCells merges a range of cells (1-based, inclusive). The range may lie anywhere on the
-// sheet, including rows not written yet.
+// MergeCells merges a range of cells given by 0-based, inclusive row and column indexes (A1 is
+// 0, 0; A1:C5 is 0, 0, 4, 2). The range may lie anywhere on the sheet, including rows not
+// written yet.
 func (s *Sheet) MergeCells(firstRow, firstColumn, lastRow, lastColumn int) error {
 	if !s.usable() {
 		return s.w.err
@@ -268,8 +278,8 @@ func (s *Sheet) MergeCells(firstRow, firstColumn, lastRow, lastColumn int) error
 	return nil
 }
 
-// AutoFilter adds filter drop-downs to a range whose first row is the header (1-based,
-// inclusive). A later call replaces the range.
+// AutoFilter adds filter drop-downs to a range whose first row is the header, given by 0-based,
+// inclusive row and column indexes as in [Sheet.MergeCells]. A later call replaces the range.
 func (s *Sheet) AutoFilter(firstRow, firstColumn, lastRow, lastColumn int) error {
 	if !s.usable() {
 		return s.w.err
@@ -297,11 +307,11 @@ func (s *Sheet) beginCell(style StyleID) bool {
 	}
 	column := w.column + 1
 	if column > MaxColumns {
-		w.fail(fmt.Errorf("%w: row %d", ErrTooManyColumns, w.row))
+		w.fail(fmt.Errorf("%w: row index %d", ErrTooManyColumns, w.row-1))
 		return false
 	}
 	if uint32(style) >= uint32(len(w.styles.xfs)) {
-		w.fail(fmt.Errorf("%w: style %d at row %d, column %d", ErrInvalidStyle, style, w.row, column))
+		w.fail(fmt.Errorf("%w: style %d in cell %s", ErrInvalidStyle, style, cellName(w.row, column)))
 		return false
 	}
 	w.column = column
@@ -403,8 +413,7 @@ func (s *Sheet) writeString(v string, style StyleID) {
 	// strings pay for an exact count.
 	if len(v) > MaxCellLength && s.usable() {
 		if n := utf16Len(v); n > MaxCellLength {
-			row, column := w.nextCell()
-			w.fail(fmt.Errorf("%w: %d characters at row %d, column %d", ErrTextTooLong, n, row, column))
+			w.fail(fmt.Errorf("%w: %d characters in cell %s", ErrTextTooLong, n, w.nextCell()))
 			return
 		}
 	}

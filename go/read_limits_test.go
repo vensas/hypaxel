@@ -104,7 +104,7 @@ func TestReadHiddenColumnsWithoutWidth(t *testing.T) {
 	rows, err := openBytes(t, data).Rows("S")
 	noErr(t, err)
 	layout := mustLayout(t, rows)
-	want := []ColumnWidth{{1, 1, 12, true, false}, {2, 3, 0, false, true}, {5, 5, 0, false, true}}
+	want := []ColumnWidth{{0, 0, 12, true, false}, {1, 2, 0, false, true}, {4, 4, 0, false, true}}
 	if len(layout.ColumnWidths) != len(want) {
 		t.Fatalf("got %+v", layout.ColumnWidths)
 	}
@@ -113,15 +113,15 @@ func TestReadHiddenColumnsWithoutWidth(t *testing.T) {
 			t.Errorf("%d: got %+v, want %+v", i, layout.ColumnWidths[i], want[i])
 		}
 	}
-	for column := 2; column <= 3; column++ {
+	for column := 1; column <= 2; column++ {
 		if _, ok := layout.ColumnWidth(column); ok || !layout.ColumnHidden(column) {
 			t.Errorf("column %d: width present or not hidden", column)
 		}
 	}
-	if w, ok := layout.ColumnWidth(1); !ok || w != 12 || layout.ColumnHidden(1) {
+	if w, ok := layout.ColumnWidth(0); !ok || w != 12 || layout.ColumnHidden(0) {
 		t.Errorf("column 1: %v %v", w, ok)
 	}
-	if _, ok := layout.ColumnWidth(4); ok || layout.ColumnHidden(4) {
+	if _, ok := layout.ColumnWidth(3); ok || layout.ColumnHidden(3) {
 		t.Error("a style-only column is skipped")
 	}
 }
@@ -132,13 +132,13 @@ func TestReadZeroWidthColumnsAsNotVisible(t *testing.T) {
 	rows, err := openBytes(t, data).Rows("S")
 	noErr(t, err)
 	layout := mustLayout(t, rows)
-	if w, ok := layout.ColumnWidth(1); !ok || w != 0 || layout.ColumnHidden(1) {
-		t.Errorf("column 1: width %v %v, hidden %v", w, ok, layout.ColumnHidden(1))
+	if w, ok := layout.ColumnWidth(0); !ok || w != 0 || layout.ColumnHidden(0) {
+		t.Errorf("column 1: width %v %v, hidden %v", w, ok, layout.ColumnHidden(0))
 	}
 	want := []bool{false, false, false, false, true, true}
 	for i, visible := range want {
-		if got := layout.ColumnVisible(i + 1); got != visible {
-			t.Errorf("column %d: visible %v, want %v", i+1, got, visible)
+		if got := layout.ColumnVisible(i); got != visible {
+			t.Errorf("column %d: visible %v, want %v", i, got, visible)
 		}
 		if i < len(layout.ColumnWidths) && layout.ColumnWidths[i].Visible() != visible {
 			t.Errorf("run %d: visible %v", i, layout.ColumnWidths[i].Visible())

@@ -165,13 +165,13 @@ func (c *Checksum) addText(column int, s string, date func(string) (int64, error
 	case 0, 3, 4, 7, 9:
 		n, err := strconv.ParseFloat(s, 64)
 		if err != nil {
-			return fmt.Errorf("column %d: %w", column+1, err)
+			return fmt.Errorf("column index %d: %w", column, err)
 		}
 		c.Numbers += n
 	case 5:
 		seconds, err := date(s)
 		if err != nil {
-			return fmt.Errorf("column %d: %w", column+1, err)
+			return fmt.Errorf("column index %d: %w", column, err)
 		}
 		c.DateSeconds += seconds
 	case 6:

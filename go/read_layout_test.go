@@ -26,11 +26,11 @@ func mustTables(t *testing.T, r *Reader, sheet string) []Table {
 }
 
 func TestReadBackTablesRowPropertiesAndLayout(t *testing.T) {
-	full := Table{FirstRow: 1, FirstColumn: 1, LastRow: 4, LastColumn: 3, Name: "Orders",
+	full := Table{FirstRow: 0, FirstColumn: 0, LastRow: 3, LastColumn: 2, Name: "Orders",
 		Columns: []string{"Product", "Units & more", "Line\nbreak"}, Style: TableStyleDark(11),
 		NoFilterButtons: true, NoRowStripes: true, ColumnStripes: true, HighlightFirstColumn: true, HighlightLastColumn: true}
-	defaults := Table{FirstRow: 1, FirstColumn: 5, LastRow: 3, LastColumn: 5, Columns: []string{"Only"}}
-	headerless := Table{FirstRow: 10, FirstColumn: 1, LastRow: 12, LastColumn: 2, NoHeaderRow: true, Style: TableStyleNone}
+	defaults := Table{FirstRow: 0, FirstColumn: 4, LastRow: 2, LastColumn: 4, Columns: []string{"Only"}}
+	headerless := Table{FirstRow: 9, FirstColumn: 0, LastRow: 11, LastColumn: 1, NoHeaderRow: true, Style: TableStyleNone}
 
 	data := writeBook(t, func(w *Writer) {
 		s, err := w.AddSheetOptions("Orders", SheetOptions{
@@ -78,18 +78,18 @@ func TestReadBackTablesRowPropertiesAndLayout(t *testing.T) {
 	rows, err := r.Rows("Orders")
 	noErr(t, err)
 	layout := mustLayout(t, rows)
-	want := SheetLayout{ColumnWidths: []ColumnWidth{{1, 1, 12.5, true, false}, {3, 3, 30, true, false}, {4, 4, 5, true, true}}, OutlineSummaryAbove: true, RowOutlineLevels: 2}
+	want := SheetLayout{ColumnWidths: []ColumnWidth{{0, 0, 12.5, true, false}, {2, 2, 30, true, false}, {3, 3, 5, true, true}}, OutlineSummaryAbove: true, RowOutlineLevels: 2}
 	if !reflect.DeepEqual(*layout, want) {
 		t.Errorf("layout: got %+v, want %+v", *layout, want)
 	}
-	if layout.ColumnHidden(3) || !layout.ColumnHidden(4) || layout.ColumnHidden(5) {
-		t.Errorf("ColumnHidden: got %v %v %v", layout.ColumnHidden(3), layout.ColumnHidden(4), layout.ColumnHidden(5))
+	if layout.ColumnHidden(2) || !layout.ColumnHidden(3) || layout.ColumnHidden(4) {
+		t.Errorf("ColumnHidden: got %v %v %v", layout.ColumnHidden(2), layout.ColumnHidden(3), layout.ColumnHidden(4))
 	}
-	if w, ok := layout.ColumnWidth(3); !ok || w != 30 {
-		t.Errorf("ColumnWidth(3) = %v, %v", w, ok)
+	if w, ok := layout.ColumnWidth(2); !ok || w != 30 {
+		t.Errorf("ColumnWidth(2) = %v, %v", w, ok)
 	}
-	if _, ok := layout.ColumnWidth(2); ok {
-		t.Error("column 2 has no width")
+	if _, ok := layout.ColumnWidth(1); ok {
+		t.Error("column B has no width")
 	}
 	type props struct {
 		index, level      int
@@ -104,7 +104,7 @@ func TestReadBackTablesRowPropertiesAndLayout(t *testing.T) {
 		got = append(got, props{row.Index(), row.OutlineLevel(), row.Hidden(), row.Collapsed(), h, ok})
 	}
 	noErr(t, rows.Err())
-	wantProps := []props{{1, 0, false, true, 30, true}, {2, 1, true, false, 0, false}, {3, 2, true, false, 12.75, true}, {4, 0, false, false, 0, false}}
+	wantProps := []props{{0, 0, false, true, 30, true}, {1, 1, true, false, 0, false}, {2, 2, true, false, 12.75, true}, {3, 0, false, false, 0, false}}
 	if !reflect.DeepEqual(got, wantProps) {
 		t.Errorf("row properties:\n got %+v\nwant %+v", got, wantProps)
 	}
@@ -119,9 +119,9 @@ func TestReadBackTablesRowPropertiesAndLayout(t *testing.T) {
 	if layout.OutlineSummaryAbove || layout.RowOutlineLevels != 0 {
 		t.Errorf("unexpected outline settings: %+v", *layout)
 	}
-	first, ok1 := layout.ColumnWidth(1)
-	second, ok2 := layout.ColumnWidth(2)
-	third, ok3 := layout.ColumnWidth(3)
+	first, ok1 := layout.ColumnWidth(0)
+	second, ok2 := layout.ColumnWidth(1)
+	third, ok3 := layout.ColumnWidth(2)
 	if !ok1 || !ok2 || !ok3 || second != 40 || first <= third || third <= 0 {
 		t.Errorf("fitted widths: %v %v %v", first, second, third)
 	}
@@ -159,7 +159,7 @@ func TestReadLayoutFromOtherProducers(t *testing.T) {
 		`<extLst><ext><autoFilter/><tableColumn name="ignored"/></ext></extLst></table>`
 	r := openBytes(t, sheetWithTable(t, sheet, table))
 
-	want := []Table{{FirstRow: 2, FirstColumn: 2, LastRow: 9, LastColumn: 4, Name: "Shown",
+	want := []Table{{FirstRow: 1, FirstColumn: 1, LastRow: 8, LastColumn: 3, Name: "Shown",
 		Columns: []string{"Line\nbreak", "A & B", ""}, Style: TableStyleCustom("My Custom Style"), ColumnStripes: true, HighlightFirstColumn: true, TotalsRow: true}}
 	if got := mustTables(t, r, "S"); !reflect.DeepEqual(got, want) {
 		t.Errorf("tables:\n got %+v\nwant %+v", got, want)
@@ -168,16 +168,16 @@ func TestReadLayoutFromOtherProducers(t *testing.T) {
 	rows, err := r.Rows("S")
 	noErr(t, err)
 	layout := mustLayout(t, rows)
-	wantLayout := SheetLayout{ColumnWidths: []ColumnWidth{{1, 16384, 8.5, true, false}, {2, 3, 20, true, false}, {4, 4, 0, false, true}, {6, 16384, 7.25, true, true}}, OutlineSummaryAbove: true, RowOutlineLevels: 7}
+	wantLayout := SheetLayout{ColumnWidths: []ColumnWidth{{0, 16383, 8.5, true, false}, {1, 2, 20, true, false}, {3, 3, 0, false, true}, {5, 16383, 7.25, true, true}}, OutlineSummaryAbove: true, RowOutlineLevels: 7}
 	if !reflect.DeepEqual(*layout, wantLayout) {
 		t.Errorf("layout: got %+v, want %+v", *layout, wantLayout)
 	}
-	if w, _ := layout.ColumnWidth(2); w != 8.5 {
+	if w, _ := layout.ColumnWidth(1); w != 8.5 {
 		t.Errorf("ColumnWidth returns the first match, got %v", w)
 	}
 	row := mustNext(t, rows)
-	if h, ok := row.Height(); row.Index() != 2 || row.OutlineLevel() != 3 || !row.Hidden() || !row.Collapsed() || !ok || h != 18.75 {
-		t.Errorf("row 2: %d %v %v %v %v", row.OutlineLevel(), row.Hidden(), row.Collapsed(), h, ok)
+	if h, ok := row.Height(); row.Index() != 1 || row.OutlineLevel() != 3 || !row.Hidden() || !row.Collapsed() || !ok || h != 18.75 {
+		t.Errorf("row index 1: %d %v %v %v %v", row.OutlineLevel(), row.Hidden(), row.Collapsed(), h, ok)
 	}
 	row = mustNext(t, rows)
 	if _, ok := row.Height(); row.OutlineLevel() != 7 || row.Hidden() || row.Collapsed() || ok {
@@ -196,13 +196,13 @@ func TestReadTableVariants(t *testing.T) {
 		want Table
 	}{
 		{`<table` + ns + ` name="OnlyName" ref="c3" headerRowCount="0"/>`,
-			Table{FirstRow: 3, FirstColumn: 3, LastRow: 3, LastColumn: 3, Name: "OnlyName", Style: TableStyleNone, NoHeaderRow: true, NoFilterButtons: true, NoRowStripes: true}},
+			Table{FirstRow: 2, FirstColumn: 2, LastRow: 2, LastColumn: 2, Name: "OnlyName", Style: TableStyleNone, NoHeaderRow: true, NoFilterButtons: true, NoRowStripes: true}},
 		{`<table` + ns + ` displayName="T" ref="A1:B2" headerRowCount="1"><autoFilter ref="A1:B2"/><tableStyleInfo name="TableStyleMedium2" showRowStripes="1"/></table>`,
-			Table{FirstRow: 1, FirstColumn: 1, LastRow: 2, LastColumn: 2, Name: "T"}},
+			Table{FirstRow: 0, FirstColumn: 0, LastRow: 1, LastColumn: 1, Name: "T"}},
 		{`<table` + ns + ` displayName="T" ref="A1:B2"><tableStyleInfo name="TableStyleLight21"/></table>`,
-			Table{FirstRow: 1, FirstColumn: 1, LastRow: 2, LastColumn: 2, Name: "T", Style: TableStyleLight(21), NoFilterButtons: true, NoRowStripes: true}},
+			Table{FirstRow: 0, FirstColumn: 0, LastRow: 1, LastColumn: 1, Name: "T", Style: TableStyleLight(21), NoFilterButtons: true, NoRowStripes: true}},
 		{`<table` + ns + ` displayName="T" ref="A1:B2"><tableStyleInfo name="TableStyleDark12" showRowStripes="1"/></table>`,
-			Table{FirstRow: 1, FirstColumn: 1, LastRow: 2, LastColumn: 2, Name: "T", Style: TableStyleCustom("TableStyleDark12"), NoFilterButtons: true}},
+			Table{FirstRow: 0, FirstColumn: 0, LastRow: 1, LastColumn: 1, Name: "T", Style: TableStyleCustom("TableStyleDark12"), NoFilterButtons: true}},
 	} {
 		got := mustTables(t, openBytes(t, sheetWithTable(t, sheet, c.xml)), "S")
 		if len(got) != 1 || !reflect.DeepEqual(got[0], c.want) {
@@ -334,22 +334,22 @@ func TestReadReturnsRowsWithoutValuesOnRequest(t *testing.T) {
 		noErr(t, s.WriteRow("first"))
 		noErr(t, s.BeginRow(RowOptions{Height: 40}))
 		noErr(t, s.EndRow())
-		noErr(t, s.BeginRow(RowOptions{Index: 5}))
+		noErr(t, s.BeginRowAt(4, RowOptions{}))
 		noErr(t, s.WriteRow(5))
 		noErr(t, s.BeginRow(RowOptions{OutlineLevel: 1, Hidden: true}))
 		noErr(t, s.EndRow())
 	})
-	valued := []emptyRowProps{{index: 1, cells: 1, width: 1}, {index: 5, cells: 1, width: 1}}
+	valued := []emptyRowProps{{index: 0, cells: 1, width: 1}, {index: 4, cells: 1, width: 1}}
 	for _, opts := range [][]ReadOption{nil, {WithEmptyRows(false)}} {
 		if got := readRowProps(t, data, "Data", opts...); !reflect.DeepEqual(got, valued) {
 			t.Fatalf("default: %+v", got)
 		}
 	}
 	want := []emptyRowProps{
-		{index: 1, cells: 1, width: 1},
-		{index: 2, height: 40},
-		{index: 5, cells: 1, width: 1},
-		{index: 6, level: 1, hidden: true},
+		{index: 0, cells: 1, width: 1},
+		{index: 1, height: 40},
+		{index: 4, cells: 1, width: 1},
+		{index: 5, level: 1, hidden: true},
 	}
 	if got := readRowProps(t, data, "Data", WithEmptyRows(true)); !reflect.DeepEqual(got, want) {
 		t.Fatalf("with empty rows: %+v", got)
@@ -357,16 +357,56 @@ func TestReadReturnsRowsWithoutValuesOnRequest(t *testing.T) {
 
 	other := singleSheet(t, `<worksheet><sheetData><row r="2" ht="30"/><row r="3" hidden="1"><c r="A3" s="1"/></row><row><c><v>1</v></c></row><row r="9"></row></sheetData></worksheet>`, "")
 	want = []emptyRowProps{
-		{index: 2, height: 30},
-		{index: 3, hidden: true},
-		{index: 4, cells: 1, width: 1},
-		{index: 9},
+		{index: 1, height: 30},
+		{index: 2, hidden: true},
+		{index: 3, cells: 1, width: 1},
+		{index: 8},
 	}
 	if got := readRowProps(t, other, "S", WithEmptyRows(true)); !reflect.DeepEqual(got, want) {
 		t.Fatalf("other producer: %+v", got)
 	}
 	if got := readRowProps(t, other, "S"); !reflect.DeepEqual(got, want[2:3]) {
 		t.Fatalf("other producer, default: %+v", got)
+	}
+}
+
+func TestReadPositionsAreZeroBased(t *testing.T) {
+	sheet := `<worksheet><cols><col min="1" max="1" width="11"/><col min="16384" max="16384" width="0"/></cols><sheetData>` +
+		`<row r="1"><c r="A1"><v>1</v></c></row><row r="1048576"><c r="XFD1048576"><v>2</v></c></row></sheetData></worksheet>`
+	data := sheetWithTable(t, sheet, `<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" name="Last" ref="XFD1048576" headerRowCount="0"/>`)
+	r := openBytes(t, data)
+	tables := mustTables(t, r, "S")
+	if len(tables) != 1 || tables[0].FirstRow != MaxRows-1 || tables[0].FirstColumn != MaxColumns-1 ||
+		tables[0].LastRow != MaxRows-1 || tables[0].LastColumn != MaxColumns-1 {
+		t.Errorf("tables: %+v", tables)
+	}
+	rows, err := r.Rows("S")
+	noErr(t, err)
+	defer rows.Close()
+	layout := mustLayout(t, rows)
+	want := []ColumnWidth{{0, 0, 11, true, false}, {MaxColumns - 1, MaxColumns - 1, 0, true, false}}
+	if !reflect.DeepEqual(layout.ColumnWidths, want) {
+		t.Errorf("column widths: %+v", layout.ColumnWidths)
+	}
+	if w, ok := layout.ColumnWidth(0); !ok || w != 11 {
+		t.Errorf("ColumnWidth(0) = %v, %v", w, ok)
+	}
+	if _, ok := layout.ColumnWidth(1); ok {
+		t.Error("ColumnWidth(1) has no width")
+	}
+	if w, ok := layout.ColumnWidth(MaxColumns - 1); !ok || w != 0 || layout.ColumnVisible(MaxColumns-1) || layout.ColumnHidden(MaxColumns-1) {
+		t.Errorf("column XFD: width %v, %v", w, ok)
+	}
+	for _, outside := range []int{-1, MaxColumns} {
+		if _, ok := layout.ColumnWidth(outside); ok || layout.ColumnHidden(outside) || !layout.ColumnVisible(outside) {
+			t.Errorf("column index %d outside the sheet", outside)
+		}
+	}
+	if row := mustNext(t, rows); row.Index() != 0 || row.Get(0).String() != "1" {
+		t.Errorf("first row: index %d", row.Index())
+	}
+	if row := mustNext(t, rows); row.Index() != MaxRows-1 || row.Get(MaxColumns-1).String() != "2" {
+		t.Errorf("last row: index %d", row.Index())
 	}
 }
 
@@ -377,7 +417,7 @@ func TestTableStyleMedium2IsTheZeroValue(t *testing.T) {
 	if got := TableStyleMedium(2).String(); got != "TableStyleMedium2" {
 		t.Errorf("String() = %q", got)
 	}
-	written := Table{FirstRow: 1, FirstColumn: 1, LastRow: 2, LastColumn: 1, Name: "T", Columns: []string{"a"}, Style: TableStyleMedium(2)}
+	written := Table{FirstRow: 0, FirstColumn: 0, LastRow: 1, LastColumn: 0, Name: "T", Columns: []string{"a"}, Style: TableStyleMedium(2)}
 	data := writeBook(t, func(w *Writer) {
 		s := mustSheet(t, w, "S")
 		noErr(t, s.WriteRow("a"))
@@ -445,7 +485,7 @@ func readSavedWorkbook(t *testing.T, file string) ([]Table, SheetLayout, []saved
 }
 
 var savedWorkbookLayout = SheetLayout{
-	ColumnWidths:        []ColumnWidth{{1, 1, 14, true, false}, {2, 2, 22.5, true, false}, {4, 4, 6, true, true}},
+	ColumnWidths:        []ColumnWidth{{0, 0, 14, true, false}, {1, 1, 22.5, true, false}, {3, 3, 6, true, true}},
 	OutlineSummaryAbove: true,
 	RowOutlineLevels:    2,
 }
@@ -453,9 +493,9 @@ var savedWorkbookLayout = SheetLayout{
 func TestReadWorkbookSavedByExcel(t *testing.T) {
 	tables, layout, rows := readSavedWorkbook(t, "excel.xlsx")
 	wantTables := []Table{
-		{FirstRow: 1, FirstColumn: 1, LastRow: 4, LastColumn: 3, Name: "Orders", Columns: []string{"Product", "Units & more", "Price"},
+		{FirstRow: 0, FirstColumn: 0, LastRow: 3, LastColumn: 2, Name: "Orders", Columns: []string{"Product", "Units & more", "Price"},
 			Style: TableStyleDark(3), NoRowStripes: true, ColumnStripes: true, HighlightFirstColumn: true, HighlightLastColumn: true},
-		{FirstRow: 7, FirstColumn: 1, LastRow: 8, LastColumn: 2, Name: "Table2", Columns: []string{"Column1", "Column2"},
+		{FirstRow: 6, FirstColumn: 0, LastRow: 7, LastColumn: 1, Name: "Table2", Columns: []string{"Column1", "Column2"},
 			Style: TableStyleNone, NoHeaderRow: true, NoFilterButtons: true},
 	}
 	if !reflect.DeepEqual(tables, wantTables) {
@@ -465,13 +505,13 @@ func TestReadWorkbookSavedByExcel(t *testing.T) {
 		t.Errorf("layout: got %+v, want %+v", layout, savedWorkbookLayout)
 	}
 	wantRows := []savedRow{
-		{1, 3, 0, false, false, 0, false},
-		{2, 3, 1, false, true, 0, false},
-		{3, 3, 2, true, false, 0, false},
-		{4, 3, 1, false, true, 30, true},
-		{6, 0, 0, false, false, 45, true},
+		{0, 3, 0, false, false, 0, false},
+		{1, 3, 1, false, true, 0, false},
+		{2, 3, 2, true, false, 0, false},
+		{3, 3, 1, false, true, 30, true},
+		{5, 0, 0, false, false, 45, true},
+		{6, 2, 0, false, false, 0, false},
 		{7, 2, 0, false, false, 0, false},
-		{8, 2, 0, false, false, 0, false},
 	}
 	if !reflect.DeepEqual(rows, wantRows) {
 		t.Errorf("rows:\n got %+v\nwant %+v", rows, wantRows)
@@ -483,7 +523,7 @@ func TestReadWorkbookSavedByExcel(t *testing.T) {
 func TestReadTablesNextToAMissingTablePart(t *testing.T) {
 	tables, layout, _ := readSavedWorkbook(t, "excel-missing-table.xlsx")
 	want := []Table{
-		{FirstRow: 1, FirstColumn: 1, LastRow: 4, LastColumn: 3, Name: "Orders", Columns: []string{"Product", "Units & more", "Price"},
+		{FirstRow: 0, FirstColumn: 0, LastRow: 3, LastColumn: 2, Name: "Orders", Columns: []string{"Product", "Units & more", "Price"},
 			Style: TableStyleDark(3), NoRowStripes: true, ColumnStripes: true, HighlightFirstColumn: true, HighlightLastColumn: true},
 	}
 	if !reflect.DeepEqual(tables, want) {
@@ -498,9 +538,9 @@ func TestReadTablesNextToAMissingTablePart(t *testing.T) {
 func TestReadWorkbookSavedByLibreOffice(t *testing.T) {
 	tables, layout, rows := readSavedWorkbook(t, "libreoffice.xlsx")
 	wantTables := []Table{
-		{FirstRow: 1, FirstColumn: 1, LastRow: 4, LastColumn: 3, Name: "Orders", Columns: []string{"Product", "Units & more", "Price"},
+		{FirstRow: 0, FirstColumn: 0, LastRow: 3, LastColumn: 2, Name: "Orders", Columns: []string{"Product", "Units & more", "Price"},
 			Style: TableStyleNone, NoRowStripes: true},
-		{FirstRow: 7, FirstColumn: 1, LastRow: 8, LastColumn: 2, Name: "Table2", Columns: []string{"Column1", "Column2"},
+		{FirstRow: 6, FirstColumn: 0, LastRow: 7, LastColumn: 1, Name: "Table2", Columns: []string{"Column1", "Column2"},
 			Style: TableStyleNone, NoHeaderRow: true, NoFilterButtons: true, NoRowStripes: true},
 	}
 	if !reflect.DeepEqual(tables, wantTables) {
@@ -510,13 +550,13 @@ func TestReadWorkbookSavedByLibreOffice(t *testing.T) {
 		t.Errorf("layout: got %+v, want %+v", layout, savedWorkbookLayout)
 	}
 	wantRows := []savedRow{
-		{1, 3, 0, false, false, 15, true},
-		{2, 3, 1, false, false, 15, true},
-		{3, 3, 2, true, false, 15, true},
-		{4, 3, 1, false, true, 30, true},
-		{6, 0, 0, false, false, 45, true},
+		{0, 3, 0, false, false, 15, true},
+		{1, 3, 1, false, false, 15, true},
+		{2, 3, 2, true, false, 15, true},
+		{3, 3, 1, false, true, 30, true},
+		{5, 0, 0, false, false, 45, true},
+		{6, 2, 0, false, false, 15, true},
 		{7, 2, 0, false, false, 15, true},
-		{8, 2, 0, false, false, 15, true},
 	}
 	if !reflect.DeepEqual(rows, wantRows) {
 		t.Errorf("rows:\n got %+v\nwant %+v", rows, wantRows)
@@ -536,11 +576,11 @@ func TestReadZeroWidthColumnSavedByExcel(t *testing.T) {
 		t.Fatal(err)
 	}
 	layout := mustLayout(t, rows)
-	want := []ColumnWidth{{1, 1, 10.5, true, false}, {2, 2, 0, true, true}}
+	want := []ColumnWidth{{0, 0, 10.5, true, false}, {1, 1, 0, true, true}}
 	if !reflect.DeepEqual(layout.ColumnWidths, want) {
 		t.Errorf("got %+v, want %+v", layout.ColumnWidths, want)
 	}
-	if !layout.ColumnVisible(1) || layout.ColumnVisible(2) || !layout.ColumnVisible(3) || layout.ColumnWidths[1].Visible() {
+	if !layout.ColumnVisible(0) || layout.ColumnVisible(1) || !layout.ColumnVisible(2) || layout.ColumnWidths[1].Visible() {
 		t.Error("column B should be the only column that is not visible")
 	}
 }
@@ -562,7 +602,7 @@ func TestReadTableWithTotalsRowSavedByExcel(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantTables := []Table{{
-		FirstRow: 1, FirstColumn: 1, LastRow: 1002, LastColumn: 11, Name: "Table1",
+		FirstRow: 0, FirstColumn: 0, LastRow: 1001, LastColumn: 10, Name: "Table1",
 		Columns: []string{"SKU", "Item", "Group", "Vendor", "Cost", "Price",
 			"Opening", "Sold", "Closing", "Reorder", "Status"},
 		Style: TableStyleMedium(2), TotalsRow: true,
@@ -584,7 +624,7 @@ func TestReadTableWithTotalsRowSavedByExcel(t *testing.T) {
 		t.Fatalf("layout: %+v", layout)
 	}
 	first, last := layout.ColumnWidths[0], layout.ColumnWidths[10]
-	if first != (ColumnWidth{FirstColumn: 1, LastColumn: 1, Width: 11.6640625, HasWidth: true}) || last != (ColumnWidth{FirstColumn: 11, LastColumn: 11, Width: 13.1640625, HasWidth: true}) {
+	if first != (ColumnWidth{FirstColumn: 0, LastColumn: 0, Width: 11.6640625, HasWidth: true}) || last != (ColumnWidth{FirstColumn: 10, LastColumn: 10, Width: 13.1640625, HasWidth: true}) {
 		t.Errorf("column widths: first %+v, last %+v", first, last)
 	}
 
@@ -596,7 +636,7 @@ func TestReadTableWithTotalsRowSavedByExcel(t *testing.T) {
 		if _, hasHeight := row.Height(); row.OutlineLevel() != 0 || row.Hidden() || hasHeight {
 			t.Errorf("row %d has unexpected properties", row.Index())
 		}
-		if row.Index() == 1002 {
+		if row.Index() == 1001 {
 			for column, v := range row.Cells() {
 				totals = append(totals, strconv.Itoa(column)+"="+v.String())
 			}
@@ -631,7 +671,7 @@ func TestReadTableDownloadedFromGoogleSheets(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantTables := []Table{{
-		FirstRow: 1, FirstColumn: 1, LastRow: 903, LastColumn: 11, Name: "Table1",
+		FirstRow: 0, FirstColumn: 0, LastRow: 902, LastColumn: 10, Name: "Table1",
 		Columns: []string{"SKU", "Item", "Group", "Vendor", "Cost", "Price",
 			"Opening", "Sold", "Closing", "Reorder", "Status"},
 		Style: TableStyleCustom("Inventory-style"), NoFilterButtons: true,
@@ -654,11 +694,11 @@ func TestReadTableDownloadedFromGoogleSheets(t *testing.T) {
 		t.Fatalf("layout: %+v", layout)
 	}
 	first, last := layout.ColumnWidths[0], layout.ColumnWidths[11]
-	if first != (ColumnWidth{FirstColumn: 1, LastColumn: 1, Width: 11.63, HasWidth: true}) || last != (ColumnWidth{FirstColumn: 12, LastColumn: 26, Width: 8.88, HasWidth: true}) {
+	if first != (ColumnWidth{FirstColumn: 0, LastColumn: 0, Width: 11.63, HasWidth: true}) || last != (ColumnWidth{FirstColumn: 11, LastColumn: 25, Width: 8.88, HasWidth: true}) {
 		t.Errorf("column widths: first %+v, last %+v", first, last)
 	}
-	if width, ok := layout.ColumnWidth(20); !ok || width != 8.88 {
-		t.Errorf("width of column 20: %v, %v", width, ok)
+	if width, ok := layout.ColumnWidth(19); !ok || width != 8.88 {
+		t.Errorf("width of column T: %v, %v", width, ok)
 	}
 
 	count := 0
@@ -670,15 +710,15 @@ func TestReadTableDownloadedFromGoogleSheets(t *testing.T) {
 			t.Errorf("row %d is grouped or hidden", row.Index())
 		}
 		height, hasHeight := row.Height()
-		if row.Index() == 1 && hasHeight || row.Index() != 1 && (!hasHeight || height != 15.75) {
+		if row.Index() == 0 && hasHeight || row.Index() != 0 && (!hasHeight || height != 15.75) {
 			t.Errorf("row %d: height %v, %v", row.Index(), height, hasHeight)
 		}
-		if row.Index() == 2 {
+		if row.Index() == 1 {
 			if got, ok := row.Get(6).Float(); !ok || got != 250 {
 				t.Errorf("G2: got %v, %v, want the number 250", got, ok)
 			}
 		}
-		if row.Index() == 903 {
+		if row.Index() == 902 {
 			for column, v := range row.Cells() {
 				totals = append(totals, strconv.Itoa(column)+"="+v.String())
 			}
@@ -797,7 +837,7 @@ func TestLayoutErrorsAreItsOwn(t *testing.T) {
 	wantErr(t, rows.Err(), ErrMalformed)
 	layout, err := rows.Layout()
 	noErr(t, err)
-	if width, ok := layout.ColumnWidth(3); !ok || width != 7.5 {
+	if width, ok := layout.ColumnWidth(2); !ok || width != 7.5 {
 		t.Errorf("layout after a row error: %+v", layout)
 	}
 
@@ -837,7 +877,7 @@ func TestReadMeasuresArePlainDecimals(t *testing.T) {
 	noErr(t, err)
 	layout, err := rows.Layout()
 	noErr(t, err)
-	if len(layout.ColumnWidths) != 1 || layout.ColumnWidths[0] != (ColumnWidth{FirstColumn: 4, LastColumn: 4, Width: 15, HasWidth: true}) {
+	if len(layout.ColumnWidths) != 1 || layout.ColumnWidths[0] != (ColumnWidth{FirstColumn: 3, LastColumn: 3, Width: 15, HasWidth: true}) {
 		t.Errorf("column widths: %+v", layout.ColumnWidths)
 	}
 	var heights []float64
@@ -881,10 +921,10 @@ func TestReadSheetExportedByNumbers(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantWidths := []ColumnWidth{
-		{FirstColumn: 1, LastColumn: 1, Width: 24.6719, HasWidth: true},
-		{FirstColumn: 2, LastColumn: 2, Width: 18.3672, HasWidth: true},
-		{FirstColumn: 3, LastColumn: 5, Width: 18.7188, HasWidth: true},
-		{FirstColumn: 6, LastColumn: 16384, Width: 27.75, HasWidth: true},
+		{FirstColumn: 0, LastColumn: 0, Width: 24.6719, HasWidth: true},
+		{FirstColumn: 1, LastColumn: 1, Width: 18.3672, HasWidth: true},
+		{FirstColumn: 2, LastColumn: 4, Width: 18.7188, HasWidth: true},
+		{FirstColumn: 5, LastColumn: 16383, Width: 27.75, HasWidth: true},
 	}
 	if !reflect.DeepEqual(layout.ColumnWidths, wantWidths) || layout.OutlineSummaryAbove || layout.RowOutlineLevels != 0 {
 		t.Errorf("layout: %+v", layout)
@@ -896,14 +936,14 @@ func TestReadSheetExportedByNumbers(t *testing.T) {
 		cells  string
 	}
 	want := []row{
-		{1, 311.6, ""},
-		{2, 27.65, "0:s=Table 1"},
-		{3, 20.25, "1:s=Category A 2:s=Category B"},
-		{4, 20.25, "0:s=Item 1 1:n=5 2:n=7"},
-		{5, 20.05, "0:s=Item 2 1:n=10 2:n=8"},
-		{6, 20.05, "0:s=Item 3 1:n=9 2:n=15"},
-		{7, 20.05, "0:s=Item 4 1:n=7 2:n=12"},
-		{8, 20.05, "0:s=Item 5 1:n=16 2:n=21"},
+		{0, 311.6, ""},
+		{1, 27.65, "0:s=Table 1"},
+		{2, 20.25, "1:s=Category A 2:s=Category B"},
+		{3, 20.25, "0:s=Item 1 1:n=5 2:n=7"},
+		{4, 20.05, "0:s=Item 2 1:n=10 2:n=8"},
+		{5, 20.05, "0:s=Item 3 1:n=9 2:n=15"},
+		{6, 20.05, "0:s=Item 4 1:n=7 2:n=12"},
+		{7, 20.05, "0:s=Item 5 1:n=16 2:n=21"},
 	}
 	var got []row
 	for rows.Next() {
@@ -942,13 +982,13 @@ func TestReadSheetExportedByNumbers(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer first.Close()
-	if !first.Next() || first.Row().Index() != 2 {
-		t.Errorf("without WithEmptyRows the first row read should be row 2 (err %v)", first.Err())
+	if !first.Next() || first.Row().Index() != 1 {
+		t.Errorf("without WithEmptyRows the first row read should be row index 1 (err %v)", first.Err())
 	}
 }
 
 func TestTableNamesThatLookLikeExcelEscapesRoundTrip(t *testing.T) {
-	table := Table{FirstRow: 1, FirstColumn: 1, LastRow: 2, LastColumn: 1, Name: "T_x0041_", Columns: []string{"a_x0042_"}}
+	table := Table{FirstRow: 0, FirstColumn: 0, LastRow: 1, LastColumn: 0, Name: "T_x0041_", Columns: []string{"a_x0042_"}}
 	data := writeBook(t, func(w *Writer) {
 		s, err := w.AddSheet("S")
 		noErr(t, err)

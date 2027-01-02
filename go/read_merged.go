@@ -9,7 +9,8 @@ import (
 // MergedRange is a range of merged cells. Its fields are the arguments that
 // [Sheet.MergeCells] takes.
 type MergedRange struct {
-	// FirstRow, FirstColumn, LastRow and LastColumn are 1-based and inclusive.
+	// FirstRow, FirstColumn, LastRow and LastColumn are 0-based and inclusive: A1:C5 is
+	// 0, 0, 4, 2.
 	FirstRow, FirstColumn, LastRow, LastColumn int
 }
 
@@ -123,7 +124,8 @@ func readMergedRanges(x *xmlReader, limit int) ([]MergedRange, error) {
 	return ranges, nil
 }
 
-// parseMergedRange parses A1:C3 or a single cell; a reversed range such as C3:A1 is normalised.
+// parseMergedRange parses A1:C3 or a single cell into 0-based positions; a reversed range such
+// as C3:A1 is normalised.
 func parseMergedRange(raw []byte) (MergedRange, bool) {
 	first, last, found := strings.Cut(string(trimSpace(raw)), ":")
 	if !found {
@@ -134,5 +136,5 @@ func parseMergedRange(raw []byte) (MergedRange, bool) {
 	if !ok1 || !ok2 {
 		return MergedRange{}, false
 	}
-	return MergedRange{min(r1, r2), min(c1, c2), max(r1, r2), max(c1, c2)}, true
+	return MergedRange{min(r1, r2) - 1, min(c1, c2) - 1, max(r1, r2) - 1, max(c1, c2) - 1}, true
 }

@@ -92,14 +92,14 @@ func TestWriteAnyErrors(t *testing.T) {
 		s.WriteInt(1)
 		err := s.WriteRow("ok", value)
 		wantErr(t, err, ErrUnsupported)
-		if !strings.Contains(err.Error(), "at row 2, column 2") {
+		if !strings.Contains(err.Error(), "in cell B2") {
 			t.Errorf("%s: error lacks the position: %v", name, err)
 		}
 	}
 	for _, value := range []any{failingValuer{}, failingText{}} {
 		w := NewWriter(io.Discard)
 		err := mustSheet(t, w, "S").WriteRow(value)
-		if err == nil || !strings.Contains(err.Error(), "no ") || !strings.Contains(err.Error(), "row 1, column 1") {
+		if err == nil || !strings.Contains(err.Error(), "no ") || !strings.Contains(err.Error(), "in cell A1") {
 			t.Errorf("%T: error = %v", value, err)
 		}
 	}

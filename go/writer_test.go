@@ -118,14 +118,14 @@ func TestSheetHeaderAndFooter(t *testing.T) {
 		noErr(t, err)
 		noErr(t, s.BeginRow(RowOptions{Height: 30.5, Style: italic}))
 		s.WriteString("x")
-		noErr(t, s.BeginRow(RowOptions{Index: 5}))
-		noErr(t, s.MergeCells(1, 1, 2, 3))
-		noErr(t, s.AutoFilter(1, 1, 9, 4))
-		noErr(t, s.AutoFilter(2, 1, 9, 4))
+		noErr(t, s.BeginRowAt(4, RowOptions{}))
+		noErr(t, s.MergeCells(0, 0, 1, 2))
+		noErr(t, s.AutoFilter(0, 0, 8, 3))
+		noErr(t, s.AutoFilter(1, 0, 8, 3))
 
 		rows, err := w.AddSheetOptions("it's", SheetOptions{FrozenRows: 1, Hidden: true})
 		noErr(t, err)
-		noErr(t, rows.AutoFilter(1, 1, 1, 2))
+		noErr(t, rows.AutoFilter(0, 0, 0, 1))
 		_, err = w.AddSheetOptions("cols", SheetOptions{FrozenColumns: 2})
 		noErr(t, err)
 	})
@@ -162,7 +162,7 @@ func TestSharedStrings(t *testing.T) {
 		s.WriteInt(1)
 		noErr(t, s.EndRow())
 		for i := range 5000 {
-			s.WriteString(strings.Repeat("row ", 5) + string(rune('a'+i%26)) + ColumnName(i+1))
+			s.WriteString(strings.Repeat("row ", 5) + string(rune('a'+i%26)) + ColumnName(i))
 			noErr(t, s.EndRow())
 		}
 	}, WithSharedStrings(true))
@@ -232,32 +232,41 @@ func TestSheetOptionValidation(t *testing.T) {
 func TestRowValidation(t *testing.T) {
 	w := NewWriter(io.Discard)
 	s := mustSheet(t, w, "S")
-	noErr(t, s.BeginRow(RowOptions{Index: 3}))
-	if s.Row() != 3 || s.Column() != 0 {
-		t.Errorf("position = %d,%d", s.Row(), s.Column())
+	if s.RowCount() != 0 || s.ColumnCount() != 0 {
+		t.Errorf("counts = %d,%d before the first row", s.RowCount(), s.ColumnCount())
+	}
+	noErr(t, s.BeginRowAt(2, RowOptions{}))
+	if s.RowCount() != 3 || s.ColumnCount() != 0 {
+		t.Errorf("counts = %d,%d", s.RowCount(), s.ColumnCount())
 	}
 	s.WriteInt(1)
-	if s.Column() != 1 {
-		t.Errorf("column = %d", s.Column())
+	if s.ColumnCount() != 1 {
+		t.Errorf("column count = %d", s.ColumnCount())
 	}
-	wantErr(t, s.BeginRow(RowOptions{Index: 3}), ErrRowOrder)
-	wantErr(t, s.BeginRow(RowOptions{Index: 2}), ErrRowOrder)
-	wantErr(t, s.BeginRow(RowOptions{Index: -1}), ErrRowOutOfRange)
-	wantErr(t, s.BeginRow(RowOptions{Index: MaxRows + 1}), ErrRowOutOfRange)
+	wantErr(t, s.BeginRowAt(2, RowOptions{}), ErrRowOrder)
+	wantErr(t, s.BeginRowAt(1, RowOptions{}), ErrRowOrder)
+	wantErr(t, s.BeginRowAt(0, RowOptions{}), ErrRowOrder)
+	wantErr(t, s.BeginRowAt(-1, RowOptions{}), ErrRowOutOfRange)
+	wantErr(t, s.BeginRowAt(MaxRows, RowOptions{}), ErrRowOutOfRange)
+	wantErr(t, s.BeginRowAt(math.MaxInt, RowOptions{}), ErrRowOutOfRange)
+	wantErr(t, s.BeginRowAt(math.MinInt, RowOptions{}), ErrRowOutOfRange)
 	wantErr(t, s.BeginRow(RowOptions{Style: 5}), ErrInvalidStyle)
 	wantErr(t, s.BeginRow(RowOptions{Height: 410}), ErrInvalidArgument)
 	wantErr(t, s.BeginRow(RowOptions{Height: -1}), ErrInvalidArgument)
 	wantErr(t, s.BeginRow(RowOptions{Height: math.NaN()}), ErrInvalidArgument)
 	noErr(t, s.BeginRow(RowOptions{}))
-	if s.Row() != 4 {
-		t.Errorf("row = %d, want 4", s.Row())
+	if s.RowCount() != 4 {
+		t.Errorf("row count = %d, want 4", s.RowCount())
 	}
-	for _, r := range [][4]int{{0, 1, 1, 1}, {1, 0, 1, 1}, {2, 1, 1, 1}, {1, 2, 1, 1}, {1, 1, MaxRows + 1, 1}, {1, 1, 1, MaxColumns + 1}} {
+	for _, r := range [][4]int{
+		{-1, 0, 0, 0}, {0, -1, 0, 0}, {1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, MaxRows, 0}, {0, 0, 0, MaxColumns},
+		{MaxRows, 0, MaxRows, 0}, {0, MaxColumns, 0, MaxColumns}, {math.MinInt, 0, 0, 0}, {0, 0, math.MaxInt, 0},
+	} {
 		wantErr(t, s.MergeCells(r[0], r[1], r[2], r[3]), ErrInvalidArgument)
 		wantErr(t, s.AutoFilter(r[0], r[1], r[2], r[3]), ErrInvalidArgument)
 	}
-	wantErr(t, s.MergeCells(2, 2, 2, 2), ErrInvalidArgument)
-	noErr(t, s.AutoFilter(2, 2, 2, 2))
+	wantErr(t, s.MergeCells(1, 1, 1, 1), ErrInvalidArgument)
+	noErr(t, s.AutoFilter(1, 1, 1, 1))
 	noErr(t, w.Err())
 	noErr(t, w.Close())
 }
@@ -267,8 +276,8 @@ func TestRowLimit(t *testing.T) {
 	s := mustSheet(t, w, "S")
 	s.SkipRows(MaxRows - 1)
 	noErr(t, s.WriteRow("last row"))
-	if s.Row() != MaxRows {
-		t.Fatalf("row = %d", s.Row())
+	if s.RowCount() != MaxRows {
+		t.Fatalf("row count = %d", s.RowCount())
 	}
 	noErr(t, s.EndRow())
 	s.SkipRows(10)
@@ -277,6 +286,73 @@ func TestRowLimit(t *testing.T) {
 	wantErr(t, s.EndRow(), ErrRowOutOfRange)
 	wantErr(t, s.WriteRow(1), ErrRowOutOfRange)
 	wantErr(t, w.Close(), ErrRowOutOfRange)
+}
+
+func TestZeroBasedPositions(t *testing.T) {
+	parts := book(t, func(w *Writer) {
+		s := mustSheet(t, w, "S")
+		noErr(t, s.BeginRowAt(0, RowOptions{}))
+		s.WriteString("A1")
+		noErr(t, s.MergeCells(0, 0, 0, 1))
+		noErr(t, s.MergeCells(MaxRows-2, MaxColumns-2, MaxRows-1, MaxColumns-1))
+		noErr(t, s.AutoFilter(0, 0, 0, 0))
+		noErr(t, s.AddTable(Table{FirstRow: 2, FirstColumn: 0, LastRow: 3, LastColumn: 0, Columns: []string{"x"}}))
+		noErr(t, s.AddTable(Table{FirstRow: MaxRows - 4, FirstColumn: MaxColumns - 1, LastRow: MaxRows - 3, LastColumn: MaxColumns - 1, Columns: []string{"y"}}))
+		noErr(t, s.BeginRowAt(MaxRows-1, RowOptions{}))
+		s.SkipCells(MaxColumns - 1)
+		s.WriteInt(1)
+		if s.RowCount() != MaxRows || s.ColumnCount() != MaxColumns {
+			t.Errorf("counts = %d,%d", s.RowCount(), s.ColumnCount())
+		}
+		wantErr(t, s.BeginRow(RowOptions{}), ErrRowOutOfRange)
+	})
+	contains(t, sheetData(t, parts, 1),
+		`<row r="1"><c t="inlineStr"><is><t>A1</t></is></c></row><row r="1048576"><c r="XFD1048576"><v>1</v></c></row>`)
+	contains(t, parts["xl/worksheets/sheet1.xml"],
+		`<autoFilter ref="A1:A1"/>`,
+		`<mergeCell ref="A1:B1"/><mergeCell ref="XFC1048575:XFD1048576"/>`,
+	)
+	contains(t, parts["xl/tables/table1.xml"], `ref="A3:A4"`)
+	contains(t, parts["xl/tables/table2.xml"], `ref="XFD1048573:XFD1048574"`)
+
+	w := NewWriter(io.Discard)
+	s := mustSheet(t, w, "S")
+	tbl := func(r1, c1, r2, c2 int) Table {
+		return Table{FirstRow: r1, FirstColumn: c1, LastRow: r2, LastColumn: c2, NoHeaderRow: true}
+	}
+	for _, bad := range []Table{tbl(-1, 0, 0, 0), tbl(0, -1, 0, 0), tbl(0, 0, MaxRows, 0), tbl(0, 0, 0, MaxColumns), tbl(1, 0, 0, 0), tbl(0, 1, 0, 0)} {
+		wantErr(t, s.AddTable(bad), ErrInvalidArgument)
+	}
+	noErr(t, s.AddTable(tbl(0, 0, 0, 0)))
+	noErr(t, s.AddTable(tbl(MaxRows-1, MaxColumns-1, MaxRows-1, MaxColumns-1)))
+	noErr(t, w.Close())
+}
+
+func TestPositionErrorsNameCells(t *testing.T) {
+	w := NewWriter(io.Discard)
+	s := mustSheet(t, w, "S")
+	s.SkipCells(2)
+	s.SkipRows(3)
+	s.WriteInt(1)
+	s.WriteInt(1, StyleID(99))
+	if err := w.Err(); err == nil || !strings.Contains(err.Error(), "cell B5") {
+		t.Errorf("err = %v, want it to name cell B5", err)
+	}
+
+	w = NewWriter(io.Discard)
+	s = mustSheet(t, w, "S")
+	s.SkipCells(2)
+	s.WriteString(strings.Repeat("x", MaxCellLength+1))
+	if err := w.Err(); err == nil || !strings.Contains(err.Error(), "cell C1") {
+		t.Errorf("err = %v, want it to name cell C1", err)
+	}
+
+	w = NewWriter(io.Discard)
+	s = mustSheet(t, w, "S")
+	noErr(t, s.BeginRowAt(4, RowOptions{}))
+	if err := s.BeginRowAt(3, RowOptions{}); err == nil || !strings.Contains(err.Error(), "row index 3") {
+		t.Errorf("err = %v, want it to name row index 3", err)
+	}
 }
 
 func TestColumnLimit(t *testing.T) {
@@ -306,7 +382,7 @@ func TestTextLimit(t *testing.T) {
 		s.WriteString(strings.Repeat("😀", MaxCellLength/2+1))
 		err := s.EndRow()
 		wantErr(t, err, ErrTextTooLong)
-		if !strings.Contains(err.Error(), "32768 characters at row 2, column 1") {
+		if !strings.Contains(err.Error(), "32768 characters in cell A2") {
 			t.Errorf("error lacks the position: %v", err)
 		}
 		wantErr(t, w.Close(), ErrTextTooLong)
@@ -348,8 +424,9 @@ func TestStaleSheetAndClosedWriter(t *testing.T) {
 	for name, use := range map[string]func(s *Sheet) error{
 		"EndRow":            func(s *Sheet) error { return s.EndRow() },
 		"BeginRow":          func(s *Sheet) error { return s.BeginRow(RowOptions{}) },
-		"MergeCells":        func(s *Sheet) error { return s.MergeCells(1, 1, 1, 2) },
-		"AutoFilter":        func(s *Sheet) error { return s.AutoFilter(1, 1, 1, 2) },
+		"BeginRowAt":        func(s *Sheet) error { return s.BeginRowAt(5, RowOptions{}) },
+		"MergeCells":        func(s *Sheet) error { return s.MergeCells(0, 0, 0, 1) },
+		"AutoFilter":        func(s *Sheet) error { return s.AutoFilter(0, 0, 0, 1) },
 		"WriteRow":          func(s *Sheet) error { return s.WriteRow(1) },
 		"WriteStrings":      func(s *Sheet) error { return s.WriteStrings([]string{"a"}) },
 		"WriteStruct":       func(s *Sheet) error { return s.WriteStruct(struct{ A int }{1}) },

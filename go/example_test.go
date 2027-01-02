@@ -45,8 +45,27 @@ func ExampleSheet_typed() {
 			panic(err)
 		}
 	}
-	fmt.Println(sheet.Row(), w.Close())
+	fmt.Println(sheet.RowCount(), w.Close())
 	// Output: 3 <nil>
+}
+
+func ExampleCellRef() {
+	// Rows and columns are 0-based indexes: A1 is row 0, column 0.
+	fmt.Println(hypaxel.CellRef(0, 0), hypaxel.CellRef(4, 2), hypaxel.ColumnName(26))
+	// Output: A1 C5 AA
+}
+
+func ExampleSheet_MergeCells() {
+	var out bytes.Buffer
+	w := hypaxel.NewWriter(&out)
+	sheet, err := w.AddSheet("Report")
+	if err != nil {
+		panic(err)
+	}
+	sheet.WriteRow("Quarterly report")
+	// A1:C1: row 0, columns 0 to 2.
+	fmt.Println(sheet.MergeCells(0, 0, 0, 2), w.Close())
+	// Output: <nil> <nil>
 }
 
 func ExampleWriteSheetSeq() {
@@ -95,7 +114,7 @@ func ExampleReader() {
 		row := rows.Row()
 		sep := ""
 		for column, v := range row.Cells() {
-			fmt.Printf("%s%s=%s (%s)", sep, hypaxel.CellRef(row.Index(), column+1), v, v.Kind())
+			fmt.Printf("%s%s=%s (%s)", sep, hypaxel.CellRef(row.Index(), column), v, v.Kind())
 			sep = " "
 		}
 		fmt.Println()

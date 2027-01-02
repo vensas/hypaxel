@@ -27,6 +27,10 @@
 // (WriteString, WriteInt, WriteFloat, ...) do not allocate and report problems through the next
 // call that returns an error. A Writer is not safe for concurrent use.
 //
+// Every row and column position in the API, when writing and when reading, is a 0-based index:
+// cell A1 is row 0, column 0, and [CellRef](4, 2) is "C5". Counts such as
+// [SheetOptions.FrozenRows] and [Sheet.SkipRows] stay counts.
+//
 // # Reading
 //
 // A [Reader] parses the package structure, sheet list and cell formats when it is opened and
@@ -45,7 +49,7 @@
 //	for rows.Next() {
 //		row := rows.Row()
 //		for column, v := range row.Cells() {
-//			fmt.Println(hypaxel.CellRef(row.Index(), column+1), v) // column is 0-based (A = 0)
+//			fmt.Println(hypaxel.CellRef(row.Index(), column), v) // 0-based: A1 is 0, 0
 //		}
 //	}
 //	return rows.Err()

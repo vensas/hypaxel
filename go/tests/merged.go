@@ -47,8 +47,8 @@ func WriteMergedInput(dir string, count int) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	for row := 1; row <= count; row += MergedEvery {
-		if err := s.MergeCells(row, 1, row, 2); err != nil {
+	for row := 0; row < count; row += MergedEvery {
+		if err := s.MergeCells(row, 0, row, 1); err != nil {
 			return "", err
 		}
 	}
@@ -78,7 +78,7 @@ func HypaxelMergedRanges(path string, opts ...hypaxel.ReadOption) (int, error) {
 		return 0, err
 	}
 	for i, m := range ranges {
-		if want := 1 + i*MergedEvery; m != (hypaxel.MergedRange{FirstRow: want, FirstColumn: 1, LastRow: want, LastColumn: 2}) {
+		if want := i * MergedEvery; m != (hypaxel.MergedRange{FirstRow: want, FirstColumn: 0, LastRow: want, LastColumn: 1}) {
 			return 0, fmt.Errorf("range %d is %+v", i, m)
 		}
 	}

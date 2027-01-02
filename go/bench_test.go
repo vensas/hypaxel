@@ -50,7 +50,7 @@ func benchTypedRow(b *testing.B, opts SheetOptions, rowsPerSheet int) {
 	b.ReportAllocs()
 	for i := 0; b.Loop(); i++ {
 		if i%rowsPerSheet == rowsPerSheet-1 {
-			if s, err = w.AddSheetOptions(ColumnName(len(w.sheets)%MaxColumns+1)+strconv.Itoa(len(w.sheets)), opts); err != nil {
+			if s, err = w.AddSheetOptions(ColumnName(len(w.sheets)%MaxColumns)+strconv.Itoa(len(w.sheets)), opts); err != nil {
 				b.Fatal(err)
 			}
 		}
@@ -83,7 +83,7 @@ func BenchmarkStructRow(b *testing.B) {
 	b.ReportAllocs()
 	for i := 0; b.Loop(); i++ {
 		if i%MaxRows == MaxRows-1 {
-			if s, err = w.AddSheet(ColumnName(len(w.sheets) + 1)); err != nil {
+			if s, err = w.AddSheet(ColumnName(len(w.sheets))); err != nil {
 				b.Fatal(err)
 			}
 		}
