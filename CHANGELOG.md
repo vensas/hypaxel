@@ -132,6 +132,7 @@ Python, Node.js, .NET, Java, Go and PHP).
   idle, against the newest releases of the compared libraries; the Node.js suites now all run on
   Node.js 26 and the Python ones on Python 3.13. The Node.js README now gives the browser build's
   real download size (264 KB of gzipped WebAssembly; it said 171 KB, but 0.5.0 was already 258 KB).
+  The agent skills quote the new figures.
 - **Benchmarks: weekly regression check.** The `Benchmark regression` workflow builds the latest
   release and the current commit of each implementation on one runner, runs Hypaxel's own write
   and read cases against both in alternating fresh processes (`scripts/bench_regression.py`), and

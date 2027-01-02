@@ -132,7 +132,7 @@ Sections of the [Hypaxel for Python](https://hypaxel.libs.vensas.de/docs/python.
 - [API overview](https://hypaxel.libs.vensas.de/docs/python#api-overview)
 - [Options](https://hypaxel.libs.vensas.de/docs/python#options): Writer options are keyword arguments of `hypaxel.Writer`:
 - [Notes and limits](https://hypaxel.libs.vensas.de/docs/python#notes-and-limits): **Write order:** rows are written top to bottom, and one worksheet at a time. Column widths and frozen panes are set in `add_worksheet`. **Formulas** are stored without cached results; Excel recalculates them when the…
-- [Performance](https://hypaxel.libs.vensas.de/docs/python#performance): On a Linux Xeon (2.1 GHz) with Python 3.13, Hypaxel writes 100,000 rows × 10 columns in about 0.1 s, about 50 times faster than XlsxWriter and 95 times faster than openpyxl. DataFrames are about 30 times faster than…
+- [Performance](https://hypaxel.libs.vensas.de/docs/python#performance): On an Apple M1 Max with Python 3.13, Hypaxel writes 100,000 rows × 10 columns in about 0.07 s, about 50 times faster than XlsxWriter and 90 times faster than openpyxl. DataFrames are about 35 times faster than `pandas.to_excel` and 23 times faster than `polars.write_excel`.
 - [Building from source](https://hypaxel.libs.vensas.de/docs/python#building-from-source): The source is at [github.com/vensas/hypaxel](https://github.com/vensas/hypaxel), in the `python/` directory. Report bugs at [github.com/vensas/hypaxel/issues](https://github.com/vensas/hypaxel/issues).
 
 ## Authoritative documentation

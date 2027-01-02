@@ -400,7 +400,7 @@ cargo run --release -p hypaxel --example read_bench -- hypaxel-merges merged.xls
 
 ```rust
 Options::new()
-    .compression_level(1)                     // 0–9; 6 ≈ 40% smaller files at ~4x the CPU
+    .compression_level(1)                     // 0–9; 6 ≈ 40% smaller files in ~2.7x the time
     .string_storage(StringStorage::Inline)    // or Shared for repetitive text
     .flush_threshold(64 * 1024)               // bytes buffered before a write
     .cell_references(false)                   // true = r="A1" on every cell
