@@ -109,6 +109,13 @@ Python, Node.js, .NET, Java, Go and PHP).
 
 ### Changed
 
+- **Rust: column indexes are 0-based when reading row values** (breaking,
+  [#114](https://github.com/vensas/hypaxel/issues/114)). `Row::get(index)` and `Cell::column()`
+  count from 0 (A = 0), as Python's and Node.js's `row[i]` always did, so the same index reads the
+  same cell in every language. `Row::last_column()` is replaced by `Row::width()`, the number of
+  columns up to the last value, which is what `values()` yields; `values().nth(i)` equals
+  `get(i)`. Row numbers, merged ranges, tables, column-width runs and all writer ranges stay
+  1-based. Replace `row.get(n)` with `row.get(n - 1)`.
 - **PHP: requires PHP 8.3 or later** (breaking for PHP 8.2). `composer.json` requires `php >=8.3`
   and PHPStan checks against 8.3; CI tests 8.3, 8.4 and 8.5. The test dependencies (current
   OpenSpout releases) no longer install on PHP 8.2, so 8.2 could not be tested any more.

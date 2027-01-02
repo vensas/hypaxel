@@ -40,7 +40,7 @@
 //! let mut reader = XlsxReader::open("orders.xlsx")?;
 //! let mut rows = reader.worksheet("Orders")?;
 //! while let Some(row) = rows.next_row()? {
-//!     if let Value::Number(amount) = row.get(3) {
+//!     if let Value::Number(amount) = row.get(2) {  // column C (0-based)
 //!         println!("row {}: {amount}", row.number());
 //!     }
 //! }

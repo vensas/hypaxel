@@ -202,7 +202,7 @@ struct Meta {
 ///
 /// let mut rows = reader.worksheet_at(0)?;
 /// while let Some(row) = rows.next_row()? {
-///     match row.get(2) {
+///     match row.get(2) {              // column C: indexes are 0-based
 ///         Value::Number(n) => println!("row {}: {n}", row.number()),
 ///         Value::DateTime(d) => println!("row {}: {d}", row.number()),
 ///         other => println!("row {}: {other}", row.number()),

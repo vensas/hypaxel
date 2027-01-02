@@ -84,7 +84,7 @@ fn main() -> hypaxel::Result<()> {
         // row.number() is the 1-based Excel row; rows without values are skipped.
         for cell in row.cells() {
             match cell.value() {
-                Value::String(s) => println!("{}: {s}", hypaxel::cell_ref(row.number(), cell.column())),
+                Value::String(s) => println!("{}: {s}", hypaxel::cell_ref(row.number(), cell.column() + 1)),
                 Value::Number(n) => println!("{n}"),
                 Value::DateTime(d) => println!("{:?}", d.to_naive_datetime()),
                 Value::Bool(b) => println!("{b}"),
@@ -92,13 +92,16 @@ fn main() -> hypaxel::Result<()> {
                 _ => {}
             }
         }
-        let amount = row.get(3).as_f64();                   // by 1-based column
-        let dense: Vec<Value> = row.values().collect();     // columns 1..=last, Empty for gaps
+        let amount = row.get(2).as_f64();                   // column C: indexes are 0-based (A = 0)
+        let dense: Vec<Value> = row.values().collect();     // row.width() values, Empty for gaps; dense[i] == row.get(i)
     }
     Ok(())
 }
 ```
 
+- **Column indexes** are 0-based (A = 0) when reading values: `row.get(i)`, `cell.column()` and
+  the positions of `row.values()`, as in every Hypaxel reader. Row numbers, merged ranges, tables
+  and column-width runs are 1-based, like the writer's ranges.
 - **Memory:** rows are decompressed and parsed as a stream. What stays in memory is the shared
   string table (text that Excel stores once per workbook) plus the current row. Reading 1M rows
   peaks at 7 MB RSS for a file with inline strings and 57 MB for one whose 1M unique strings are
