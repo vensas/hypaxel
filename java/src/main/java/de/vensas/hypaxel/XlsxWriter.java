@@ -96,6 +96,23 @@ public final class XlsxWriter implements Closeable {
         return index == 0 ? StyleId.DEFAULT : new StyleId(index);
     }
 
+    /**
+     * Sets the document properties (title, author, company, custom properties, ...) written when
+     * the workbook is finished. It can be called at any time before then; a later call replaces the
+     * properties of an earlier one. Only the parts whose properties are set are written, and
+     * without properties the output is unchanged.
+     *
+     * @throws XlsxException {@link XlsxException.Kind#INVALID_ARGUMENT} if text contains a control
+     *     character that XML cannot hold, a custom property name is empty, longer than 255
+     *     characters or repeated (ignoring case), a number is not finite or a date lies outside the
+     *     years 1 to 9999; {@link XlsxException.Kind#INVALID_STATE} if the writer is already finished
+     */
+    public void setProperties(DocumentProperties properties) {
+        ensureOpen();
+        Objects.requireNonNull(properties, "properties").validate();
+        engine.setProperties(properties);
+    }
+
     /** Adds a worksheet with default options. The previous worksheet is completed. */
     public Worksheet addWorksheet(String name) {
         return addWorksheet(name, SheetOptions.DEFAULT);

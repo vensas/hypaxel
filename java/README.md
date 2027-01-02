@@ -24,6 +24,8 @@ string table plus one row.
   `@ExcelColumn` for headers, order, number formats and widths.
 - **Styles and layout:** fonts, fills, borders, alignment, number formats, merged cells, frozen
   panes, auto filters, Excel tables, auto-fit columns, row grouping, hidden sheets, tab colors.
+- **Document properties:** title, author, company, custom properties and the other core, extended
+  and custom properties, written and read back (see [Document properties](#document-properties)).
 
 Hypaxel for Java is a native port of the [`hypaxel` Rust crate](../rust/README.md). The
 [.NET](../dotnet/README.md), [Python](../python/README.md) and [Node.js](../node/README.md)
@@ -90,14 +92,14 @@ try (XlsxReader reader = XlsxReader.open(Path.of("orders.xlsx"))) {
     try (SheetReader rows = reader.worksheet("Orders")) {          // or worksheet(0)
         for (Row row = rows.nextRow(); row != null; row = rows.nextRow()) {
             // row.number() is the 1-based Excel row; rows without values are skipped by default.
-            String customer = row.getString(1);                     // 1-based columns
-            double amount = row.getNumber(3);                       // NaN if not a number
-            LocalDateTime created = row.getLocalDateTime(4);        // null if not a date
-            switch (row.type(5)) {
-                case STRING -> System.out.println(row.getString(5));
-                case NUMBER, DATE_TIME -> System.out.println(row.getNumber(5));
-                case BOOLEAN -> System.out.println(row.getBoolean(5));
-                case ERROR -> System.out.println(row.getError(5));  // "#N/A", ...
+            String customer = row.getString(0);                     // 0-based column index: A = 0
+            double amount = row.getNumber(2);                       // column C; NaN if not a number
+            LocalDateTime created = row.getLocalDateTime(3);        // null if not a date
+            switch (row.type(4)) {
+                case STRING -> System.out.println(row.getString(4));
+                case NUMBER, DATE_TIME -> System.out.println(row.getNumber(4));
+                case BOOLEAN -> System.out.println(row.getBoolean(4));
+                case ERROR -> System.out.println(row.getError(4));  // "#N/A", ...
                 case EMPTY -> { }
             }
         }
@@ -109,13 +111,18 @@ try (XlsxReader reader = XlsxReader.open(Path.of("orders.xlsx"))) {
 XLSX directory sits at the end of the file, so an `InputStream` is read into memory first; use a
 `Path` for large files. Closing the reader closes the file or channel.
 
+Values are read by 0-based column index (A = 0, B = 1, ...), so `row.getString(i)` and
+`row.toList().get(i)` name the same cell, as `row[i]` does in the Python and Node.js readers. Row
+numbers stay 1-based as Excel shows them, and so do the ranges of tables and merged cells, column
+widths and everything the writer takes.
+
 Convenience over the same stream:
 
 ```java
 for (Row row : reader.worksheet(0)) { ... }                 // Iterable; the Row is reused
-List<Value> dense = row.values();                           // columns 1..lastColumn(), Value.EMPTY for gaps
+List<Value> dense = row.values();                           // width() entries, entry i = getValue(i), Value.EMPTY for gaps
 List<Object> objects = row.toList();                        // String, Double, Boolean, LocalDateTime, ..., null for gaps
-for (CellValue cell : row.cells()) { cell.column(); cell.value(); }
+for (CellValue cell : row.cells()) { cell.column(); cell.value(); }   // 0-based column: row.getValue(cell.column())
 
 try (Stream<Row> rows = reader.worksheet("Orders").stream()) {   // independent copies
     List<List<Object>> table = rows.map(Row::toList).toList();
@@ -183,6 +190,7 @@ chart sheet has none. `maxMergedRanges` bounds the ranges of one sheet.
 | `sharedStringCount()` | Entries in the shared string table (loads it) |
 | `tables(name)`, `tables(index)` | The sheet's Excel tables as `ExcelTable`: name, range, columns, style, options and `totalsRow()`; read on each call, ordered by position |
 | `mergedRanges(name)`, `mergedRanges(index)` | The sheet's merged ranges as `MergedRange`, ordered by position; read on each call |
+| `properties()` | The workbook's `DocumentProperties`; read on each call (see [Document properties](#document-properties)) |
 
 **`SheetReader`**
 
@@ -203,15 +211,15 @@ and repeat the error if reading the layout failed.
 
 | Method | Purpose |
 | --- | --- |
-| `number()`, `cellCount()`, `lastColumn()`, `column(i)` | Row number, cells with a value and their columns |
+| `number()`, `cellCount()`, `width()`, `column(i)` | 1-based row number, cells with a value, columns up to the last value (0 for an empty row), 0-based column index of the `i`-th cell |
 | `outlineLevel()`, `hidden()`, `collapsed()`, `height()` | Grouping level 0 to 7, hidden and collapsed state, height in points (`OptionalDouble`) |
-| `type(column)` | `CellType`: `EMPTY`, `STRING`, `NUMBER`, `BOOLEAN`, `DATE_TIME`, `ERROR` |
+| `type(column)` | `CellType`: `EMPTY`, `STRING`, `NUMBER`, `BOOLEAN`, `DATE_TIME`, `ERROR`. Every `column` argument is a 0-based column index (A = 0); a negative or missing one reads as empty |
 | `getString`, `getNumber`, `getBoolean`, `getError` | Typed values without allocation (except the `String` of inline text) |
 | `getDateTime(column)` | `ExcelDateTime`: `serial()`, `kind()`, `toLocalDateTime()`, `toLocalDate()`, `toLocalTime()`, `toDuration()`, `toObject()` |
 | `getLocalDateTime(column)` | Shortcut for `getDateTime(column).toLocalDateTime()` |
 | `getValue(column)`, `getObject(column)`, `getText(column)` | Value as `Value`, as a plain Java object, or as text like Excel's General format |
 | `sharedStringIndex(column)` | Index in the shared string table, to convert repeated text once |
-| `cells()`, `values()`, `toList()`, `copy()` | Cells with values, dense values, dense objects, a detached copy |
+| `cells()`, `values()`, `toList()`, `copy()` | Cells with values and their 0-based columns, `width()` dense values, `width()` dense objects, a detached copy |
 
 - **Values:** text (shared strings, inline strings, cached formula results), numbers, booleans,
   errors and dates. A number whose built-in or custom number format shows a date, time or
@@ -365,6 +373,7 @@ to bottom and cells left to right.
 | `addStyle(Style)` | Registers a cell format; identical styles share a `StyleId` |
 | `addWorksheet(name, SheetOptions?)` | Starts the next worksheet |
 | `writeWorksheet(name, type, items)` | Worksheet from objects with header, frozen row, filter and widths |
+| `setProperties(DocumentProperties)` | Title, author, company, custom properties, ..., see [Document properties](#document-properties) |
 | `flush()` | Sends buffered output to the destination now |
 | `finish()` | Completes the workbook and leaves the destination open |
 | `abort()` | Stops without completing the workbook |
@@ -455,6 +464,46 @@ style the workbook defines (for example in a template); the name is written verb
 1 to 255 characters without control characters. Tables cannot overlap each other, merged
 cells or the worksheet auto filter; violations throw an `XlsxException`. The range may include rows
 you have not written yet.
+
+## Document properties
+
+```java
+writer.setProperties(DocumentProperties.builder()
+        .title("Orders 2024")
+        .author("Reporting service")
+        .company("Example GmbH")
+        .created(Instant.parse("2024-05-01T12:00:00Z"))
+        .custom("Classification", "Internal")   // String, number, boolean or Instant
+        .custom("Revision", 3)
+        .build());
+
+try (XlsxReader reader = XlsxReader.open(Path.of("orders.xlsx"))) {
+    DocumentProperties properties = reader.properties();
+    System.out.println(properties.title() + " by " + properties.author());
+    Object revision = properties.custom("revision");    // 3.0, looked up ignoring case
+}
+```
+
+- `DocumentProperties` is immutable. It holds the core properties (`title`, `subject`, `author`,
+  `keywords`, `description`, `category`, `status`, `lastModifiedBy`, `created`, `modified`), the
+  extended properties `company`, `manager` and `application`, and `custom()` properties in file
+  order as a `Map<String, Object>` of `String`, `Double`, `Boolean` or `Instant` values. Unset
+  fields are null. Custom property names are unique ignoring case: `Builder.custom(name, value)`
+  replaces the value of an existing name, `removeCustom(name)` removes one and `custom(name)` looks
+  one up. Dates are `Instant`s in UTC; fractions of a second are dropped.
+- The writer only writes what is set: without properties the package has no `docProps` parts and
+  the output is byte-for-byte what it was before. It never stamps the current time, so the same
+  properties (including a fixed `created` date) always give the same file. `setProperties` can be
+  called at any time before the workbook is finished, and a later call replaces the earlier
+  properties. It rejects control characters that XML cannot hold, empty, over-long (more than 255
+  characters) or repeated custom names, numbers that are not finite and dates outside the years 1
+  to 9999 with `XlsxException` of kind `INVALID_ARGUMENT`.
+- `reader.properties()` reads the property parts on each call, following the package
+  relationships (Transitional and Strict). Missing parts and empty elements (LibreOffice writes
+  empty ones) read as null; custom values of other types (vectors, blobs) are left out, integer
+  types read as `Double`, and a custom date that cannot be parsed reads as text. Dates with an
+  offset are converted to UTC. The parts may hold at most 16 MiB of text and 10,000 custom
+  properties (`LIMIT_EXCEEDED`); a damaged property part gives `MALFORMED` naming the part.
 
 ## Row grouping
 

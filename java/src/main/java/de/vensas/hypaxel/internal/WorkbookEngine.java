@@ -2,6 +2,7 @@ package de.vensas.hypaxel.internal;
 
 import de.vensas.hypaxel.AutoFit;
 import de.vensas.hypaxel.Column;
+import de.vensas.hypaxel.DocumentProperties;
 import de.vensas.hypaxel.ExcelTable;
 import de.vensas.hypaxel.SheetOptions;
 import de.vensas.hypaxel.StringStorage;
@@ -78,6 +79,8 @@ public final class WorkbookEngine {
     /** Present while the current worksheet's auto-fit sample is held back. */
     private ColumnFit fit;
     private boolean usesFormulas;
+    /** Written when the workbook completes; null when no property is set. */
+    private DocumentProperties properties;
     private int row;
     private int column;
     private int lastColumn;
@@ -140,6 +143,13 @@ public final class WorkbookEngine {
         if (style < 0 || style >= styles.size()) {
             throw new XlsxException(Kind.INVALID_STYLE, "style id " + style + " does not belong to this writer");
         }
+    }
+
+    // ------------------------------------------------------------------ properties
+
+    /** Sets the document properties written when the workbook completes, replacing earlier ones. */
+    public void setProperties(DocumentProperties value) {
+        properties = value.isEmpty() ? null : value;
     }
 
     // ------------------------------------------------------------------ worksheets
@@ -292,7 +302,7 @@ public final class WorkbookEngine {
         }
     }
 
-    /** Completes the workbook: open worksheet, shared strings, styles, workbook, relationships, central directory. */
+    /** Completes the workbook: open worksheet, shared strings, styles, workbook, relationships, document properties, central directory. */
     public void finish() {
         if (sheets.isEmpty()) {
             startSheet("Sheet1", SheetOptions.DEFAULT);
@@ -319,11 +329,27 @@ public final class WorkbookEngine {
         zip.startEntry("xl/_rels/workbook.xml.rels");
         WorkbookParts.workbookRels(xml, sheets.size(), shared);
         finishPart();
+        PropertyParts parts = PropertyParts.of(properties);
+        if (parts.core()) {
+            zip.startEntry("docProps/core.xml");
+            PropertyParts.writeCore(xml, properties);
+            finishPart();
+        }
+        if (parts.extended()) {
+            zip.startEntry("docProps/app.xml");
+            PropertyParts.writeExtended(xml, properties);
+            finishPart();
+        }
+        if (parts.custom()) {
+            zip.startEntry("docProps/custom.xml");
+            PropertyParts.writeCustom(xml, properties);
+            finishPart();
+        }
         zip.startEntry("[Content_Types].xml");
-        WorkbookParts.contentTypes(xml, sheets.size(), tableCount, shared);
+        WorkbookParts.contentTypes(xml, sheets.size(), tableCount, shared, parts);
         finishPart();
         zip.startEntry("_rels/.rels");
-        WorkbookParts.rootRels(xml);
+        WorkbookParts.rootRels(xml, parts);
         finishPart();
         zip.finish();
     }

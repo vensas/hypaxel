@@ -57,11 +57,15 @@ public final class RowBuffer {
         this.date1904 = date1904;
     }
 
-    /** Index of the cell in a 1-based column, or -1. */
-    public int indexOf(int column) {
+    /** Index of the cell at a 0-based column index (A = 0), or -1. */
+    public int indexOf(int columnIndex) {
         int n = count;
-        if (column >= 1 && column <= n && columns[column - 1] == column) {
-            return column - 1;
+        if (columnIndex < 0) {
+            return -1;
+        }
+        int column = columnIndex + 1;
+        if (columnIndex < n && columns[columnIndex] == column) {
+            return columnIndex;
         }
         int index = Arrays.binarySearch(columns, 0, n, column);
         return index >= 0 ? index : -1;
