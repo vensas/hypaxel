@@ -252,7 +252,7 @@ export interface EngineWriter {
   skipRows(count: number): void
   mergeCells(firstRow: number, firstColumn: number, lastRow: number, lastColumn: number): void
   autofilter(firstRow: number, firstColumn: number, lastRow: number, lastColumn: number): void
-  row(): number
+  rowCount(): number
   buffered(): number
   drain(): Uint8Array
   setProperties(properties: EngineProperties): void
@@ -695,11 +695,14 @@ export class Worksheet {
     this.#index = index
   }
 
-  /** 1-based number of the last written row (0 before the first row). */
-  get row(): number {
+  /**
+   * The number of rows started so far, skipped rows included: the index of the last written row
+   * plus one, and the index the next row gets (0 before the first row).
+   */
+  get rowCount(): number {
     const state = this.#current()
     state.encoder.flush()
-    return guard(() => state.native.row())
+    return guard(() => state.native.rowCount())
   }
 
   /** Writes one row. `style` applies to every cell without its own. */
@@ -766,7 +769,7 @@ export class Worksheet {
   }
 
   /**
-   * Turns a range (1-based, inclusive) into an Excel table. With a header row, `options.columns`
+   * Turns a range (0-based, inclusive: `addTable(0, 0, 9, 2, ...)` is A1:C10) into an Excel table. With a header row, `options.columns`
    * must list the header texts exactly as written in the range's first row.
    */
   addTable(firstRow: number, firstColumn: number, lastRow: number, lastColumn: number, options: TableOptions = {}): void {
@@ -792,14 +795,14 @@ export class Worksheet {
     guard(() => state.native.skipRows(count))
   }
 
-  /** Merges a range (1-based, inclusive). */
+  /** Merges a range (0-based, inclusive: `mergeCells(0, 0, 0, 3)` merges A1:D1). */
   mergeCells(firstRow: number, firstColumn: number, lastRow: number, lastColumn: number): void {
     const state = this.#current()
     state.encoder.flush()
     guard(() => state.native.mergeCells(firstRow, firstColumn, lastRow, lastColumn))
   }
 
-  /** Adds filter drop-downs to a range whose first row is the header (1-based, inclusive). */
+  /** Adds filter drop-downs to a range whose first row is the header (0-based, inclusive). */
   autofilter(firstRow: number, firstColumn: number, lastRow: number, lastColumn: number): void {
     const state = this.#current()
     state.encoder.flush()
@@ -816,7 +819,7 @@ export class Worksheet {
   }
 }
 
-/** Returns the column letters for a 1-based column index (1 → "A", 27 → "AA"). */
+/** Returns the column letters for a 0-based column index (0 → "A", 26 → "AA"). */
 export function columnName(column: number): string {
   const engine = currentEngine()
   return guard(() => engine.columnName(column))
@@ -885,7 +888,7 @@ class Session {
     if (this.sheet === undefined) this.start(undefined)
     const sheet = this.sheet!
     if (this.headerCount > 0 && (this.options.autofilter ?? true)) {
-      sheet.autofilter(1, 1, Math.max(sheet.row, 1), this.headerCount)
+      sheet.autofilter(0, 0, Math.max(sheet.rowCount, 1) - 1, this.headerCount - 1)
     }
     return this.writer.finish()
   }

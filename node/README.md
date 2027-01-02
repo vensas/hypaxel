@@ -164,8 +164,13 @@ for await (const row of workbook.rows('Orders', { skipEmpty: true })) {
 }
 ```
 
-- **Rows** are arrays: `row[i]` is column `i + 1`, and a row ends at its last value. Gaps are
-  `null`. Missing rows come back as `[]`, so the row at index `i` is Excel row `i + 1` (pass
+- **Positions are 0-based** in every Hypaxel API, reading and writing alike: cell A1 is row 0,
+  column 0. That covers `row[i]`, row indexes, merged ranges, tables, column-width runs and
+  lookups, `headerRow`, `columnName` and the writer's `mergeCells`, `autofilter` and `addTable`.
+  Counts such as `freezeRows` or `skipRows(n)` are counts, and A1 references such as `'A1:C5'`
+  are unchanged.
+- **Rows** are arrays: `row[i]` is the column at index `i` (0 = A), and a row ends at its last
+  value. Gaps are `null`. Missing rows come back as `[]`, so the row at index `i` has row index `i` (pass
   `skipEmpty: true` to drop them).
 - **Values** are `string`, `number`, `boolean`, `Date` and `null`. Cells formatted as a date, date
   and time or time of day become a `Date` (a time of day falls on Excel's day zero, 1899-12-31 or
@@ -187,14 +192,14 @@ for await (const row of workbook.rows('Orders', { skipEmpty: true })) {
   part is missing from the package is skipped and the sheet's other tables are returned; a table
   part that exists but is damaged throws an `XlsxError` naming the part.
 - **Merged ranges:** `workbook.mergedRanges('Orders')` returns the sheet's merged ranges as
-  `{ firstRow, firstColumn, lastRow, lastColumn }` (1-based), the arguments `mergeCells` takes,
+  `{ firstRow, firstColumn, lastRow, lastColumn }` (0-based, inclusive), the arguments `mergeCells` takes,
   from top to bottom, then left to right. The file stores them after the rows, so each call reads
   the sheet once more and skips the cell data without parsing it; reading rows does not look at
   them, and a damaged merge list does not stop rows from being read. A range stored reversed
   (`C5:A1`) is returned as `A1:C5`, and a range of a single cell is left out. A reference that
   cannot be parsed or lies outside the sheet throws an `XlsxError`. A chart sheet has none.
 - **Rows and columns:** the object returned by `workbook.rows()` describes the row it returned
-  last: `rowNumber`, `outlineLevel`, `hidden`, `collapsed` and `height` (`undefined` when the row
+  last: `rowIndex` (`undefined` before the first row), `outlineLevel`, `hidden`, `collapsed` and `height` (`undefined` when the row
   stores no height). Rows that the file stores without values (a spacer row with a height, an
   empty hidden row) come back as `[]` with default properties; open the workbook with
   `includeEmptyRows: true` to get their properties as well (such rows after the last value are
@@ -208,28 +213,28 @@ for await (const row of workbook.rows('Orders', { skipEmpty: true })) {
 
   ```ts
   const [table] = workbook.tables('Orders')                // table.options.name, .columns, .style, ...
-  const merged = workbook.mergedRanges('Orders')           // [{ firstRow: 1, firstColumn: 1, lastRow: 1, lastColumn: 4 }, ...]
+  const merged = workbook.mergedRanges('Orders')           // [{ firstRow: 0, firstColumn: 0, lastRow: 0, lastColumn: 3 }, ...] is A1:D1
   const rows = workbook.rows('Orders')
-  const width = rows.layout().columnWidth(2)               // undefined = default width
+  const width = rows.layout().columnWidth(2)               // column C; undefined = default width
   for (const row of rows) {
     const { outlineLevel, hidden } = rows
   }
   ```
 - **Rows with their properties:** pass `withProperties: true` to `readRows`, `iterRows` or
-  `workbook.rows()` to get each row as a frozen `ReadRow`, `{ values, rowNumber, outlineLevel,
+  `workbook.rows()` to get each row as a frozen `ReadRow`, `{ values, rowIndex, outlineLevel,
   hidden, collapsed, height }`, so the properties survive `toArray()` and `readRows`. Plain rows
   stay arrays and read as fast as before.
 
   ```ts
   const rows = await readRows('orders.xlsx', 'Orders', { withProperties: true })
-  const hidden = rows.filter((r) => r.hidden).map((r) => r.rowNumber)
+  const hidden = rows.filter((r) => r.hidden).map((r) => r.rowIndex)
   ```
 - **Document properties:** `workbook.properties()` returns the workbook's `DocumentProperties`
   (see [Document properties](#document-properties)): the fields the file sets, with dates as
   `Date`, and `custom` with the custom properties in file order (strings, numbers, booleans and
   dates; other types are left out). The property parts are read on each call.
 - **Records:** `readRecords` / `iterRecords` / `workbook.records()` key each row by the header row
-  (`headerRow: 1`). Empty header cells become `column_<n>`, repeated names get the first free suffix of `_2`, `_3`, …, and
+  (`headerRow: 0`, a row index). Empty header cells become `column_<i>` after their column index (`column_0` for A), repeated names get the first free suffix of `_2`, `_3`, …, and
   rows without values are skipped. Missing cells are `null`.
 - **Sources:** a path or `file:` URL is read from disk as rows are requested. Anything else (a
   `Buffer` or `Uint8Array`, an `ArrayBuffer`, a `Blob` or `File`, a `Response`, a web
@@ -300,7 +305,8 @@ Worksheets are written one at a time: adding a worksheet completes the previous 
 | `write(value, style?)`, `endRow()` | Cell-by-cell writing |
 | `beginRow({ height, style, outlineLevel, hidden, collapsed })` | Start a row with row properties; the next `writeRow` fills it |
 | `skipCells(n)`, `skipRows(n)` | Leave cells or rows empty |
-| `mergeCells(r1, c1, r2, c2)`, `autofilter(r1, c1, r2, c2)` | Ranges, 1-based and inclusive |
+| `rowCount` | Rows started so far: the index the next row gets |
+| `mergeCells(r1, c1, r2, c2)`, `autofilter(r1, c1, r2, c2)` | Ranges, 0-based and inclusive: `mergeCells(0, 0, 0, 3)` is A1:D1 |
 | `addTable(r1, c1, r2, c2, { columns, name, style, ... })` | Excel table; `columns` must equal the header texts |
 
 ```js
@@ -309,7 +315,7 @@ sheet.writeRow(['Region', 'Revenue'])
 sheet.writeRow(['North', 300])
 sheet.beginRow({ outlineLevel: 1 })
 sheet.writeRow(['Store A', 120])
-sheet.addTable(1, 1, sheet.row, 2, { name: 'Regions', columns: ['Region', 'Revenue'], style: 'TableStyleMedium9' })
+sheet.addTable(0, 0, sheet.rowCount - 1, 1, { name: 'Regions', columns: ['Region', 'Revenue'], style: 'TableStyleMedium9' })
 ```
 
 `autofit` (or `{ sampleRows, maxWidth }`) holds back the sheet's output until the sample (default

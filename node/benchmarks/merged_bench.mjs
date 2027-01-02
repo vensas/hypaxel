@@ -52,14 +52,15 @@ async function generate(path, count) {
       `Unique comment #${i}`,
       i / 7,
     ])
-    if (i % 10 === 0) sheet.mergeCells(i + 2, 1, i + 2, 2)
+    if (i % 10 === 0) sheet.mergeCells(i + 1, 0, i + 1, 1)
   }
   await writeFile(path, writer.finish())
 }
 
 function checksum(ranges) {
   let total = 0
-  for (const r of ranges) total += r.firstRow + r.firstColumn + r.lastRow + r.lastColumn
+  // Sums Excel's 1-based numbers, as recorded: mergedRanges is 0-based, SheetJS is converted below.
+  for (const r of ranges) total += r.firstRow + r.firstColumn + r.lastRow + r.lastColumn + 4
   return { count: ranges.length, total }
 }
 
@@ -78,7 +79,7 @@ const CASES = {
     XLSX.set_fs(await import('node:fs'))
     const book = XLSX.readFile(path, { dense: true })
     const merges = book.Sheets[book.SheetNames[0]]['!merges'] ?? []
-    return checksum(merges.map(({ s, e }) => ({ firstRow: s.r + 1, firstColumn: s.c + 1, lastRow: e.r + 1, lastColumn: e.c + 1 })))
+    return checksum(merges.map(({ s, e }) => ({ firstRow: s.r, firstColumn: s.c, lastRow: e.r, lastColumn: e.c })))
   },
 }
 

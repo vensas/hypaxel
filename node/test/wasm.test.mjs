@@ -14,11 +14,11 @@ const wasmBytes = await readFile(new URL('../lib/browser/wasm/hypaxel_bg.wasm', 
 test('wasm: the API explains that init() is needed before the engine is loaded', async () => {
   assert.throws(() => new wasm.Writer(), (error) => error instanceof wasm.XlsxError && /await init\(\) first/.test(error.message))
   assert.throws(() => wasm.toBufferSync([[1]]), /await init\(\) first/)
-  assert.throws(() => wasm.columnName(1), /await init\(\) first/)
+  assert.throws(() => wasm.columnName(0), /await init\(\) first/)
   await assert.rejects(wasm.init(new Uint8Array([0, 1, 2, 3])), (error) => error instanceof wasm.XlsxError && /failed to load/.test(error.message))
 
   wasm.initSync(wasmBytes)
-  assert.equal(wasm.columnName(1), 'A')
+  assert.equal(wasm.columnName(0), 'A')
 })
 
 defineSuite('wasm', wasm)
@@ -48,7 +48,7 @@ test('wasm: produces the same bytes as the native engine', () => {
         new api.Formula(`C${i + 2}*2`),
       ])
     }
-    sheet.addTable(1, 1, sheet.row, 6, { columns: ['id', 'name', 'amount', 'when', 'ok', 'formula'] })
+    sheet.addTable(0, 0, sheet.rowCount - 1, 5, { columns: ['id', 'name', 'amount', 'when', 'ok', 'formula'] })
     writer.addWorksheet('Second', { hidden: true }).writeRows([[null, undefined, 1n, 'x']])
     return Buffer.from(writer.finish())
   }

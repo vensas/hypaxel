@@ -15,7 +15,7 @@ new hypaxel.Writer().setProperties({ title: 't', created: new Date(), custom: { 
 const withProps: hypaxel.SheetRows<hypaxel.ReadRow> = workbook.rows(0, { withProperties: true })
 const plain: hypaxel.SheetRows = workbook.rows(0, { skipEmpty: true })
 const first: hypaxel.ReadValue[] | undefined = plain.toArray()[0]
-const number: number | undefined = withProps.toArray()[0]?.rowNumber
+const number: number | undefined = withProps.toArray()[0]?.rowIndex
 const collected: Promise<hypaxel.ReadRow[]> = hypaxel.readRows('x.xlsx', 0, { withProperties: true })
 const values: Promise<hypaxel.ReadValue[][]> = hypaxel.readRows('x.xlsx')
 void created
