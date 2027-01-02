@@ -18,6 +18,28 @@ Python, Node.js, .NET, Java, Go and PHP).
   reads all three kinds from any producer; missing parts and empty elements read as `None`.
   `PropertyDate` is a UTC time to the second, with `chrono` conversions behind the `chrono`
   feature. Output validates against the Open XML SDK and is read back by LibreOffice and openpyxl.
+- **.NET: document properties** ([#13](https://github.com/vensas/hypaxel/issues/13),
+  [#59](https://github.com/vensas/hypaxel/issues/59), [#60](https://github.com/vensas/hypaxel/issues/60)).
+  `XlsxWriter.SetProperties(DocumentProperties)` writes the core properties (`Title`, `Subject`,
+  `Author`, `Keywords`, `Description`, `Category`, `Status`, `LastModifiedBy`, `Created`,
+  `Modified`), the extended properties `Company`, `Manager` and `Application`, and custom
+  properties (`CustomProperty` with a `string`, `double`, `bool` or `DateTimeOffset` value; see
+  `SetCustom`, `GetCustom`, `RemoveCustom`) in the same bytes as the Rust core.
+  `XlsxReader.GetProperties()` reads them from any producer, including Strict Open XML. Without
+  properties the output is unchanged. The output passes the Open XML SDK validator.
+- **Go: document properties** ([#13](https://github.com/vensas/hypaxel/issues/13),
+  [#61](https://github.com/vensas/hypaxel/issues/61), [#62](https://github.com/vensas/hypaxel/issues/62)).
+  `Writer.SetProperties(DocumentProperties)` writes the core, extended and custom properties
+  (`CustomProperty` with a string, number, bool or `time.Time` value); an empty string or zero time
+  means not set, and `SetCustom` and `CustomValue` match names ignoring case.
+  `Reader.Properties()` reads them from any producer. Without properties the output is unchanged.
+  excelize reads the written properties back.
+- **Java: document properties** ([#13](https://github.com/vensas/hypaxel/issues/13),
+  [#63](https://github.com/vensas/hypaxel/issues/63), [#64](https://github.com/vensas/hypaxel/issues/64)).
+  `XlsxWriter.setProperties(DocumentProperties)` writes the core, extended and custom properties
+  (text, number, boolean, `Instant`); `DocumentProperties` is immutable, with a builder.
+  `XlsxReader.properties()` reads them from any producer, including Strict Open XML. Without
+  properties the output is unchanged. Apache POI reads the written properties back.
 - **Python: document properties** ([#13](https://github.com/vensas/hypaxel/issues/13),
   [#57](https://github.com/vensas/hypaxel/issues/57)). `Writer.set_properties(**properties)`
   takes `title`, `subject`, `author`, `keywords`, `description`, `category`, `status`,
@@ -136,13 +158,24 @@ Python, Node.js, .NET, Java, Go and PHP).
 
 ### Changed
 
-- **Rust: column indexes are 0-based when reading row values** (breaking,
-  [#114](https://github.com/vensas/hypaxel/issues/114)). `Row::get(index)` and `Cell::column()`
-  count from 0 (A = 0), as Python's and Node.js's `row[i]` always did, so the same index reads the
-  same cell in every language. `Row::last_column()` is replaced by `Row::width()`, the number of
-  columns up to the last value, which is what `values()` yields; `values().nth(i)` equals
-  `get(i)`. Row numbers, merged ranges, tables, column-width runs and all writer ranges stay
-  1-based. Replace `row.get(n)` with `row.get(n - 1)`.
+- **Rust, .NET, Go, Java: column indexes are 0-based when reading row values** (breaking,
+  [#114](https://github.com/vensas/hypaxel/issues/114)). The same index now reads the same cell in
+  every language, as Python's and Node.js's `row[i]` always did (A = 0):
+  - Rust: `Row::get(index)` and `Cell::column()`; `Row::last_column()` is replaced by
+    `Row::width()`.
+  - .NET: the `XlsxRow` indexer, `GetValue`, `GetKind`, `TryGetString`, `TryGetText`,
+    `TryGetDouble`, `TryGetBoolean`, `TryGetDateTime` and `XlsxCell.Column`; `XlsxRow.LastColumn`
+    is replaced by `Width`.
+  - Go: `Row.Get(i)` and the columns reported by `Row.Cells()` and `Row.Cell(i)`;
+    `Row.LastColumn()` is replaced by `Row.Width()`.
+  - Java: `Row.getValue`, `type`, `getString`, `getNumber`, `getBoolean`, `getDateTime`,
+    `getLocalDateTime`, `getError`, `getObject`, `getText`, `sharedStringIndex`, `Row.column(i)`
+    and `CellValue.column()`; `Row.lastColumn()` is replaced by `Row.width()`.
+
+  The width is the number of columns up to the last value, the length of the dense value list,
+  whose entry `i` is now the value at index `i`. A negative or out-of-range index reads as empty.
+  Row numbers, merged ranges, tables, column-width runs and lookups, cell-reference helpers and
+  all writer ranges stay 1-based. Replace `get(n)` with `get(n - 1)`.
 - **PHP: requires PHP 8.3 or later** (breaking for PHP 8.2). `composer.json` requires `php >=8.3`
   and PHPStan checks against 8.3; CI tests 8.3, 8.4 and 8.5. The test dependencies (current
   OpenSpout releases) no longer install on PHP 8.2, so 8.2 could not be tested any more.
