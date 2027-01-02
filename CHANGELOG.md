@@ -158,24 +158,6 @@ Python, Node.js, .NET, Java, Go and PHP).
 
 ### Changed
 
-- **Rust, .NET, Go, Java: column indexes are 0-based when reading row values** (breaking,
-  [#114](https://github.com/vensas/hypaxel/issues/114)). The same index now reads the same cell in
-  every language, as Python's and Node.js's `row[i]` always did (A = 0):
-  - Rust: `Row::get(index)` and `Cell::column()`; `Row::last_column()` is replaced by
-    `Row::width()`.
-  - .NET: the `XlsxRow` indexer, `GetValue`, `GetKind`, `TryGetString`, `TryGetText`,
-    `TryGetDouble`, `TryGetBoolean`, `TryGetDateTime` and `XlsxCell.Column`; `XlsxRow.LastColumn`
-    is replaced by `Width`.
-  - Go: `Row.Get(i)` and the columns reported by `Row.Cells()` and `Row.Cell(i)`;
-    `Row.LastColumn()` is replaced by `Row.Width()`.
-  - Java: `Row.getValue`, `type`, `getString`, `getNumber`, `getBoolean`, `getDateTime`,
-    `getLocalDateTime`, `getError`, `getObject`, `getText`, `sharedStringIndex`, `Row.column(i)`
-    and `CellValue.column()`; `Row.lastColumn()` is replaced by `Row.width()`.
-
-  The width is the number of columns up to the last value, the length of the dense value list,
-  whose entry `i` is now the value at index `i`. A negative or out-of-range index reads as empty.
-  Row numbers, merged ranges, tables, column-width runs and lookups, cell-reference helpers and
-  all writer ranges stay 1-based. Replace `get(n)` with `get(n - 1)`.
 - **PHP: requires PHP 8.3 or later** (breaking for PHP 8.2). `composer.json` requires `php >=8.3`
   and PHPStan checks against 8.3; CI tests 8.3, 8.4 and 8.5. The test dependencies (current
   OpenSpout releases) no longer install on PHP 8.2, so 8.2 could not be tested any more.
