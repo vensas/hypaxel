@@ -60,14 +60,14 @@ fn tables() {
         for i in 0..5 {
             s.add_row(("Widget", i, 2.5))?;
         }
-        let last = s.row();
-        s.add_table(&Table::new(1, 1, last, 3).name("Orders").columns(["Product", "Units", "Line\nbreak"]))?;
-        s.add_table(&Table::new(10, 1, 12, 2).header_row(false).style(TableStyle::None))?;
+        let last = s.row_count() - 1;
+        s.add_table(&Table::new(0, 0, last, 2).name("Orders").columns(["Product", "Units", "Line\nbreak"]))?;
+        s.add_table(&Table::new(9, 0, 11, 1).header_row(false).style(TableStyle::None))?;
 
         let mut s = w.add_worksheet("Second")?;
         s.add_row(("A & B",))?;
         s.add_row((1,))?;
-        s.add_table(&Table::new(1, 1, 2, 1).columns(["A & B"]).style(TableStyle::Light(1)).column_stripes(true))?;
+        s.add_table(&Table::new(0, 0, 1, 0).columns(["A & B"]).style(TableStyle::Light(1)).column_stripes(true))?;
         Ok(())
     });
 
@@ -117,34 +117,34 @@ fn tables() {
 fn table_validation() {
     let mut w = XlsxWriter::new(Vec::<u8>::new());
     let mut s = w.add_worksheet("S").unwrap();
-    let t = |r2, c2| Table::new(1, 1, r2, c2);
+    let t = |r2, c2| Table::new(0, 0, r2, c2);
 
-    assert!(matches!(s.add_table(&t(3, 2)), Err(Error::InvalidArgument(_))), "header names are required");
-    assert!(matches!(s.add_table(&t(1, 1).columns(["a"])), Err(Error::InvalidArgument(_))), "needs a data row");
-    assert!(matches!(s.add_table(&t(3, 2).columns(["a"])), Err(Error::InvalidArgument(_))), "column count");
-    assert!(matches!(s.add_table(&t(3, 2).columns(["a", "A"])), Err(Error::InvalidArgument(_))), "duplicate column");
-    assert!(matches!(s.add_table(&t(3, 2).columns(["a", ""])), Err(Error::InvalidArgument(_))), "empty column");
-    assert!(matches!(s.add_table(&t(3, 1).columns(["a"]).name("A1")), Err(Error::InvalidTableName(_))));
-    assert!(matches!(s.add_table(&t(3, 1).columns(["a"]).name("my table")), Err(Error::InvalidTableName(_))));
-    assert!(matches!(s.add_table(&t(3, 1).columns(["a"]).style(TableStyle::Medium(29))), Err(Error::InvalidArgument(_))));
-    let totals = Table { totals_row: true, ..t(3, 1).columns(["a"]) };
+    assert!(matches!(s.add_table(&t(2, 1)), Err(Error::InvalidArgument(_))), "header names are required");
+    assert!(matches!(s.add_table(&t(0, 0).columns(["a"])), Err(Error::InvalidArgument(_))), "needs a data row");
+    assert!(matches!(s.add_table(&t(2, 1).columns(["a"])), Err(Error::InvalidArgument(_))), "column count");
+    assert!(matches!(s.add_table(&t(2, 1).columns(["a", "A"])), Err(Error::InvalidArgument(_))), "duplicate column");
+    assert!(matches!(s.add_table(&t(2, 1).columns(["a", ""])), Err(Error::InvalidArgument(_))), "empty column");
+    assert!(matches!(s.add_table(&t(2, 0).columns(["a"]).name("A1")), Err(Error::InvalidTableName(_))));
+    assert!(matches!(s.add_table(&t(2, 0).columns(["a"]).name("my table")), Err(Error::InvalidTableName(_))));
+    assert!(matches!(s.add_table(&t(2, 0).columns(["a"]).style(TableStyle::Medium(29))), Err(Error::InvalidArgument(_))));
+    let totals = Table { totals_row: true, ..t(2, 0).columns(["a"]) };
     assert!(matches!(s.add_table(&totals), Err(Error::InvalidArgument(m)) if m.contains("totals row")));
 
-    s.add_table(&t(3, 1).columns(["a"]).name("Data")).unwrap();
-    assert!(matches!(s.add_table(&Table::new(3, 1, 5, 1).columns(["b"])), Err(Error::OverlappingRange(_))));
-    assert!(matches!(s.add_table(&Table::new(10, 1, 12, 1).columns(["b"]).name("DATA")), Err(Error::DuplicateTableName(_))));
-    assert!(matches!(s.merge_cells(2, 1, 2, 3), Err(Error::OverlappingRange(_))));
-    assert!(matches!(s.autofilter(1, 1, 9, 1), Err(Error::OverlappingRange(_))));
+    s.add_table(&t(2, 0).columns(["a"]).name("Data")).unwrap();
+    assert!(matches!(s.add_table(&Table::new(2, 0, 4, 0).columns(["b"])), Err(Error::OverlappingRange(_))));
+    assert!(matches!(s.add_table(&Table::new(9, 0, 11, 0).columns(["b"]).name("DATA")), Err(Error::DuplicateTableName(_))));
+    assert!(matches!(s.merge_cells(1, 0, 1, 2), Err(Error::OverlappingRange(_))));
+    assert!(matches!(s.autofilter(0, 0, 8, 0), Err(Error::OverlappingRange(_))));
 
-    s.merge_cells(20, 1, 20, 2).unwrap();
-    assert!(matches!(s.add_table(&Table::new(19, 1, 21, 1).columns(["c"])), Err(Error::OverlappingRange(_))));
-    s.autofilter(30, 1, 40, 2).unwrap();
-    assert!(matches!(s.add_table(&Table::new(35, 2, 36, 2).columns(["d"])), Err(Error::OverlappingRange(_))));
+    s.merge_cells(19, 0, 19, 1).unwrap();
+    assert!(matches!(s.add_table(&Table::new(18, 0, 20, 0).columns(["c"])), Err(Error::OverlappingRange(_))));
+    s.autofilter(29, 0, 39, 1).unwrap();
+    assert!(matches!(s.add_table(&Table::new(34, 1, 35, 1).columns(["d"])), Err(Error::OverlappingRange(_))));
 
     // Names are unique across worksheets.
     let mut s = w.add_worksheet("T").unwrap();
-    assert!(matches!(s.add_table(&t(3, 1).columns(["a"]).name("data")), Err(Error::DuplicateTableName(_))));
-    s.add_table(&t(3, 1).columns(["a"])).unwrap();
+    assert!(matches!(s.add_table(&t(2, 0).columns(["a"]).name("data")), Err(Error::DuplicateTableName(_))));
+    s.add_table(&t(2, 0).columns(["a"])).unwrap();
     Book::new(w.finish().unwrap());
 }
 
@@ -155,7 +155,7 @@ fn autofit_measures_the_sample() {
         let big = w.add_style(&Style::new().font_size(22.0));
         let money = w.add_style(&Style::new().num_format(formats::THOUSANDS2));
         let options =
-            SheetOptions::new().autofit_columns().column(2, Column::width(30.0)).column(6, Column { hidden: true, ..Default::default() });
+            SheetOptions::new().autofit_columns().column(1, Column::width(30.0)).column(5, Column { hidden: true, ..Default::default() });
         let mut s = w.add_worksheet_with("Fit", &options)?;
         s.add_row((Styled("Name", header), "fixed", Styled(1_234_567.0, money), true, Styled("x", big)))?;
         s.add_row(("A much longer product name", "x", Styled(1.0, money), false, Styled("x", big)))?;
@@ -244,7 +244,7 @@ fn everything_together_round_trips() {
         s.add_row(("Region", "Revenue"))?;
         s.add_row(("North", 10))?;
         s.begin_row_with(&RowOptions::new().outline_level(1))?.write("  Store").write(4).end_row()?;
-        s.add_table(&Table::new(1, 1, 3, 2).columns(["Region", "Revenue"]))?;
+        s.add_table(&Table::new(0, 0, 2, 1).columns(["Region", "Revenue"]))?;
         Ok(())
     });
     let xml = book.part("xl/worksheets/sheet1.xml");

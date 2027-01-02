@@ -198,8 +198,8 @@ impl CellWriter {
                 return Err(Error::InvalidStyle(column.style.0));
             }
         }
-        if options.columns.keys().any(|&c| c == 0 || c > MAX_COLUMNS) {
-            return Err(Error::InvalidArgument("column index must be within 1..=16384"));
+        if options.columns.keys().any(|&c| c >= MAX_COLUMNS) {
+            return Err(Error::InvalidArgument("column index must be within 0..16384"));
         }
         if options.row_outline_levels > 7 {
             return Err(Error::InvalidArgument("row outline levels must be within 0..=7"));
@@ -292,11 +292,11 @@ impl CellWriter {
         x.extend_from_slice(b"/>");
         if let Some(autofit) = o.autofit {
             // `<cols>` is inserted here once the sample has been measured.
-            self.fit = Some(Box::new(FitState::new(autofit, o.columns.clone(), x.len())));
+            self.fit = Some(Box::new(FitState::new(autofit, o.columns.iter().map(|(&i, c)| (i + 1, *c)).collect(), x.len())));
         } else if !o.columns.is_empty() {
             x.extend_from_slice(b"<cols>");
             for (&index, column) in &o.columns {
-                write_col(x, index, column);
+                write_col(x, index + 1, column);
             }
             x.extend_from_slice(b"</cols>");
         }
@@ -436,22 +436,26 @@ impl CellWriter {
 
     // ------------------------------------------------------------------ rows
 
-    /// Current (or last written) 1-based row number; 0 before the first row.
-    pub fn row(&self) -> u32 {
+    /// The number of rows started so far, skipped rows included: the index of the current (or
+    /// last written) row plus one, and the index the next row gets. 0 before the first row.
+    pub fn row_count(&self) -> u32 {
         self.row
     }
 
-    /// 1-based column of the last written cell in the current row; 0 at the start of a row.
-    pub fn column(&self) -> u32 {
+    /// The number of cells in the current row so far, skipped cells included: the index of the next
+    /// cell. 0 at the start of a row.
+    pub fn column_count(&self) -> u32 {
         self.column
     }
 
-    pub(crate) fn begin_row_at(&mut self, row: u32, options: &RowOptions) -> Result<()> {
-        if row == 0 || row > MAX_ROWS {
-            return Err(Error::RowOutOfRange(row as u64));
+    /// Starts the row at a 0-based index.
+    pub(crate) fn begin_row_at(&mut self, index: u32, options: &RowOptions) -> Result<()> {
+        if index >= MAX_ROWS {
+            return Err(Error::RowOutOfRange(index as u64));
         }
+        let row = index + 1;
         if row <= self.row {
-            return Err(Error::RowOrder { row, previous: self.row });
+            return Err(Error::RowOrder { row: index, previous: self.row - 1 });
         }
         if options.style.0 >= self.styles.len() {
             return Err(Error::InvalidStyle(options.style.0));
@@ -533,7 +537,7 @@ impl CellWriter {
             self.close_row();
         }
         if self.row >= MAX_ROWS {
-            self.fail(Error::RowOutOfRange(self.row as u64 + 1));
+            self.fail(Error::RowOutOfRange(self.row as u64));
             // Keep writing into the last row so the XML stays well-formed.
             self.row -= 1;
         }
@@ -577,15 +581,16 @@ impl CellWriter {
         }
         let column = self.column.saturating_add(count);
         if column > MAX_COLUMNS {
-            self.fail(Error::TooManyColumns { row: self.row });
+            self.fail(Error::TooManyColumns { row: self.row.saturating_sub(1) });
             self.column = MAX_COLUMNS;
         } else {
             self.column = column;
         }
     }
 
+    /// Merges a 0-based, inclusive range.
     pub(crate) fn merge(&mut self, r1: u32, c1: u32, r2: u32, c2: u32) -> Result<()> {
-        validate_range(r1, c1, r2, c2)?;
+        let (r1, c1, r2, c2) = one_based_range(r1, c1, r2, c2)?;
         if r1 == r2 && c1 == c2 {
             return Err(Error::InvalidArgument("a merged range must span more than one cell"));
         }
@@ -596,8 +601,9 @@ impl CellWriter {
         Ok(())
     }
 
+    /// Filters a 0-based, inclusive range.
     pub(crate) fn autofilter(&mut self, r1: u32, c1: u32, r2: u32, c2: u32) -> Result<()> {
-        validate_range(r1, c1, r2, c2)?;
+        let (r1, c1, r2, c2) = one_based_range(r1, c1, r2, c2)?;
         if self.tables.iter().any(|t| overlaps(t.range, (r1, c1, r2, c2))) {
             return Err(Error::OverlappingRange("a worksheet auto filter cannot overlap a table (tables have their own filter)"));
         }
@@ -639,7 +645,7 @@ impl CellWriter {
         }
         let column = self.column + 1;
         if column > MAX_COLUMNS {
-            self.fail(Error::TooManyColumns { row: self.row });
+            self.fail(Error::TooManyColumns { row: self.row.saturating_sub(1) });
             return false;
         }
         if style.0 >= self.styles.len() {
@@ -733,7 +739,7 @@ impl CellWriter {
         if value.len() > MAX_TEXT {
             let len = value.encode_utf16().count();
             if len > MAX_TEXT {
-                let (row, column) = (self.row.max(1), self.column + 1);
+                let (row, column) = (self.row.saturating_sub(1), self.column);
                 self.fail(Error::TextTooLong { row, column, len });
                 self.skip_cells(1);
                 return;
@@ -844,10 +850,11 @@ fn validate_sheet_name(name: &str) -> Result<()> {
     if invalid { Err(Error::InvalidSheetName(name.to_owned())) } else { Ok(()) }
 }
 
-fn validate_range(r1: u32, c1: u32, r2: u32, c2: u32) -> Result<()> {
-    let rows_ok = (1..=MAX_ROWS).contains(&r1) && (r1..=MAX_ROWS).contains(&r2);
-    let cols_ok = (1..=MAX_COLUMNS).contains(&c1) && (c1..=MAX_COLUMNS).contains(&c2);
-    if rows_ok && cols_ok { Ok(()) } else { Err(Error::InvalidArgument("invalid cell range")) }
+/// Checks a 0-based, inclusive range and returns it 1-based, as the XML stores it.
+pub(crate) fn one_based_range(r1: u32, c1: u32, r2: u32, c2: u32) -> Result<(u32, u32, u32, u32)> {
+    let rows_ok = r1 < MAX_ROWS && (r1..MAX_ROWS).contains(&r2);
+    let cols_ok = c1 < MAX_COLUMNS && (c1..MAX_COLUMNS).contains(&c2);
+    if rows_ok && cols_ok { Ok((r1 + 1, c1 + 1, r2 + 1, c2 + 1)) } else { Err(Error::InvalidArgument("invalid cell range")) }
 }
 
 pub(crate) fn push_column_name(x: &mut Vec<u8>, mut column: u32) {
@@ -873,15 +880,24 @@ pub(crate) fn push_range(x: &mut Vec<u8>, r1: u32, c1: u32, r2: u32, c2: u32) {
     push_cell_ref(x, r2, c2);
 }
 
-/// Returns the column letters for a 1-based column index (1 → "A", 27 → "AA").
+/// Returns the column letters for a 0-based column index (0 → "A", 26 → "AA").
+///
+/// # Panics
+///
+/// If `column` is 16384 or more.
 pub fn column_name(column: u32) -> String {
-    assert!((1..=MAX_COLUMNS).contains(&column), "column must be within 1..=16384");
+    assert!(column < MAX_COLUMNS, "column index must be within 0..16384");
     let mut v = Vec::with_capacity(3);
-    push_column_name(&mut v, column);
+    push_column_name(&mut v, column + 1);
     String::from_utf8(v).unwrap()
 }
 
-/// Returns an A1-style reference for a 1-based row and column.
+/// Returns an A1-style reference for a 0-based row and column index (`cell_ref(0, 0)` is "A1").
+///
+/// # Panics
+///
+/// If `row` is 1,048,576 or more, or `column` is 16384 or more.
 pub fn cell_ref(row: u32, column: u32) -> String {
-    format!("{}{}", column_name(column), row)
+    assert!(row < MAX_ROWS, "row index must be within 0..1048576");
+    format!("{}{}", column_name(column), row + 1)
 }

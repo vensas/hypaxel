@@ -19,13 +19,14 @@ fn reader(bytes: &[u8]) -> XlsxReader<Cursor<&[u8]>> {
     XlsxReader::new(Cursor::new(bytes)).unwrap()
 }
 
-/// Every row of a sheet as `(row number, cells as text)`, dates in ISO 8601.
+/// Every row of a sheet as `(Excel row number, cells as text)`, dates in ISO 8601. The row number
+/// is the 0-based index plus one, so the expectations match the `r` attributes of the XML.
 fn dump(bytes: &[u8], sheet: &str) -> Vec<(u32, Vec<String>)> {
     let mut reader = reader(bytes);
     let mut rows = reader.worksheet(sheet).unwrap();
     let mut out = Vec::new();
     while let Some(row) = rows.next_row().unwrap() {
-        out.push((row.number(), row.values().map(|v| v.to_string()).collect()));
+        out.push((row.index() + 1, row.values().map(|v| v.to_string()).collect()));
     }
     out
 }
@@ -74,7 +75,7 @@ fn reads_back_every_value_type_in_both_string_modes() {
         let mut rows = reader.worksheet("Data").unwrap();
 
         let row = rows.next_row().unwrap().unwrap();
-        assert_eq!(row.number(), 1);
+        assert_eq!(row.index(), 0);
         assert_eq!(row.get(0), Value::String("text"));
         assert_eq!(row.get(1), Value::Number(42.0));
         assert_eq!(row.get(2), Value::Number(-1_234_567_890_123.0));
@@ -103,7 +104,7 @@ fn reads_back_every_value_type_in_both_string_modes() {
 
         // A formula without a cached value and a styled blank have no value; "" is a string.
         let row = rows.next_row().unwrap().unwrap();
-        assert_eq!(row.number(), 4);
+        assert_eq!(row.index(), 3);
         assert_eq!(row.cells().map(|c| (c.column(), c.value())).collect::<Vec<_>>(), [(2, Value::String(""))]);
 
         assert!(rows.next_row().unwrap().is_none());
@@ -175,18 +176,18 @@ fn skips_missing_and_valueless_rows_and_reports_row_numbers() {
     let bytes = write(|w| {
         let mut s = w.add_worksheet("S")?;
         s.add_row(("first",))?;
-        s.begin_row_at(5, Some(30.0), StyleId::DEFAULT)?.end_row()?;
-        s.begin_row_at(1_000, None, StyleId::DEFAULT)?.skip_cells(2).write("C1000").end_row()?;
-        s.begin_row_at(MAX_ROWS, None, StyleId::DEFAULT)?.skip_cells(MAX_COLUMNS - 1).write("last").end_row()?;
+        s.begin_row_at(4, Some(30.0), StyleId::DEFAULT)?.end_row()?;
+        s.begin_row_at(999, None, StyleId::DEFAULT)?.skip_cells(2).write("C1000").end_row()?;
+        s.begin_row_at(MAX_ROWS - 1, None, StyleId::DEFAULT)?.skip_cells(MAX_COLUMNS - 1).write("last").end_row()?;
         Ok(())
     });
     let mut reader = reader(&bytes);
     let mut rows = reader.worksheet("S").unwrap();
     let mut seen = Vec::new();
     while let Some(row) = rows.next_row().unwrap() {
-        seen.push((row.number(), row.width(), row.values().count()));
+        seen.push((row.index(), row.width(), row.values().count()));
     }
-    assert_eq!(seen, [(1, 1, 1), (1_000, 3, 3), (MAX_ROWS, MAX_COLUMNS, MAX_COLUMNS as usize)]);
+    assert_eq!(seen, [(0, 1, 1), (999, 3, 3), (MAX_ROWS - 1, MAX_COLUMNS, MAX_COLUMNS as usize)]);
 }
 
 #[test]
@@ -370,7 +371,7 @@ fn streams_large_sheets_with_bounded_buffers() {
     let mut count = 0u32;
     let mut sum = 0.0;
     while let Some(row) = rows.next_row().unwrap() {
-        assert_eq!(row.number(), count + 1);
+        assert_eq!(row.index(), count);
         sum += row.get(2).as_f64().unwrap();
         count += 1;
     }
@@ -418,7 +419,7 @@ fn damaged_files_fail_without_panicking() {
 
 #[test]
 fn reads_back_tables_rows_and_layout_written_by_the_writer() {
-    let full = Table::new(1, 1, 4, 3)
+    let full = Table::new(0, 0, 3, 2)
         .name("Orders")
         .columns(["Product", "Units & more", "Line\nbreak"])
         .style(TableStyle::Dark(3))
@@ -426,11 +427,11 @@ fn reads_back_tables_rows_and_layout_written_by_the_writer() {
         .column_stripes(true)
         .highlight_first_column(true)
         .highlight_last_column(true);
-    let plain = Table::new(10, 1, 12, 2).header_row(false).autofilter(false).style(TableStyle::None);
+    let plain = Table::new(9, 0, 11, 1).header_row(false).autofilter(false).style(TableStyle::None);
     let bytes = write(|w| {
         let options = SheetOptions::new()
             .column_widths(&[12.5, 30.0])
-            .column(4, Column { hidden: true, ..Column::width(5.0) })
+            .column(3, Column { hidden: true, ..Column::width(5.0) })
             .row_outline_levels(2)
             .outline_summary_above();
         let mut s = w.add_worksheet_with("Data", &options)?;
@@ -438,7 +439,7 @@ fn reads_back_tables_rows_and_layout_written_by_the_writer() {
         s.begin_row_with(&RowOptions::new().outline_level(1))?.write("Widget").write(3).end_row()?;
         s.begin_row_with(&RowOptions::new().outline_level(2).hidden())?.write("Gadget").write(5).end_row()?;
         s.begin_row_with(&RowOptions::new().outline_level(1).collapsed().height(20.5))?.write("Gizmo").end_row()?;
-        s.begin_row_at(10, Some(33.0), StyleId::default())?.write(1).write(2).end_row()?;
+        s.begin_row_at(9, Some(33.0), StyleId::default())?.write(1).write(2).end_row()?;
         s.add_row((3, 4))?;
         s.add_row((5, 6))?;
         s.add_table(&full)?;
@@ -461,24 +462,24 @@ fn reads_back_tables_rows_and_layout_written_by_the_writer() {
     assert_eq!(layout.row_outline_levels(), 2);
     let widths: Vec<_> =
         layout.column_widths().iter().map(|c| (c.first_column(), c.last_column(), c.width().unwrap(), c.is_hidden())).collect();
-    assert_eq!(widths, [(1, 1, 12.5, false), (2, 2, 30.0, false), (4, 4, 5.0, true)]);
-    assert_eq!((layout.column_width(2), layout.column_width(3)), (Some(30.0), None));
-    assert_eq!((layout.is_column_hidden(2), layout.is_column_hidden(3), layout.is_column_hidden(4)), (false, false, true));
+    assert_eq!(widths, [(0, 0, 12.5, false), (1, 1, 30.0, false), (3, 3, 5.0, true)]);
+    assert_eq!((layout.column_width(1), layout.column_width(2)), (Some(30.0), None));
+    assert_eq!((layout.is_column_hidden(1), layout.is_column_hidden(2), layout.is_column_hidden(3)), (false, false, true));
 
     let mut seen = Vec::new();
     while let Some(row) = rows.next_row().unwrap() {
-        seen.push((row.number(), row.outline_level(), row.is_hidden(), row.is_collapsed(), row.height()));
+        seen.push((row.index(), row.outline_level(), row.is_hidden(), row.is_collapsed(), row.height()));
     }
     assert_eq!(
         seen,
         [
-            (1, 0, false, false, None),
-            (2, 1, false, false, None),
-            (3, 2, true, false, None),
-            (4, 1, false, true, Some(20.5)),
-            (10, 0, false, false, Some(33.0)),
+            (0, 0, false, false, None),
+            (1, 1, false, false, None),
+            (2, 2, true, false, None),
+            (3, 1, false, true, Some(20.5)),
+            (9, 0, false, false, Some(33.0)),
+            (10, 0, false, false, None),
             (11, 0, false, false, None),
-            (12, 0, false, false, None),
         ]
     );
     assert_eq!(rows.layout().unwrap(), &layout);
@@ -487,7 +488,7 @@ fn reads_back_tables_rows_and_layout_written_by_the_writer() {
     let layout = fitted.layout().unwrap();
     assert!(!layout.outline_summary_above());
     assert_eq!(layout.row_outline_levels(), 0);
-    assert!(layout.column_width(1).unwrap() > layout.column_width(2).unwrap());
+    assert!(layout.column_width(0).unwrap() > layout.column_width(1).unwrap());
     assert_eq!(fitted.next_row().unwrap().unwrap().get(1), Value::Number(1.0));
 }
 
@@ -509,7 +510,7 @@ fn reads_tables_and_layout_from_other_producers() {
         r#"<?xml version="1.0"?><x:table xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="7" name="Internal" displayName="Sales_2026" ref="$B$2:$D$9" totalsRowCount="1"><x:autoFilter ref="B2:D8"><x:filterColumn colId="0"/></x:autoFilter><x:tableColumns count="3"><x:tableColumn id="1" name="Region &amp; area"/><x:tableColumn id="2" name="Net_x000A_total"><x:calculatedColumnFormula>1+1</x:calculatedColumnFormula></x:tableColumn><x:tableColumn id="3" name="Σ"/></x:tableColumns><x:tableStyleInfo name="My Corporate Style" showFirstColumn="true" showLastColumn="0" showRowStripes="1" showColumnStripes="false"/></x:table>"#,
     );
     let tables = reader(&bytes).tables_at(0).unwrap();
-    let expected = Table::new(2, 2, 9, 4)
+    let expected = Table::new(1, 1, 8, 3)
         .name("Sales_2026")
         .columns(["Region & area", "Net\ntotal", "Σ"])
         .style(TableStyle::Custom("My Corporate Style".into()))
@@ -520,7 +521,7 @@ fn reads_tables_and_layout_from_other_producers() {
         r#"<table name="OnlyName" ref="A1" headerRowCount="0"><tableColumns><tableColumn name="x"/></tableColumns></table>"#,
     );
     let tables = reader(&bare).tables("S").unwrap();
-    let expected = Table::new(1, 1, 1, 1)
+    let expected = Table::new(0, 0, 0, 0)
         .name("OnlyName")
         .columns(["x"])
         .style(TableStyle::None)
@@ -541,14 +542,14 @@ fn reads_tables_and_layout_from_other_producers() {
     assert!(layout.outline_summary_above());
     assert_eq!(layout.row_outline_levels(), 7);
     let widths: Vec<_> = layout.column_widths().iter().map(|c| (c.first_column(), c.last_column(), c.width().unwrap())).collect();
-    assert_eq!(widths, [(1, 1, 8.5), (3, 16_384, 4.0)]);
-    assert_eq!((layout.column_width(1), layout.column_width(2), layout.column_width(9_000)), (Some(8.5), None, Some(4.0)));
-    assert_eq!((layout.is_column_hidden(1), layout.is_column_hidden(9_000)), (false, true));
+    assert_eq!(widths, [(0, 0, 8.5), (2, 16_383, 4.0)]);
+    assert_eq!((layout.column_width(0), layout.column_width(1), layout.column_width(8_999)), (Some(8.5), None, Some(4.0)));
+    assert_eq!((layout.is_column_hidden(0), layout.is_column_hidden(8_999)), (false, true));
     let mut seen = Vec::new();
     while let Some(row) = rows.next_row().unwrap() {
-        seen.push((row.number(), row.outline_level(), row.is_hidden(), row.is_collapsed(), row.height()));
+        seen.push((row.index(), row.outline_level(), row.is_hidden(), row.is_collapsed(), row.height()));
     }
-    assert_eq!(seen, [(1, 0, false, false, Some(18.75)), (2, 7, true, true, None), (3, 0, false, false, None)]);
+    assert_eq!(seen, [(0, 0, false, false, Some(18.75)), (1, 7, true, true, None), (2, 0, false, false, None)]);
 }
 
 #[test]
@@ -618,7 +619,7 @@ fn returns_rows_without_values_on_request() {
         let mut s = w.add_worksheet_with("Data", &SheetOptions::new().row_outline_levels(1))?;
         s.add_row(("first",))?;
         s.begin_row_with(&RowOptions::new().height(40.0))?.end_row()?;
-        s.begin_row_at(5, None, StyleId::default())?.write(5).end_row()?;
+        s.begin_row_at(4, None, StyleId::default())?.write(5).end_row()?;
         s.begin_row_with(&RowOptions::new().outline_level(1).hidden())?.end_row()?;
         Ok(())
     });
@@ -629,14 +630,14 @@ fn returns_rows_without_values_on_request() {
         while let Some(row) = rows.next_row().unwrap() {
             assert_eq!(row.is_empty(), row.cells().len() == 0);
             assert_eq!(row.values().count(), row.width() as usize);
-            seen.push((row.number(), row.len(), row.outline_level(), row.is_hidden(), row.height()));
+            seen.push((row.index(), row.len(), row.outline_level(), row.is_hidden(), row.height()));
         }
         seen
     };
-    assert_eq!(props(&ReadOptions::new()), [(1, 1, 0, false, None), (5, 1, 0, false, None)]);
+    assert_eq!(props(&ReadOptions::new()), [(0, 1, 0, false, None), (4, 1, 0, false, None)]);
     assert_eq!(
         props(&ReadOptions::new().include_empty_rows(true)),
-        [(1, 1, 0, false, None), (2, 0, 0, false, Some(40.0)), (5, 1, 0, false, None), (6, 0, 1, true, None)]
+        [(0, 1, 0, false, None), (1, 0, 0, false, Some(40.0)), (4, 1, 0, false, None), (5, 0, 1, true, None)]
     );
 
     let other = single_sheet(
@@ -648,9 +649,9 @@ fn returns_rows_without_values_on_request() {
     let mut rows = reader.worksheet("S").unwrap();
     let mut seen = Vec::new();
     while let Some(row) = rows.next_row().unwrap() {
-        seen.push((row.number(), row.len(), row.is_hidden(), row.height()));
+        seen.push((row.index(), row.len(), row.is_hidden(), row.height()));
     }
-    assert_eq!(seen, [(2, 0, false, Some(30.0)), (3, 0, true, None), (4, 1, false, None)]);
+    assert_eq!(seen, [(1, 0, false, Some(30.0)), (2, 0, true, None), (3, 1, false, None)]);
 }
 
 /// `testdata/reader/excel.xlsx` is a workbook written by Hypaxel and saved again by Excel for Mac.
@@ -660,7 +661,7 @@ fn reads_tables_rows_and_layout_saved_by_excel() {
     let mut reader = XlsxReader::open_with(path, &ReadOptions::new().include_empty_rows(true)).unwrap();
     assert_eq!(reader.sheet_names().collect::<Vec<_>>(), ["Orders", "Plain"]);
 
-    let orders = Table::new(1, 1, 4, 3)
+    let orders = Table::new(0, 0, 3, 2)
         .name("Orders")
         .columns(["Product", "Units & more", "Price"])
         .style(TableStyle::Dark(3))
@@ -669,7 +670,7 @@ fn reads_tables_rows_and_layout_saved_by_excel() {
         .highlight_first_column(true)
         .highlight_last_column(true);
     let plain =
-        Table::new(7, 1, 8, 2).name("Table2").columns(["Column1", "Column2"]).style(TableStyle::None).header_row(false).autofilter(false);
+        Table::new(6, 0, 7, 1).name("Table2").columns(["Column1", "Column2"]).style(TableStyle::None).header_row(false).autofilter(false);
     assert_eq!(reader.tables("Orders").unwrap(), [orders, plain]);
     assert!(reader.tables("Plain").unwrap().is_empty());
 
@@ -679,22 +680,22 @@ fn reads_tables_rows_and_layout_saved_by_excel() {
     assert_eq!(layout.row_outline_levels(), 2);
     let widths: Vec<_> =
         layout.column_widths().iter().map(|c| (c.first_column(), c.last_column(), c.width().unwrap(), c.is_hidden())).collect();
-    assert_eq!(widths, [(1, 1, 14.0, false), (2, 2, 22.5, false), (4, 4, 6.0, true)]);
+    assert_eq!(widths, [(0, 0, 14.0, false), (1, 1, 22.5, false), (3, 3, 6.0, true)]);
 
     let mut seen = Vec::new();
     while let Some(row) = rows.next_row().unwrap() {
-        seen.push((row.number(), row.len(), row.outline_level(), row.is_hidden(), row.is_collapsed(), row.height()));
+        seen.push((row.index(), row.len(), row.outline_level(), row.is_hidden(), row.is_collapsed(), row.height()));
     }
     assert_eq!(
         seen,
         [
-            (1, 3, 0, false, false, None),
-            (2, 3, 1, false, true, None),
-            (3, 3, 2, true, false, None),
-            (4, 3, 1, false, true, Some(30.0)),
-            (6, 0, 0, false, false, Some(45.0)),
+            (0, 3, 0, false, false, None),
+            (1, 3, 1, false, true, None),
+            (2, 3, 2, true, false, None),
+            (3, 3, 1, false, true, Some(30.0)),
+            (5, 0, 0, false, false, Some(45.0)),
+            (6, 2, 0, false, false, None),
             (7, 2, 0, false, false, None),
-            (8, 2, 0, false, false, None),
         ]
     );
 }
@@ -705,7 +706,7 @@ fn reads_tables_rows_and_layout_saved_by_excel() {
 fn reads_the_tables_next_to_a_missing_table_part() {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../testdata/reader/excel-missing-table.xlsx");
     let mut reader = XlsxReader::open(path).unwrap();
-    let orders = Table::new(1, 1, 4, 3)
+    let orders = Table::new(0, 0, 3, 2)
         .name("Orders")
         .columns(["Product", "Units & more", "Price"])
         .style(TableStyle::Dark(3))
@@ -726,8 +727,8 @@ fn reads_tables_rows_and_layout_saved_by_libreoffice() {
     let mut reader = XlsxReader::open_with(path, &ReadOptions::new().include_empty_rows(true)).unwrap();
 
     let unstyled = |t: Table| t.style(TableStyle::None).row_stripes(false);
-    let orders = unstyled(Table::new(1, 1, 4, 3).name("Orders").columns(["Product", "Units & more", "Price"]));
-    let plain = unstyled(Table::new(7, 1, 8, 2).name("Table2").columns(["Column1", "Column2"]).header_row(false).autofilter(false));
+    let orders = unstyled(Table::new(0, 0, 3, 2).name("Orders").columns(["Product", "Units & more", "Price"]));
+    let plain = unstyled(Table::new(6, 0, 7, 1).name("Table2").columns(["Column1", "Column2"]).header_row(false).autofilter(false));
     assert_eq!(reader.tables("Orders").unwrap(), [orders, plain]);
     assert!(reader.tables("Plain").unwrap().is_empty());
 
@@ -737,22 +738,22 @@ fn reads_tables_rows_and_layout_saved_by_libreoffice() {
     assert_eq!(layout.row_outline_levels(), 2);
     let widths: Vec<_> =
         layout.column_widths().iter().map(|c| (c.first_column(), c.last_column(), c.width().unwrap(), c.is_hidden())).collect();
-    assert_eq!(widths, [(1, 1, 14.0, false), (2, 2, 22.5, false), (4, 4, 6.0, true)]);
+    assert_eq!(widths, [(0, 0, 14.0, false), (1, 1, 22.5, false), (3, 3, 6.0, true)]);
 
     let mut seen = Vec::new();
     while let Some(row) = rows.next_row().unwrap() {
-        seen.push((row.number(), row.len(), row.outline_level(), row.is_hidden(), row.is_collapsed(), row.height()));
+        seen.push((row.index(), row.len(), row.outline_level(), row.is_hidden(), row.is_collapsed(), row.height()));
     }
     assert_eq!(
         seen,
         [
-            (1, 3, 0, false, false, Some(15.0)),
-            (2, 3, 1, false, false, Some(15.0)),
-            (3, 3, 2, true, false, Some(15.0)),
-            (4, 3, 1, false, true, Some(30.0)),
-            (6, 0, 0, false, false, Some(45.0)),
+            (0, 3, 0, false, false, Some(15.0)),
+            (1, 3, 1, false, false, Some(15.0)),
+            (2, 3, 2, true, false, Some(15.0)),
+            (3, 3, 1, false, true, Some(30.0)),
+            (5, 0, 0, false, false, Some(45.0)),
+            (6, 2, 0, false, false, Some(15.0)),
             (7, 2, 0, false, false, Some(15.0)),
-            (8, 2, 0, false, false, Some(15.0)),
         ]
     );
 }
@@ -766,8 +767,8 @@ fn reads_a_zero_width_column_saved_by_excel() {
     let mut rows = reader.worksheet_at(0).unwrap();
     let layout = rows.layout().unwrap();
     let columns: Vec<_> = layout.column_widths().iter().map(|c| (c.first_column(), c.width(), c.is_hidden(), c.is_visible())).collect();
-    assert_eq!(columns, [(1, Some(10.5), false, true), (2, Some(0.0), true, false)]);
-    assert!(layout.is_column_visible(1) && !layout.is_column_visible(2) && layout.is_column_visible(3));
+    assert_eq!(columns, [(0, Some(10.5), false, true), (1, Some(0.0), true, false)]);
+    assert!(layout.is_column_visible(0) && !layout.is_column_visible(1) && layout.is_column_visible(2));
 }
 
 /// `testdata/reader/excel-totals.xlsx` is an inventory list saved by Excel for Mac: one table
@@ -779,7 +780,7 @@ fn reads_a_table_with_a_totals_row_saved_by_excel() {
     assert_eq!(reader.sheet_names().collect::<Vec<_>>(), ["Inventory"]);
 
     let columns = ["SKU", "Item", "Group", "Vendor", "Cost", "Price", "Opening", "Sold", "Closing", "Reorder", "Status"];
-    let expected = Table { totals_row: true, ..Table::new(1, 1, 1002, 11).name("Table1").columns(columns) };
+    let expected = Table { totals_row: true, ..Table::new(0, 0, 1001, 10).name("Table1").columns(columns) };
     assert_eq!(reader.tables_at(0).unwrap(), [expected]);
 
     let mut rows = reader.worksheet_at(0).unwrap();
@@ -788,14 +789,14 @@ fn reads_a_table_with_a_totals_row_saved_by_excel() {
     let widths: Vec<_> =
         layout.column_widths().iter().map(|c| (c.first_column(), c.last_column(), c.width().unwrap(), c.is_hidden())).collect();
     assert_eq!(widths.len(), 11);
-    assert_eq!((widths[0], widths[10]), ((1, 1, 11.6640625, false), (11, 11, 13.1640625, false)));
+    assert_eq!((widths[0], widths[10]), ((0, 0, 11.6640625, false), (10, 10, 13.1640625, false)));
 
     let mut count = 0;
     let mut totals = Vec::new();
     while let Some(row) = rows.next_row().unwrap() {
         count += 1;
         assert_eq!((row.outline_level(), row.is_hidden(), row.height()), (0, false, None));
-        if row.number() == 1002 {
+        if row.index() == 1001 {
             totals = row.cells().map(|c| (c.column(), c.value().to_string())).collect();
         }
     }
@@ -853,7 +854,7 @@ fn reads_a_table_downloaded_from_google_sheets() {
     assert_eq!(reader.sheet_names().collect::<Vec<_>>(), ["Inventory"]);
 
     let columns = ["SKU", "Item", "Group", "Vendor", "Cost", "Price", "Opening", "Sold", "Closing", "Reorder", "Status"];
-    let expected = Table::new(1, 1, 903, 11)
+    let expected = Table::new(0, 0, 902, 10)
         .name("Table1")
         .columns(columns)
         .style(TableStyle::Custom("Inventory-style".into()))
@@ -868,19 +869,19 @@ fn reads_a_table_downloaded_from_google_sheets() {
     let widths: Vec<_> =
         layout.column_widths().iter().map(|c| (c.first_column(), c.last_column(), c.width().unwrap(), c.is_hidden())).collect();
     assert_eq!(widths.len(), 12);
-    assert_eq!((widths[0], widths[11]), ((1, 1, 11.63, false), (12, 26, 8.88, false)));
-    assert_eq!(layout.column_width(20), Some(8.88));
+    assert_eq!((widths[0], widths[11]), ((0, 0, 11.63, false), (11, 25, 8.88, false)));
+    assert_eq!(layout.column_width(19), Some(8.88));
 
     let mut count = 0;
     let mut totals = Vec::new();
     while let Some(row) = rows.next_row().unwrap() {
         count += 1;
         assert_eq!((row.outline_level(), row.is_hidden()), (0, false));
-        assert_eq!(row.height(), if row.number() == 1 { None } else { Some(15.75) });
-        if row.number() == 2 {
+        assert_eq!(row.height(), if row.index() == 0 { None } else { Some(15.75) });
+        if row.index() == 1 {
             assert_eq!(row.get(6), Value::Number(250.0));
         }
-        if row.number() == 903 {
+        if row.index() == 902 {
             totals = row.cells().map(|c| (c.column(), c.value().to_string())).collect();
         }
     }
@@ -988,37 +989,37 @@ fn reads_a_sheet_exported_by_numbers() {
     let layout = rows.layout().unwrap();
     let widths: Vec<_> =
         layout.column_widths().iter().map(|c| (c.first_column(), c.last_column(), c.width().unwrap(), c.is_hidden())).collect();
-    assert_eq!(widths, [(1, 1, 24.6719, false), (2, 2, 18.3672, false), (3, 5, 18.7188, false), (6, 16_384, 27.75, false)]);
+    assert_eq!(widths, [(0, 0, 24.6719, false), (1, 1, 18.3672, false), (2, 4, 18.7188, false), (5, 16_383, 27.75, false)]);
     assert_eq!((layout.outline_summary_above(), layout.row_outline_levels()), (false, 0));
 
     let mut seen = Vec::new();
     while let Some(row) = rows.next_row().unwrap() {
         let values: Vec<String> = row.values().map(|v| v.to_string()).collect();
-        seen.push((row.number(), row.height(), values));
+        seen.push((row.index(), row.height(), values));
     }
     let text = |values: &[&str]| values.iter().map(|v| v.to_string()).collect::<Vec<_>>();
     assert_eq!(
         seen,
         [
-            (1, Some(311.6), text(&[])),
-            (2, Some(27.65), text(&["Table 1"])),
-            (3, Some(20.25), text(&["", "Category A", "Category B"])),
-            (4, Some(20.25), text(&["Item 1", "5", "7"])),
-            (5, Some(20.05), text(&["Item 2", "10", "8"])),
-            (6, Some(20.05), text(&["Item 3", "9", "15"])),
-            (7, Some(20.05), text(&["Item 4", "7", "12"])),
-            (8, Some(20.05), text(&["Item 5", "16", "21"])),
+            (0, Some(311.6), text(&[])),
+            (1, Some(27.65), text(&["Table 1"])),
+            (2, Some(20.25), text(&["", "Category A", "Category B"])),
+            (3, Some(20.25), text(&["Item 1", "5", "7"])),
+            (4, Some(20.05), text(&["Item 2", "10", "8"])),
+            (5, Some(20.05), text(&["Item 3", "9", "15"])),
+            (6, Some(20.05), text(&["Item 4", "7", "12"])),
+            (7, Some(20.05), text(&["Item 5", "16", "21"])),
         ]
     );
 
     let mut reader = XlsxReader::open(path).unwrap();
     let mut rows = reader.worksheet_at(0).unwrap();
-    assert_eq!(rows.next_row().unwrap().unwrap().number(), 2, "without the option the chart row is skipped");
+    assert_eq!(rows.next_row().unwrap().unwrap().index(), 1, "without the option the chart row is skipped");
 }
 
 #[test]
 fn table_names_that_look_like_excel_escapes_round_trip() {
-    let table = Table::new(1, 1, 2, 1).name("T_x0041_").columns(["a_x0042_"]);
+    let table = Table::new(0, 0, 1, 0).name("T_x0041_").columns(["a_x0042_"]);
     let bytes = write(|w| {
         let mut s = w.add_worksheet("S")?;
         s.add_row(("a_x0042_",))?;
@@ -1046,9 +1047,9 @@ fn reads_hidden_columns_without_a_width() {
     let mut rows = reader.worksheet_at(0).unwrap();
     let layout = rows.layout().unwrap();
     let columns: Vec<_> = layout.column_widths().iter().map(|c| (c.first_column(), c.last_column(), c.width(), c.is_hidden())).collect();
-    assert_eq!(columns, [(1, 1, Some(9.0), false), (2, 3, None, true)]);
-    assert_eq!((layout.column_width(2), layout.is_column_hidden(2), layout.is_column_hidden(3)), (None, true, true));
-    assert_eq!((layout.is_column_hidden(4), layout.is_column_hidden(5)), (false, false));
+    assert_eq!(columns, [(0, 0, Some(9.0), false), (1, 2, None, true)]);
+    assert_eq!((layout.column_width(1), layout.is_column_hidden(1), layout.is_column_hidden(2)), (None, true, true));
+    assert_eq!((layout.is_column_hidden(3), layout.is_column_hidden(4)), (false, false));
 }
 
 #[test]
@@ -1066,15 +1067,15 @@ fn reports_zero_width_columns_as_not_visible() {
         columns,
         [(Some(0.0), false, false), (Some(0.0), true, false), (Some(8.0), true, false), (None, true, false), (Some(8.0), false, true)]
     );
-    assert_eq!((layout.column_width(1), layout.is_column_hidden(1), layout.is_column_visible(1)), (Some(0.0), false, false));
-    assert!((2..=4).all(|c| !layout.is_column_visible(c)));
-    assert!(layout.is_column_visible(5) && layout.is_column_visible(6));
+    assert_eq!((layout.column_width(0), layout.is_column_hidden(0), layout.is_column_visible(0)), (Some(0.0), false, false));
+    assert!((1..=3).all(|c| !layout.is_column_visible(c)));
+    assert!(layout.is_column_visible(4) && layout.is_column_visible(5));
 }
 
 #[test]
 fn round_trips_custom_table_styles() {
-    let custom = Table::new(1, 1, 2, 1).name("Branded").columns(["a"]).style(TableStyle::Custom("Brand & Co_x0041_".into()));
-    let lookalike = Table::new(1, 3, 2, 3).name("Lookalike").columns(["b"]).style(TableStyle::Custom("TableStyleMedium9".into()));
+    let custom = Table::new(0, 0, 1, 0).name("Branded").columns(["a"]).style(TableStyle::Custom("Brand & Co_x0041_".into()));
+    let lookalike = Table::new(0, 2, 1, 2).name("Lookalike").columns(["b"]).style(TableStyle::Custom("TableStyleMedium9".into()));
     let bytes = write(|w| {
         let mut s = w.add_worksheet("S")?;
         s.add_row(("a", "", "b"))?;
@@ -1087,7 +1088,7 @@ fn round_trips_custom_table_styles() {
     assert_eq!(tables, [custom, lookalike.style(TableStyle::Medium(9))]);
 
     for bad in ["", "line\nbreak", "tab\there", "nul\u{0}", &"x".repeat(256)] {
-        let table = Table::new(1, 1, 2, 1).columns(["a"]).style(TableStyle::Custom(bad.to_owned()));
+        let table = Table::new(0, 0, 1, 0).columns(["a"]).style(TableStyle::Custom(bad.to_owned()));
         let mut writer = XlsxWriter::new(Vec::<u8>::new());
         let mut sheet = writer.add_worksheet("S").unwrap();
         assert!(matches!(sheet.add_table(&table), Err(Error::InvalidArgument(_))), "{bad:?}");
@@ -1160,18 +1161,18 @@ fn testdata(name: &str) -> String {
 fn reads_merged_ranges_saved_by_excel_libreoffice_and_numbers() {
     for file in ["excel-merges.xlsx", "libreoffice-merges.xlsx"] {
         let mut reader = XlsxReader::open(testdata(file)).unwrap();
-        assert_eq!(merged(&reader.merged_ranges("Sales").unwrap()), [(1, 1, 1, 7), (2, 2, 2, 4), (2, 5, 2, 7)], "{file}");
-        assert_eq!(merged(&reader.merged_ranges_at(1).unwrap()), [(1, 1, 4, 1), (1, 4, 3, 6), (6, 2, 6, 3)], "{file}");
+        assert_eq!(merged(&reader.merged_ranges("Sales").unwrap()), [(0, 0, 0, 6), (1, 1, 1, 3), (1, 4, 1, 6)], "{file}");
+        assert_eq!(merged(&reader.merged_ranges_at(1).unwrap()), [(0, 0, 3, 0), (0, 3, 2, 5), (5, 1, 5, 2)], "{file}");
         assert_eq!(reader.tables("Sales").unwrap().len(), 1, "{file}: the merges sit above a table");
         let mut rows = reader.worksheet("Sales").unwrap();
-        assert_eq!(rows.next_row().unwrap().unwrap().number(), 1, "{file}: rows still read after merged_ranges");
+        assert_eq!(rows.next_row().unwrap().unwrap().index(), 0, "{file}: rows still read after merged_ranges");
         assert!(matches!(reader.merged_ranges("Missing"), Err(Error::SheetNotFound(_))));
         assert!(matches!(reader.merged_ranges_at(2), Err(Error::SheetNotFound(_))));
     }
 
     let mut reader = XlsxReader::open(testdata("numbers.xlsx")).unwrap();
-    assert_eq!(merged(&reader.merged_ranges_at(0).unwrap()), [(2, 1, 2, 5)]);
-    assert_eq!(merged(&reader.merged_ranges("table and chart").unwrap()), [(2, 1, 2, 5)]);
+    assert_eq!(merged(&reader.merged_ranges_at(0).unwrap()), [(1, 0, 1, 4)]);
+    assert_eq!(merged(&reader.merged_ranges("table and chart").unwrap()), [(1, 0, 1, 4)]);
 }
 
 #[test]
@@ -1212,7 +1213,7 @@ fn normalises_reversed_skips_single_cell_and_rejects_invalid_merged_ranges() {
     let bytes = merges_sheet(
         r#"<x:mergeCells xmlns:x="urn:x" count="5"><x:mergeCell ref="C3:A1"/><x:mergeCell ref="B5"/><x:mergeCell ref="$D$9:$D$9"/><x:mergeCell ref=" E7:D8 "></x:mergeCell><x:mergeCell ref="A10:B10"><x:extLst/></x:mergeCell></x:mergeCells>"#,
     );
-    assert_eq!(merged(&reader(&bytes).merged_ranges("S").unwrap()), [(1, 1, 3, 3), (7, 4, 8, 5), (10, 1, 10, 2)]);
+    assert_eq!(merged(&reader(&bytes).merged_ranges("S").unwrap()), [(0, 0, 2, 2), (6, 3, 7, 4), (9, 0, 9, 1)]);
 
     for bad in ["A1:", "A0:B2", "A1:XFE1", "A1:A1048577", "1A:B2", "A1:B2:C3", ""] {
         let bytes = merges_sheet(&format!(r#"<mergeCells><mergeCell ref="{bad}"/></mergeCells>"#));
@@ -1292,18 +1293,18 @@ fn reports_a_missing_worksheet_part_and_gives_chart_sheets_no_merged_ranges() {
 fn skips_the_cell_data_of_a_large_written_sheet() {
     let bytes = write(|w| {
         let mut sheet = w.add_worksheet("Data")?;
-        sheet.merge_cells(1, 1, 1, 3)?;
+        sheet.merge_cells(0, 0, 0, 2)?;
         for i in 0..20_000 {
             sheet.add_row((r#"text </sheetData> & <mergeCell ref="A1:Z9"/>"#, i as f64 * 0.5))?;
         }
-        sheet.merge_cells(20_000, 2, 20_001, 3)?;
+        sheet.merge_cells(19_999, 1, 20_000, 2)?;
         Ok(())
     });
-    assert_eq!(merged(&reader(&bytes).merged_ranges_at(0).unwrap()), [(1, 1, 1, 3), (20_000, 2, 20_001, 3)]);
+    assert_eq!(merged(&reader(&bytes).merged_ranges_at(0).unwrap()), [(0, 0, 0, 2), (19_999, 1, 20_000, 2)]);
 }
 
 #[test]
 fn keeps_the_file_order_of_merged_ranges_that_start_in_the_same_cell() {
     let bytes = merges_sheet(r#"<mergeCells><mergeCell ref="B2:C2"/><mergeCell ref="A1:A3"/><mergeCell ref="B2:B4"/></mergeCells>"#);
-    assert_eq!(merged(&reader(&bytes).merged_ranges("S").unwrap()), [(1, 1, 3, 1), (2, 2, 2, 3), (2, 2, 4, 2)]);
+    assert_eq!(merged(&reader(&bytes).merged_ranges("S").unwrap()), [(0, 0, 2, 0), (1, 1, 1, 2), (1, 1, 3, 1)]);
 }

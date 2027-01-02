@@ -133,12 +133,12 @@ fn sheet_options_and_ranges() {
             .hide_grid_lines()
             .tab_color(Color::BLUE)
             .column_widths(&[10.0, 20.0, 30.0])
-            .column(5, Column { hidden: true, ..Default::default() });
+            .column(4, Column { hidden: true, ..Default::default() });
         let mut s = w.add_worksheet_with("Opts", &options)?;
         s.begin_row(Some(30.0), StyleId::DEFAULT)?;
         s.write("Header").end_row()?;
-        s.merge_cells(2, 1, 3, 2)?;
-        s.autofilter(1, 1, 5, 3)?;
+        s.merge_cells(1, 0, 2, 1)?;
+        s.autofilter(0, 0, 4, 2)?;
         s.skip_rows(3);
         s.add_row(("row 5",))?;
         w.add_worksheet_with("Hidden", &SheetOptions::new().hidden())?;
@@ -199,9 +199,9 @@ fn invalid_sheet_names_are_rejected() {
 fn row_errors() {
     let mut w = XlsxWriter::new(Vec::<u8>::new());
     let mut s = w.add_worksheet("S").unwrap();
-    s.begin_row_at(5, None, StyleId::DEFAULT).unwrap();
-    assert!(matches!(s.begin_row_at(5, None, StyleId::DEFAULT), Err(Error::RowOrder { row: 5, previous: 5 })));
-    assert!(matches!(s.begin_row_at(0, None, StyleId::DEFAULT), Err(Error::RowOutOfRange(0))));
+    s.begin_row_at(4, None, StyleId::DEFAULT).unwrap();
+    assert!(matches!(s.begin_row_at(4, None, StyleId::DEFAULT), Err(Error::RowOrder { row: 4, previous: 4 })));
+    assert!(matches!(s.begin_row_at(MAX_ROWS, None, StyleId::DEFAULT), Err(Error::RowOutOfRange(1_048_576))));
 }
 
 #[test]
@@ -210,7 +210,7 @@ fn cell_errors_are_deferred_and_keep_the_file_valid() {
     let mut s = w.add_worksheet("S").unwrap();
     let long = "x".repeat(32_768);
     s.write("ok").write(long.as_str()).write("after");
-    assert!(matches!(s.end_row(), Err(Error::TextTooLong { row: 1, column: 2, len: 32_768 })));
+    assert!(matches!(s.end_row(), Err(Error::TextTooLong { row: 0, column: 1, len: 32_768 })));
     s.write_styled(1, StyleId::DEFAULT).end_row().unwrap();
     let mut book = Book::new(w.finish().unwrap());
     assert_eq!(text(&book.value("S", 1, 1)), "ok");
@@ -226,7 +226,7 @@ fn max_columns() {
         s.write(i);
     }
     s.write(0);
-    assert!(matches!(s.end_row(), Err(Error::TooManyColumns { row: 1 })));
+    assert!(matches!(s.end_row(), Err(Error::TooManyColumns { row: 0 })));
     let mut book = Book::new(w.finish().unwrap());
     assert_eq!(num(&book.value("Wide", 1, MAX_COLUMNS)), 16_383.0);
 }
@@ -318,11 +318,15 @@ fn output_is_flushed_incrementally() {
 
 #[test]
 fn helpers() {
-    assert_eq!(column_name(1), "A");
-    assert_eq!(column_name(26), "Z");
-    assert_eq!(column_name(27), "AA");
-    assert_eq!(column_name(16_384), "XFD");
-    assert_eq!(cell_ref(3, 2), "B3");
+    assert_eq!(column_name(0), "A");
+    assert_eq!(column_name(25), "Z");
+    assert_eq!(column_name(26), "AA");
+    assert_eq!(column_name(16_383), "XFD");
+    assert_eq!(cell_ref(2, 1), "B3");
+    assert_eq!(cell_ref(0, 0), "A1");
+    assert_eq!(cell_ref(MAX_ROWS - 1, MAX_COLUMNS - 1), "XFD1048576");
+    assert!(std::panic::catch_unwind(|| column_name(MAX_COLUMNS)).is_err());
+    assert!(std::panic::catch_unwind(|| cell_ref(MAX_ROWS, 0)).is_err());
 }
 
 #[test]
@@ -339,4 +343,54 @@ fn rows_from_slices_vecs_and_arrays() {
     assert_eq!(num(&book.value("S", 2, 3)), 3.5);
     assert_eq!(book.value("S", 3, 2), Data::Empty);
     assert_eq!(num(&book.value("S", 4, 2)), 20.0);
+}
+
+#[test]
+fn positions_are_zero_based_from_a1_to_xfd1048576() {
+    let last_row = MAX_ROWS - 1;
+    let last_col = MAX_COLUMNS - 1;
+    let mut w = XlsxWriter::new(Vec::<u8>::new());
+    let options = SheetOptions::new().column(0, Column::width(11.0)).column(last_col, Column::width(12.0));
+    let mut s = w.add_worksheet_with("S", &options).unwrap();
+    assert_eq!((s.row_count(), s.column_count()), (0, 0));
+    s.add_row(("Name", "Units")).unwrap();
+    s.add_row(("a", 1)).unwrap();
+    assert_eq!((s.row_count(), s.column_count()), (2, 2));
+    s.write("x");
+    assert_eq!(s.column_count(), 1, "the index of the next cell");
+    s.end_row().unwrap();
+
+    s.add_table(&Table::new(0, 0, 1, 1).columns(["Name", "Units"])).unwrap();
+    s.merge_cells(last_row, last_col - 1, last_row, last_col).unwrap();
+    s.autofilter(10, 0, 20, last_col).unwrap();
+    for (r1, c1, r2, c2) in [(0, 0, MAX_ROWS, 0), (0, 0, 0, MAX_COLUMNS), (1, 0, 0, 0), (0, 1, 0, 0), (u32::MAX, 0, u32::MAX, 1)] {
+        assert!(matches!(s.merge_cells(r1, c1, r2, c2), Err(Error::InvalidArgument(_))), "{r1},{c1},{r2},{c2}");
+        assert!(matches!(s.autofilter(r1, c1, r2, c2), Err(Error::InvalidArgument(_))), "{r1},{c1},{r2},{c2}");
+        assert!(matches!(s.add_table(&Table::new(r1, c1, r2, c2).header_row(false)), Err(Error::InvalidArgument(_))));
+    }
+    assert_eq!(s.row_count(), 3);
+    assert!(matches!(s.begin_row_at(2, None, StyleId::DEFAULT), Err(Error::RowOrder { row: 2, previous: 2 })));
+    assert!(matches!(s.begin_row_at(u32::MAX, None, StyleId::DEFAULT), Err(Error::RowOutOfRange(_))));
+    s.begin_row_at(last_row, None, StyleId::DEFAULT).unwrap().write("last").end_row().unwrap();
+    assert_eq!(s.row_count(), MAX_ROWS);
+
+    let mut book = Book::new(w.finish().unwrap());
+    let xml = book.part("xl/worksheets/sheet1.xml");
+    assert!(xml.contains(r#"<col min="1" max="1" width="11" customWidth="1"/>"#), "{xml}");
+    assert!(xml.contains(r#"<col min="16384" max="16384""#));
+    assert!(xml.contains(r#"<row r="1048576"><c t="inlineStr"><is><t>last</t></is></c></row>"#));
+    assert!(xml.contains(r#"<mergeCell ref="XFC1048576:XFD1048576"/>"#));
+    assert!(xml.contains(r#"<autoFilter ref="A11:XFD21"/>"#));
+    assert!(book.part("xl/tables/table1.xml").contains(r#"ref="A1:B2""#));
+    assert_eq!(text(&book.value("S", 1048576, 1)), "last");
+
+    let options = SheetOptions::new().column(MAX_COLUMNS, Column::width(1.0));
+    assert!(matches!(XlsxWriter::new(Vec::<u8>::new()).add_worksheet_with("S", &options), Err(Error::InvalidArgument(_))));
+}
+
+#[test]
+fn position_errors_name_indexes_and_cells() {
+    assert_eq!(Error::RowOrder { row: 4, previous: 9 }.to_string(), "rows must ascend: row index 4 follows row index 9");
+    assert_eq!(Error::RowOutOfRange(1_048_576).to_string(), "row index 1048576 is outside 0..1048576");
+    assert_eq!(Error::TextTooLong { row: 2, column: 1, len: 40_000 }.to_string(), "cell B3 has 40000 characters; the limit is 32767");
 }

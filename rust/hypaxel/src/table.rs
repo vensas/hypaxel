@@ -116,16 +116,20 @@ fn built_in(name: &str) -> Option<TableStyle> {
 /// sheet.add_row(("Product", "Units"))?;
 /// sheet.add_row(("Widget", 3))?;
 /// sheet.add_row(("Gadget", 5))?;
-/// let last = sheet.row();
-/// sheet.add_table(&Table::new(1, 1, last, 2).name("Orders").columns(["Product", "Units"]).style(TableStyle::Medium(9)))?;
+/// let last = sheet.row_count() - 1;
+/// sheet.add_table(&Table::new(0, 0, last, 1).name("Orders").columns(["Product", "Units"]).style(TableStyle::Medium(9)))?;
 /// writer.finish()?;
 /// # Ok::<(), hypaxel::Error>(())
 /// ```
 #[derive(Debug, Clone, PartialEq)]
 pub struct Table {
+    /// 0-based index of the header row (or of the first data row without one).
     pub first_row: u32,
+    /// 0-based index of the first column (0 = A).
     pub first_column: u32,
+    /// 0-based index of the last row, inclusive.
     pub last_row: u32,
+    /// 0-based index of the last column, inclusive.
     pub last_column: u32,
     /// Workbook-unique name used in structured references; `None` gives `Table1`, `Table2`, ….
     pub name: Option<String>,
@@ -150,7 +154,8 @@ pub struct Table {
 }
 
 impl Table {
-    /// A table over a range (1-based, inclusive) whose first row is the header.
+    /// A table over a range (0-based, inclusive: `Table::new(0, 0, 9, 2)` is A1:C10) whose first row
+    /// is the header.
     pub fn new(first_row: u32, first_column: u32, last_row: u32, last_column: u32) -> Self {
         Table {
             first_row,
@@ -243,11 +248,7 @@ impl TableMeta {
     /// Validates `table`; `taken` reports whether a name is already used in the workbook.
     pub fn new(table: &Table, id: u32, taken: impl Fn(&str) -> bool) -> Result<Self> {
         let (r1, c1, r2, c2) = table.range();
-        let rows_ok = (1..=MAX_ROWS).contains(&r1) && (r1..=MAX_ROWS).contains(&r2);
-        let cols_ok = (1..=MAX_COLUMNS).contains(&c1) && (c1..=MAX_COLUMNS).contains(&c2);
-        if !rows_ok || !cols_ok {
-            return Err(Error::InvalidArgument("invalid cell range"));
-        }
+        let (r1, c1, r2, c2) = crate::engine::one_based_range(r1, c1, r2, c2)?;
         if table.header_row && r2 == r1 {
             return Err(Error::InvalidArgument("a table with a header row needs at least one data row"));
         }

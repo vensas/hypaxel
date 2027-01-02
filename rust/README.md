@@ -81,10 +81,10 @@ fn main() -> hypaxel::Result<()> {
 
     let mut rows = reader.worksheet("Orders")?;          // or worksheet_at(0)
     while let Some(row) = rows.next_row()? {
-        // row.number() is the 1-based Excel row; rows without values are skipped.
+        // row.index() is 0-based (Excel row 1 is index 0); rows without values are skipped.
         for cell in row.cells() {
             match cell.value() {
-                Value::String(s) => println!("{}: {s}", hypaxel::cell_ref(row.number(), cell.column() + 1)),
+                Value::String(s) => println!("{}: {s}", hypaxel::cell_ref(row.index(), cell.column())),
                 Value::Number(n) => println!("{n}"),
                 Value::DateTime(d) => println!("{:?}", d.to_naive_datetime()),
                 Value::Bool(b) => println!("{b}"),
@@ -99,9 +99,11 @@ fn main() -> hypaxel::Result<()> {
 }
 ```
 
-- **Column indexes** are 0-based (A = 0) when reading values: `row.get(i)`, `cell.column()` and
-  the positions of `row.values()`, as in every Hypaxel reader. Row numbers, merged ranges, tables
-  and column-width runs are 1-based, like the writer's ranges.
+- **Positions are 0-based** in every Hypaxel API, reading and writing alike: cell A1 is row 0,
+  column 0. That covers `row.index()`, `row.get(i)`, `cell.column()` and the positions of
+  `row.values()`, merged ranges, tables, column-width runs and lookups, and the writer's
+  `begin_row_at`, `merge_cells`, `autofilter`, `Table::new` and `SheetOptions::column`. Counts,
+  such as frozen rows or `skip_rows`, are counts; A1 references such as `"A1:C5"` are unchanged.
 - **Memory:** rows are decompressed and parsed as a stream. What stays in memory is the shared
   string table (text that Excel stores once per workbook) plus the current row. Reading 1M rows
   peaks at 7 MB RSS for a file with inline strings and 57 MB for one whose 1M unique strings are
@@ -139,7 +141,7 @@ fn main() -> hypaxel::Result<()> {
   damaged gives `Error::Malformed` naming the part.
 - **Merged ranges:** `reader.merged_ranges("Orders")?` (or `merged_ranges_at(0)`) returns the
   sheet's merged ranges as `MergedRange` values (`first_row()`, `first_column()`, `last_row()`,
-  `last_column()`, 1-based), the arguments that `merge_cells` takes, from top to bottom, then left
+  `last_column()`, 0-based), the arguments that `merge_cells` takes, from top to bottom, then left
   to right. The file stores them after the rows, so each call decompresses the worksheet once more
   and skips the cell data without parsing it; reading rows does not look at them, and a damaged
   merge list does not stop rows from being read. A range stored reversed (`C5:A1`) is returned as
@@ -149,7 +151,7 @@ fn main() -> hypaxel::Result<()> {
 - **Rows and columns:** each `Row` has `outline_level()`, `is_hidden()`, `is_collapsed()` and
   `height()` (`None` when the row stores no height). `rows.layout()?` gives the `SheetLayout`:
   `column_widths()` (runs of columns with a first column, last column, width and hidden flag,
-  explicit and auto-fitted alike; the width is `None` for a hidden column stored without one), `column_width(column)`, `is_column_hidden(column)` (the hidden flag),
+  explicit and auto-fitted alike; the width is `None` for a hidden column stored without one), `column_width(column)` (0-based, like every column here), `is_column_hidden(column)` (the hidden flag),
   `is_column_visible(column)` (false for hidden and zero-width columns, which Excel does not show; each run has `is_visible()` too),
   `outline_summary_above()` and
   `row_outline_levels()`. These precede the rows in the file, so they are available before the
@@ -157,12 +159,12 @@ fn main() -> hypaxel::Result<()> {
 - **Document properties:** `reader.properties()?`; see [Document properties](#document-properties).
 - **Rows without values** (a spacer row with a height, an empty hidden row) are skipped by
   default. Open the workbook with `ReadOptions::new().include_empty_rows(true)` to get every row
-  the file stores; such a row has no cells (`row.is_empty()`) but its number and properties.
+  the file stores; such a row has no cells (`row.is_empty()`) but its index and properties.
 
   ```rust
   let table = &reader.tables("Orders")?[0];               // table.name, table.columns, table.style, ...
   let mut rows = reader.worksheet("Orders")?;
-  let width = rows.layout()?.column_width(2);             // None = default width
+  let width = rows.layout()?.column_width(2);             // column C; None = default width
   while let Some(row) = rows.next_row()? {
       let (level, hidden) = (row.outline_level(), row.is_hidden());
   }
@@ -260,8 +262,8 @@ sheet.add_row(("North", 300))?;
 sheet.begin_row_with(&RowOptions::new().outline_level(1))?.add_row(("Store A", 120))?;
 sheet.begin_row_with(&RowOptions::new().outline_level(1).hidden())?.add_row(("Store B", 180))?;
 
-let last = sheet.row();
-sheet.add_table(&Table::new(1, 1, last, 2).name("Regions").columns(["Region", "Revenue"]).style(TableStyle::Medium(9)))?;
+let last = sheet.row_count() - 1;                          // index of the last written row
+sheet.add_table(&Table::new(0, 0, last, 1).name("Regions").columns(["Region", "Revenue"]).style(TableStyle::Medium(9)))?;
 ```
 
 - **Auto-fit:** column widths come before the cell data in the file, so the writer holds back the

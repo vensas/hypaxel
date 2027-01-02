@@ -6,8 +6,8 @@ use super::table::parse_corners;
 use super::xml::{Event, XmlReader};
 use crate::error::{Error, Result};
 
-/// A range of merged cells (1-based, inclusive), in the shape that
-/// [`Sheet::merge_cells`](crate::Sheet::merge_cells) accepts.
+/// A range of merged cells (0-based, inclusive: A1:C5 is rows 0..=4, columns 0..=2), in the shape
+/// that [`Sheet::merge_cells`](crate::Sheet::merge_cells) accepts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct MergedRange {
     first_row: u32,
@@ -17,20 +17,24 @@ pub struct MergedRange {
 }
 
 impl MergedRange {
+    /// 0-based index of the first row.
     pub fn first_row(&self) -> u32 {
-        self.first_row
+        self.first_row - 1
     }
 
+    /// 0-based index of the first column (0 = A).
     pub fn first_column(&self) -> u32 {
-        self.first_column
+        self.first_column - 1
     }
 
+    /// 0-based index of the last row, inclusive.
     pub fn last_row(&self) -> u32 {
-        self.last_row
+        self.last_row - 1
     }
 
+    /// 0-based index of the last column, inclusive.
     pub fn last_column(&self) -> u32 {
-        self.last_column
+        self.last_column - 1
     }
 }
 
