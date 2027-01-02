@@ -351,8 +351,8 @@ class DocumentPropertiesTest {
             assertEquals("Quarterly <orders> & \"more\"", reader.properties().title());
             try (SheetReader rows = reader.worksheet(0)) {
                 Row row = rows.nextRow();
-                assertEquals("a", row.getString(0));
-                assertEquals(1.0, row.getNumber(1));
+                assertEquals("a", row.getString(1));
+                assertEquals(1.0, row.getNumber(2));
             }
             assertEquals(reader.properties(), reader.properties(), "the parts are read on each call");
         }
@@ -459,7 +459,7 @@ class DocumentPropertiesTest {
                 assertEquals(damaged[0], e.part());
                 // Rows do not depend on the property parts.
                 try (SheetReader rows = reader.worksheet(0)) {
-                    assertEquals("a", rows.nextRow().getString(0));
+                    assertEquals("a", rows.nextRow().getString(1));
                 }
             }
         }

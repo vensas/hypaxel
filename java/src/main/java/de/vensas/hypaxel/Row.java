@@ -10,9 +10,7 @@ import java.util.List;
 import java.util.OptionalDouble;
 
 /**
- * One row of a worksheet that is being read. Values are read by 0-based column index (A = 0), so
- * {@code row.getString(0)} is column A, as in {@code row.toList().get(0)}; the row number stays
- * 1-based as shown in Excel.
+ * One row of a worksheet that is being read. Columns are 1-based (A = 1).
  *
  * <p>{@link SheetReader} reuses one {@code Row} for all rows of a sheet: its contents are only
  * valid until the next row is read. Keep {@link #copy()}, {@link #toList()} or the values you
@@ -63,27 +61,20 @@ public final class Row {
         return buffer.count;
     }
 
-    /**
-     * Returns the number of columns up to and including the last cell with a value (the 1-based
-     * column of that cell), or 0 for a row without values. {@link #values()} and {@link #toList()}
-     * have this many entries.
-     */
-    public int width() {
+    /** Returns the 1-based column of the last cell with a value. */
+    public int lastColumn() {
         return buffer.count == 0 ? 0 : buffer.columns[buffer.count - 1];
     }
 
-    /**
-     * Returns the 0-based column index (A = 0) of the cell at {@code index} (0 to
-     * {@link #cellCount()} - 1), in column order, as the typed getters take it.
-     */
+    /** Returns the 1-based column of the cell at {@code index} (0 to {@link #cellCount()} - 1), in column order. */
     public int column(int index) {
         if (index < 0 || index >= buffer.count) {
             throw new IndexOutOfBoundsException("cell index " + index + " is outside 0.." + (buffer.count - 1));
         }
-        return buffer.columns[index] - 1;
+        return buffer.columns[index];
     }
 
-    /** Returns the type of the value at a 0-based column index (A = 0); {@link CellType#EMPTY} if there is none. */
+    /** Returns the type of the value in a 1-based column; {@link CellType#EMPTY} if there is none. */
     public CellType type(int column) {
         int i = buffer.indexOf(column);
         if (i < 0) {
@@ -98,7 +89,7 @@ public final class Row {
         };
     }
 
-    /** Returns the value at a 0-based column index (A = 0); {@link Value#EMPTY} if there is none. */
+    /** Returns the value in a 1-based column; {@link Value#EMPTY} if there is none. */
     public Value getValue(int column) {
         int i = buffer.indexOf(column);
         return i < 0 ? Value.EMPTY : value(i);
@@ -118,10 +109,7 @@ public final class Row {
         return new ExcelDateTime(buffer.numbers[i], KINDS[buffer.kinds[i] - 1], buffer.date1904);
     }
 
-    /**
-     * Returns the text of the string cell at a 0-based column index (A = 0), or null if the cell is
-     * empty or holds another type.
-     */
+    /** Returns the text of a string cell, or null if the cell is empty or holds another type. */
     public String getString(int column) {
         int i = buffer.indexOf(column);
         if (i < 0) {
@@ -132,9 +120,8 @@ public final class Row {
     }
 
     /**
-     * Returns the number of a numeric cell or the serial of a date cell at a 0-based column index
-     * (A = 0), or {@code NaN} if the cell is empty or holds another type. Excel cannot store
-     * {@code NaN}, so it only means "no number".
+     * Returns the number of a numeric cell or the serial of a date cell, or {@code NaN} if the cell
+     * is empty or holds another type. Excel cannot store {@code NaN}, so it only means "no number".
      */
     public double getNumber(int column) {
         int i = buffer.indexOf(column);
@@ -145,46 +132,35 @@ public final class Row {
         return type == RowBuffer.NUMBER || type == RowBuffer.DATE ? buffer.numbers[i] : Double.NaN;
     }
 
-    /**
-     * Returns the value of the boolean cell at a 0-based column index (A = 0), or null if the cell
-     * is empty or holds another type.
-     */
+    /** Returns the value of a boolean cell, or null if the cell is empty or holds another type. */
     public Boolean getBoolean(int column) {
         int i = buffer.indexOf(column);
         return i >= 0 && buffer.types[i] == RowBuffer.BOOL ? Boolean.valueOf(buffer.numbers[i] != 0) : null;
     }
 
-    /**
-     * Returns the date, time or duration of the date cell at a 0-based column index (A = 0), or
-     * null if the cell is empty or holds another type.
-     */
+    /** Returns the date, time or duration of a date cell, or null if the cell is empty or holds another type. */
     public ExcelDateTime getDateTime(int column) {
         int i = buffer.indexOf(column);
         return i >= 0 && buffer.types[i] == RowBuffer.DATE ? dateTime(i) : null;
     }
 
     /**
-     * Returns the date and time of the date cell at a 0-based column index (A = 0), or null if the
-     * cell holds another type or its serial is not a representable date. See
-     * {@link ExcelDateTime#toLocalDateTime()}.
+     * Returns the date and time of a date cell, or null if the cell holds another type or its
+     * serial is not a representable date. See {@link ExcelDateTime#toLocalDateTime()}.
      */
     public LocalDateTime getLocalDateTime(int column) {
         ExcelDateTime date = getDateTime(column);
         return date == null ? null : date.toLocalDateTime();
     }
 
-    /**
-     * Returns the code of the error cell at a 0-based column index (A = 0), such as {@code #N/A},
-     * or null if the cell holds another type.
-     */
+    /** Returns the code of an error cell, such as {@code #N/A}, or null if the cell holds another type. */
     public String getError(int column) {
         int i = buffer.indexOf(column);
         return i >= 0 && buffer.types[i] == RowBuffer.ERROR ? buffer.string(i) : null;
     }
 
     /**
-     * Returns the value at a 0-based column index (A = 0) as a plain Java object, or null if there
-     * is none.
+     * Returns the value in a 1-based column as a plain Java object, or null if there is none.
      * See {@link Value#toObject()}.
      */
     public Object getObject(int column) {
@@ -201,8 +177,8 @@ public final class Row {
     }
 
     /**
-     * Returns the value at a 0-based column index (A = 0) as text, roughly as Excel's General
-     * format shows it, or an empty string if there is none. See {@link Value#toString()}.
+     * Returns the value in a 1-based column as text, roughly as Excel's General format shows it,
+     * or an empty string if there is none. See {@link Value#toString()}.
      */
     public String getText(int column) {
         int i = buffer.indexOf(column);
@@ -218,30 +194,26 @@ public final class Row {
     }
 
     /**
-     * For text from the shared string table at a 0-based column index (A = 0), returns its index
-     * in that table, otherwise -1. Equal indices mean equal text, so callers can convert each shared
-     * string once and reuse the result.
+     * For text from the shared string table, returns its index in that table, otherwise -1. Equal
+     * indices mean equal text, so callers can convert each shared string once and reuse the result.
      */
     public int sharedStringIndex(int column) {
         int i = buffer.indexOf(column);
         return i >= 0 && buffer.types[i] == RowBuffer.SHARED ? buffer.starts[i] : -1;
     }
 
-    /** Returns the cells that have a value, in column order, with their 0-based column indexes. */
+    /** Returns the cells that have a value, in column order. */
     public List<CellValue> cells() {
         List<CellValue> cells = new ArrayList<>(buffer.count);
         for (int i = 0; i < buffer.count; i++) {
-            cells.add(new CellValue(buffer.columns[i] - 1, value(i)));
+            cells.add(new CellValue(buffer.columns[i], value(i)));
         }
         return Collections.unmodifiableList(cells);
     }
 
-    /**
-     * Returns the values of the first {@link #width()} columns, with {@link Value#EMPTY} for gaps:
-     * entry {@code i} is the value at column index {@code i}, as {@link #getValue(int)} returns it.
-     */
+    /** Returns the values of columns 1 to {@link #lastColumn()}, with {@link Value#EMPTY} for gaps. */
     public List<Value> values() {
-        Value[] values = new Value[width()];
+        Value[] values = new Value[lastColumn()];
         Arrays.fill(values, Value.EMPTY);
         for (int i = 0; i < buffer.count; i++) {
             values[buffer.columns[i] - 1] = value(i);
@@ -250,14 +222,13 @@ public final class Row {
     }
 
     /**
-     * Returns the values of the first {@link #width()} columns as plain Java objects (see
-     * {@link #getObject(int)}), with null for gaps: entry {@code i} is the value at column index
-     * {@code i}. The list is a new, modifiable list.
+     * Returns the values of columns 1 to {@link #lastColumn()} as plain Java objects (see
+     * {@link #getObject(int)}), with null for gaps. The list is a new, modifiable list.
      */
     public List<Object> toList() {
-        Object[] values = new Object[width()];
+        Object[] values = new Object[lastColumn()];
         for (int i = 0; i < buffer.count; i++) {
-            values[buffer.columns[i] - 1] = getObject(buffer.columns[i] - 1);
+            values[buffer.columns[i] - 1] = getObject(buffer.columns[i]);
         }
         return new ArrayList<>(Arrays.asList(values));
     }
@@ -271,8 +242,8 @@ public final class Row {
     @Override
     public String toString() {
         StringBuilder out = new StringBuilder().append(number()).append(": [");
-        for (int column = 0; column < width(); column++) {
-            if (column > 0) {
+        for (int column = 1; column <= lastColumn(); column++) {
+            if (column > 1) {
                 out.append(", ");
             }
             out.append(getText(column));

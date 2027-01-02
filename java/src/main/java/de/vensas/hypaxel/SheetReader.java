@@ -19,8 +19,8 @@ import java.util.stream.StreamSupport;
  * <pre>{@code
  * try (SheetReader rows = reader.worksheet("Orders")) {
  *     for (Row row = rows.nextRow(); row != null; row = rows.nextRow()) {
- *         String customer = row.getString(0);   // column A: indexes are 0-based
- *         double amount = row.getNumber(2);     // column C
+ *         String customer = row.getString(1);
+ *         double amount = row.getNumber(3);
  *     }
  * }
  * }</pre>

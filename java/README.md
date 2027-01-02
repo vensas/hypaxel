@@ -92,14 +92,14 @@ try (XlsxReader reader = XlsxReader.open(Path.of("orders.xlsx"))) {
     try (SheetReader rows = reader.worksheet("Orders")) {          // or worksheet(0)
         for (Row row = rows.nextRow(); row != null; row = rows.nextRow()) {
             // row.number() is the 1-based Excel row; rows without values are skipped by default.
-            String customer = row.getString(0);                     // 0-based column index: A = 0
-            double amount = row.getNumber(2);                       // column C; NaN if not a number
-            LocalDateTime created = row.getLocalDateTime(3);        // null if not a date
-            switch (row.type(4)) {
-                case STRING -> System.out.println(row.getString(4));
-                case NUMBER, DATE_TIME -> System.out.println(row.getNumber(4));
-                case BOOLEAN -> System.out.println(row.getBoolean(4));
-                case ERROR -> System.out.println(row.getError(4));  // "#N/A", ...
+            String customer = row.getString(1);                     // 1-based columns
+            double amount = row.getNumber(3);                       // NaN if not a number
+            LocalDateTime created = row.getLocalDateTime(4);        // null if not a date
+            switch (row.type(5)) {
+                case STRING -> System.out.println(row.getString(5));
+                case NUMBER, DATE_TIME -> System.out.println(row.getNumber(5));
+                case BOOLEAN -> System.out.println(row.getBoolean(5));
+                case ERROR -> System.out.println(row.getError(5));  // "#N/A", ...
                 case EMPTY -> { }
             }
         }
@@ -111,18 +111,13 @@ try (XlsxReader reader = XlsxReader.open(Path.of("orders.xlsx"))) {
 XLSX directory sits at the end of the file, so an `InputStream` is read into memory first; use a
 `Path` for large files. Closing the reader closes the file or channel.
 
-Values are read by 0-based column index (A = 0, B = 1, ...), so `row.getString(i)` and
-`row.toList().get(i)` name the same cell, as `row[i]` does in the Python and Node.js readers. Row
-numbers stay 1-based as Excel shows them, and so do the ranges of tables and merged cells, column
-widths and everything the writer takes.
-
 Convenience over the same stream:
 
 ```java
 for (Row row : reader.worksheet(0)) { ... }                 // Iterable; the Row is reused
-List<Value> dense = row.values();                           // width() entries, entry i = getValue(i), Value.EMPTY for gaps
+List<Value> dense = row.values();                           // columns 1..lastColumn(), Value.EMPTY for gaps
 List<Object> objects = row.toList();                        // String, Double, Boolean, LocalDateTime, ..., null for gaps
-for (CellValue cell : row.cells()) { cell.column(); cell.value(); }   // 0-based column: row.getValue(cell.column())
+for (CellValue cell : row.cells()) { cell.column(); cell.value(); }
 
 try (Stream<Row> rows = reader.worksheet("Orders").stream()) {   // independent copies
     List<List<Object>> table = rows.map(Row::toList).toList();
@@ -211,15 +206,15 @@ and repeat the error if reading the layout failed.
 
 | Method | Purpose |
 | --- | --- |
-| `number()`, `cellCount()`, `width()`, `column(i)` | 1-based row number, cells with a value, columns up to the last value (0 for an empty row), 0-based column index of the `i`-th cell |
+| `number()`, `cellCount()`, `lastColumn()`, `column(i)` | Row number, cells with a value and their columns |
 | `outlineLevel()`, `hidden()`, `collapsed()`, `height()` | Grouping level 0 to 7, hidden and collapsed state, height in points (`OptionalDouble`) |
-| `type(column)` | `CellType`: `EMPTY`, `STRING`, `NUMBER`, `BOOLEAN`, `DATE_TIME`, `ERROR`. Every `column` argument is a 0-based column index (A = 0); a negative or missing one reads as empty |
+| `type(column)` | `CellType`: `EMPTY`, `STRING`, `NUMBER`, `BOOLEAN`, `DATE_TIME`, `ERROR` |
 | `getString`, `getNumber`, `getBoolean`, `getError` | Typed values without allocation (except the `String` of inline text) |
 | `getDateTime(column)` | `ExcelDateTime`: `serial()`, `kind()`, `toLocalDateTime()`, `toLocalDate()`, `toLocalTime()`, `toDuration()`, `toObject()` |
 | `getLocalDateTime(column)` | Shortcut for `getDateTime(column).toLocalDateTime()` |
 | `getValue(column)`, `getObject(column)`, `getText(column)` | Value as `Value`, as a plain Java object, or as text like Excel's General format |
 | `sharedStringIndex(column)` | Index in the shared string table, to convert repeated text once |
-| `cells()`, `values()`, `toList()`, `copy()` | Cells with values and their 0-based columns, `width()` dense values, `width()` dense objects, a detached copy |
+| `cells()`, `values()`, `toList()`, `copy()` | Cells with values, dense values, dense objects, a detached copy |
 
 - **Values:** text (shared strings, inline strings, cached formula results), numbers, booleans,
   errors and dates. A number whose built-in or custom number format shows a date, time or

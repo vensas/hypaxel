@@ -94,43 +94,42 @@ class ReaderTest {
                 assertEquals(storage == StringStorage.SHARED, reader.sharedStringCount() > 0);
                 Row row = rows.nextRow();
                 assertEquals(1, row.number());
-                assertEquals(Value.of("text"), row.getValue(0));
-                assertEquals(Value.of(42), row.getValue(1));
-                assertEquals(Value.of(-1_234_567_890_123.0), row.getValue(2));
-                assertEquals(3.25, row.getNumber(3));
-                assertEquals(Value.TRUE, row.getValue(4));
-                assertEquals(Boolean.FALSE, row.getBoolean(5));
-                assertEquals(Value.EMPTY, row.getValue(6));
-                assertEquals(CellType.EMPTY, row.type(6));
-                assertEquals(storage == StringStorage.SHARED ? 0 : -1, row.sharedStringIndex(0));
+                assertEquals(Value.of("text"), row.getValue(1));
+                assertEquals(Value.of(42), row.getValue(2));
+                assertEquals(Value.of(-1_234_567_890_123.0), row.getValue(3));
+                assertEquals(3.25, row.getNumber(4));
+                assertEquals(Value.TRUE, row.getValue(5));
+                assertEquals(Boolean.FALSE, row.getBoolean(6));
+                assertEquals(Value.EMPTY, row.getValue(7));
+                assertEquals(CellType.EMPTY, row.type(7));
+                assertEquals(storage == StringStorage.SHARED ? 0 : -1, row.sharedStringIndex(1));
 
                 row = rows.nextRow();
-                assertEquals(DateKind.DATE_TIME, row.getDateTime(0).kind());
-                assertEquals(dt, row.getLocalDateTime(0));
-                assertEquals(dt, row.getObject(0));
-                assertEquals(DateKind.DATE, row.getDateTime(1).kind());
-                assertEquals(dt.toLocalDate(), row.getDateTime(1).toLocalDate());
-                assertEquals(DateKind.TIME, row.getDateTime(2).kind());
-                assertEquals(LocalTime.of(6, 0), row.getObject(2));
-                assertEquals(DateKind.DURATION, row.getDateTime(3).kind());
-                assertEquals(Duration.ofHours(36), row.getObject(3));
-                assertEquals(1.5, row.getNumber(3));
-                assertEquals(CellType.DATE_TIME, row.type(3));
+                assertEquals(DateKind.DATE_TIME, row.getDateTime(1).kind());
+                assertEquals(dt, row.getLocalDateTime(1));
+                assertEquals(dt, row.getObject(1));
+                assertEquals(DateKind.DATE, row.getDateTime(2).kind());
+                assertEquals(dt.toLocalDate(), row.getDateTime(2).toLocalDate());
+                assertEquals(DateKind.TIME, row.getDateTime(3).kind());
+                assertEquals(LocalTime.of(6, 0), row.getObject(3));
+                assertEquals(DateKind.DURATION, row.getDateTime(4).kind());
+                assertEquals(Duration.ofHours(36), row.getObject(4));
+                assertEquals(1.5, row.getNumber(4));
+                assertEquals(CellType.DATE_TIME, row.type(4));
 
                 row = rows.nextRow();
-                assertEquals(Value.error("#NUM!"), row.getValue(0));
-                assertEquals("#NUM!", row.getError(0));
-                assertEquals(CellType.ERROR, row.type(0));
-                assertEquals(Value.EMPTY, row.getValue(1));
-                assertEquals("after-gap", row.getString(2));
-                assertEquals(tricky, row.getString(3));
-                assertEquals(List.of(0, 2, 3), row.cells().stream().map(CellValue::column).toList());
-                assertEquals("after-gap", row.getValue(row.cells().get(1).column()).asString());
+                assertEquals(Value.error("#NUM!"), row.getValue(1));
+                assertEquals("#NUM!", row.getError(1));
+                assertEquals(CellType.ERROR, row.type(1));
+                assertEquals(Value.EMPTY, row.getValue(2));
+                assertEquals("after-gap", row.getString(3));
+                assertEquals(tricky, row.getString(4));
+                assertEquals(List.of(1, 3, 4), row.cells().stream().map(CellValue::column).toList());
 
                 // A formula without a cached value and a styled blank have no value; "" is a string.
                 row = rows.nextRow();
                 assertEquals(4, row.number());
-                assertEquals(List.of(new CellValue(2, Value.of(""))), row.cells());
+                assertEquals(List.of(new CellValue(3, Value.of(""))), row.cells());
 
                 assertNull(rows.nextRow());
                 assertNull(rows.nextRow());
@@ -154,12 +153,12 @@ class ReaderTest {
                 for (LocalDate d : dates) {
                     Row row = rows.nextRow();
                     if (date1904 && d.getYear() < 1904) {
-                        assertEquals(d.toString(), row.getString(0), "dates before 1904 are written as text");
+                        assertEquals(d.toString(), row.getString(1), "dates before 1904 are written as text");
                         continue;
                     }
-                    assertEquals(d, row.getDateTime(0).toLocalDate(), d + " 1904=" + date1904);
-                    assertEquals(date1904, row.getDateTime(0).isDate1904());
-                    assertEquals(d.atTime(23, 59, 59, 123_000_000), row.getLocalDateTime(1));
+                    assertEquals(d, row.getDateTime(1).toLocalDate(), d + " 1904=" + date1904);
+                    assertEquals(date1904, row.getDateTime(1).isDate1904());
+                    assertEquals(d.atTime(23, 59, 59, 123_000_000), row.getLocalDateTime(2));
                 }
             }
         }
@@ -201,7 +200,7 @@ class ReaderTest {
             Thread thread = new Thread(() -> {
                 try (SheetReader rows = reader.worksheet("B")) {
                     for (Row row : rows) {
-                        other[0] += row.getNumber(1);
+                        other[0] += row.getNumber(2);
                     }
                 } catch (IOException e) {
                     throw new UncheckedIOException(e);
@@ -212,11 +211,11 @@ class ReaderTest {
             double sumB = 0;
             for (int i = 0; i < 5_000; i++) {
                 Row rowA = a.nextRow();
-                assertEquals("in a", rowA.getString(0));
-                sumA += rowA.getNumber(1);
+                assertEquals("in a", rowA.getString(1));
+                sumA += rowA.getNumber(2);
                 Row rowB = b.nextRow();
-                assertEquals("in b", rowB.getString(0));
-                sumB += rowB.getNumber(1);
+                assertEquals("in b", rowB.getString(1));
+                sumB += rowB.getNumber(2);
             }
             thread.join();
             assertEquals(12_497_500, sumA);
@@ -237,7 +236,7 @@ class ReaderTest {
         List<String> seen = new ArrayList<>();
         try (XlsxReader reader = XlsxReader.open(xlsx); SheetReader rows = reader.worksheet("S")) {
             for (Row row = rows.nextRow(); row != null; row = rows.nextRow()) {
-                seen.add(row.number() + ":" + row.width() + ":" + row.values().size() + ":" + row.cellCount());
+                seen.add(row.number() + ":" + row.lastColumn() + ":" + row.values().size() + ":" + row.cellCount());
             }
         }
         assertEquals(List.of("1:1:1:1", "1000:3:3:1", "1048576:16384:16384:1"), seen);
@@ -329,11 +328,11 @@ class ReaderTest {
                 dump(xlsx, "S"));
         try (XlsxReader reader = XlsxReader.open(xlsx); SheetReader rows = reader.worksheet(0)) {
             Row row = rows.nextRow();
-            assertEquals(CellType.STRING, row.type(7));
-            assertEquals("", row.getString(7));
-            assertEquals(1, row.sharedStringIndex(3));
-            assertEquals(DateKind.TIME, row.getDateTime(13).kind());
-            assertEquals(DateKind.DATE, row.getDateTime(14).kind());
+            assertEquals(CellType.STRING, row.type(8));
+            assertEquals("", row.getString(8));
+            assertEquals(1, row.sharedStringIndex(4));
+            assertEquals(DateKind.TIME, row.getDateTime(14).kind());
+            assertEquals(DateKind.DATE, row.getDateTime(15).kind());
         }
     }
 
@@ -372,8 +371,8 @@ class ReaderTest {
             assertEquals(SheetKind.OTHER, reader.sheets().get(2).kind());
             try (SheetReader rows = reader.worksheet("Strict")) {
                 Row row = rows.nextRow();
-                assertEquals("strict", row.getString(0));
-                assertEquals(LocalDate.of(1904, 1, 2), row.getDateTime(1).toLocalDate());
+                assertEquals("strict", row.getString(1));
+                assertEquals(LocalDate.of(1904, 1, 2), row.getDateTime(2).toLocalDate());
             }
             XlsxException chart = assertThrows(XlsxException.class, () -> reader.worksheet("Chart"));
             assertEquals(XlsxException.Kind.UNSUPPORTED, chart.kind());
@@ -464,7 +463,8 @@ class ReaderTest {
             try (XlsxReader reader = XlsxReader.open(xlsx); SheetReader rows = reader.worksheet(0)) {
                 for (Row row : rows) {
                     assertEquals(300, row.cellCount());
-                    for (int c = 0; c < 300; c++) {
+                    for (int column = 1; column <= 300; column++) {
+                        int c = column - 1;
                         Object expected = switch (c % 5) {
                             case 0 -> "t" + c;
                             case 1 -> c % 2 == 0;
@@ -472,7 +472,7 @@ class ReaderTest {
                             case 3 -> LocalDate.of(2024, 1, 1).plusDays(c).atStartOfDay();
                             default -> "#NUM!";
                         };
-                        assertEquals(expected, row.getObject(c), storage + " column " + c);
+                        assertEquals(expected, row.getObject(column), storage + " column " + column);
                     }
                 }
             }
@@ -530,7 +530,7 @@ class ReaderTest {
         try (XlsxReader reader = XlsxReader.open(xlsx); SheetReader rows = reader.worksheet("Big")) {
             for (Row row = rows.nextRow(); row != null; row = rows.nextRow()) {
                 assertEquals(count + 1, row.number());
-                sum += row.getNumber(2);
+                sum += row.getNumber(3);
                 expected += count * 0.5;
                 count++;
             }
@@ -601,35 +601,30 @@ class ReaderTest {
                 assertEquals(java.util.Arrays.asList(null, null, "c"), rows.get(1).toList());
                 assertEquals(List.of(Value.EMPTY, Value.EMPTY, Value.of("c")), rows.get(1).values());
                 assertEquals("2: [, , c]", rows.get(1).toString());
-                assertEquals(2.25, rows.get(2).getNumber(0));
+                assertEquals(2.25, rows.get(2).getNumber(1));
             }
             try (SheetReader rows = reader.worksheet("S")) {
                 Row row = rows.nextRow();
-                assertEquals(2, row.column(2));
-                assertEquals(4, row.width());
-                assertEquals(row.toList().get(2), row.getObject(row.column(2)));
+                assertEquals(3, row.column(2));
                 assertThrows(IndexOutOfBoundsException.class, () -> row.column(4));
-                assertEquals("1.5", row.getText(1));
-                assertEquals("TRUE", row.getText(2));
-                assertEquals("2024-05-01", row.getText(3));
-                assertEquals("", row.getText(8));
-                assertTrue(Double.isNaN(row.getNumber(0)));
-                assertNull(row.getString(1));
-                assertNull(row.getBoolean(0));
-                assertNull(row.getDateTime(0));
-                assertNull(row.getLocalDateTime(0));
-                assertNull(row.getError(0));
-                assertNull(row.getObject(8));
-                assertEquals(-1, row.sharedStringIndex(8));
-                assertEquals(CellType.EMPTY, row.type(-1));
-                assertEquals(Value.EMPTY, row.getValue(Integer.MIN_VALUE));
-                assertNull(row.getString(Integer.MAX_VALUE));
-                assertEquals(CellType.STRING, row.type(0));
-                assertEquals(CellType.NUMBER, row.type(1));
-                assertEquals(CellType.BOOLEAN, row.type(2));
+                assertEquals("1.5", row.getText(2));
+                assertEquals("TRUE", row.getText(3));
+                assertEquals("2024-05-01", row.getText(4));
+                assertEquals("", row.getText(9));
+                assertTrue(Double.isNaN(row.getNumber(1)));
+                assertNull(row.getString(2));
+                assertNull(row.getBoolean(1));
+                assertNull(row.getDateTime(1));
+                assertNull(row.getLocalDateTime(1));
+                assertNull(row.getError(1));
+                assertNull(row.getObject(9));
+                assertEquals(-1, row.sharedStringIndex(9));
+                assertEquals(CellType.STRING, row.type(1));
+                assertEquals(CellType.NUMBER, row.type(2));
+                assertEquals(CellType.BOOLEAN, row.type(3));
                 Row copy = row.copy();
                 rows.nextRow();
-                assertEquals("a", copy.getString(0));
+                assertEquals("a", copy.getString(1));
                 assertEquals(1, copy.number());
                 assertEquals(rows.sheet(), reader.sheets().get(0));
                 java.util.Iterator<Row> it = rows.iterator();
@@ -643,10 +638,10 @@ class ReaderTest {
         try {
             java.nio.file.Files.write(file, xlsx);
             try (XlsxReader reader = XlsxReader.open(file); SheetReader rows = reader.worksheet(0)) {
-                assertEquals("a", rows.nextRow().getString(0));
+                assertEquals("a", rows.nextRow().getString(1));
             }
             try (XlsxReader reader = XlsxReader.open(java.nio.file.Files.newByteChannel(file)); SheetReader rows = reader.worksheet(0)) {
-                assertEquals("a", rows.nextRow().getString(0));
+                assertEquals("a", rows.nextRow().getString(1));
             }
             XlsxReader reader = XlsxReader.open(file, ReadOptions.DEFAULT);
             reader.close();

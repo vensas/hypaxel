@@ -331,7 +331,7 @@ class ReaderLayoutTest {
                 + "<c t=\"inlineStr\"><is><t>" + longText + "</t></is></c></row></sheetData></worksheet>";
         byte[] xlsx = singleSheet(sheet, "");
         try (XlsxReader reader = XlsxReader.open(xlsx); SheetReader rows = reader.worksheet(0)) {
-            assertEquals(longText, rows.nextRow().getString(1));
+            assertEquals(longText, rows.nextRow().getString(2));
         }
         try (XlsxReader reader = XlsxReader.open(xlsx, ReadOptions.builder().maxTokenBytes(1).build()); SheetReader rows = reader.worksheet(0)) {
             XlsxException e = assertThrows(XlsxException.class, rows::nextRow);
@@ -347,7 +347,7 @@ class ReaderLayoutTest {
         }
         try (XlsxReader reader = XlsxReader.open(xlsx, ReadOptions.builder().maxRowTextBytes(200_000).build());
                 SheetReader rows = reader.worksheet(0)) {
-            assertEquals(longText, rows.nextRow().getString(0));
+            assertEquals(longText, rows.nextRow().getString(1));
         }
     }
 
@@ -454,7 +454,7 @@ class ReaderLayoutTest {
                 assertThrows(UnsupportedOperationException.class, () -> rows.columnWidths().clear());
 
                 Row row = rows.nextRow();
-                assertEquals("Total", row.getString(0));
+                assertEquals("Total", row.getString(1));
                 assertEquals(0, row.outlineLevel());
                 assertFalse(row.hidden());
                 assertTrue(row.collapsed());
@@ -487,7 +487,7 @@ class ReaderLayoutTest {
             }
 
             try (SheetReader rows = reader.worksheet("Fitted")) {
-                assertEquals("a fairly long piece of text", rows.nextRow().getString(0));
+                assertEquals("a fairly long piece of text", rows.nextRow().getString(1));
                 List<ColumnWidth> widths = rows.columnWidths();
                 assertEquals(3, widths.size());
                 assertEquals(OptionalDouble.of(40), rows.columnWidth(2));
@@ -722,9 +722,9 @@ class ReaderLayoutTest {
         List<String> seen = new java.util.ArrayList<>();
         try (XlsxReader reader = XlsxReader.open(xlsx, options); SheetReader rows = reader.worksheet(0)) {
             for (Row row : rows) {
-                assertEquals(row.cellCount() == 0 ? 0 : row.column(row.cellCount() - 1) + 1, row.width());
-                assertEquals(row.width(), row.values().size());
-                assertEquals(row.width(), row.toList().size());
+                assertEquals(row.cellCount() == 0 ? 0 : row.column(row.cellCount() - 1), row.lastColumn());
+                assertEquals(row.lastColumn(), row.values().size());
+                assertEquals(row.lastColumn(), row.toList().size());
                 seen.add(row.number() + ":" + row.cellCount() + ":" + row.outlineLevel() + ":" + row.hidden() + ":" + row.collapsed()
                         + ":" + (row.height().isPresent() ? row.height().getAsDouble() : "-"));
             }
@@ -888,14 +888,14 @@ class ReaderLayoutTest {
                 }
                 assertEquals(1002, count);
                 assertEquals(6, totals.cellCount());
-                assertEquals(List.of(0, 4, 5, 7, 9, 10), List.of(totals.column(0), totals.column(1), totals.column(2),
+                assertEquals(List.of(1, 5, 6, 8, 10, 11), List.of(totals.column(0), totals.column(1), totals.column(2),
                         totals.column(3), totals.column(4), totals.column(5)));
-                assertEquals("Total", totals.getString(0));
-                assertEquals(21.085, totals.getNumber(4));
-                assertEquals(33.736, totals.getNumber(5));
-                assertEquals(99696, totals.getNumber(7));
-                assertEquals(34500, totals.getNumber(9));
-                assertEquals(1000, totals.getNumber(10));
+                assertEquals("Total", totals.getString(1));
+                assertEquals(21.085, totals.getNumber(5));
+                assertEquals(33.736, totals.getNumber(6));
+                assertEquals(99696, totals.getNumber(8));
+                assertEquals(34500, totals.getNumber(10));
+                assertEquals(1000, totals.getNumber(11));
             }
         }
     }
@@ -936,7 +936,7 @@ class ReaderLayoutTest {
                         assertEquals(15.75, row.height().orElseThrow());
                     }
                     if (row.number() == 2) {
-                        assertEquals(250, row.getNumber(6));
+                        assertEquals(250, row.getNumber(7));
                     }
                     if (row.number() == 903) {
                         totals = row.copy();
@@ -944,14 +944,14 @@ class ReaderLayoutTest {
                 }
                 assertEquals(903, count);
                 assertEquals(6, totals.cellCount());
-                assertEquals(List.of(0, 4, 5, 7, 9, 10), List.of(totals.column(0), totals.column(1), totals.column(2),
+                assertEquals(List.of(1, 5, 6, 8, 10, 11), List.of(totals.column(0), totals.column(1), totals.column(2),
                         totals.column(3), totals.column(4), totals.column(5)));
-                assertEquals("Total", totals.getString(0));
-                assertEquals(21.20421754, totals.getNumber(4));
-                assertEquals(33.92674806, totals.getNumber(5));
-                assertEquals(90058, totals.getNumber(7));
-                assertEquals(31060, totals.getNumber(9));
-                assertEquals(901, totals.getNumber(10));
+                assertEquals("Total", totals.getString(1));
+                assertEquals(21.20421754, totals.getNumber(5));
+                assertEquals(33.92674806, totals.getNumber(6));
+                assertEquals(90058, totals.getNumber(8));
+                assertEquals(31060, totals.getNumber(10));
+                assertEquals(901, totals.getNumber(11));
             }
         }
     }
@@ -983,19 +983,19 @@ class ReaderLayoutTest {
                     if (number == 1) {
                         assertEquals(0, row.cellCount());
                     } else if (number == 2) {
-                        assertEquals(1, row.width());
-                        assertEquals("Table 1", row.getString(0));
+                        assertEquals(1, row.lastColumn());
+                        assertEquals("Table 1", row.getString(1));
                     } else if (number == 3) {
-                        assertEquals(3, row.width());
-                        assertEquals(CellType.EMPTY, row.type(0));
-                        assertEquals("Category A", row.getString(1));
-                        assertEquals("Category B", row.getString(2));
+                        assertEquals(3, row.lastColumn());
+                        assertEquals(CellType.EMPTY, row.type(1));
+                        assertEquals("Category A", row.getString(2));
+                        assertEquals("Category B", row.getString(3));
                     } else {
-                        assertEquals(3, row.width());
-                        assertEquals("Item " + (number - 3), row.getString(0));
-                        for (int column = 1; column <= 2; column++) {
+                        assertEquals(3, row.lastColumn());
+                        assertEquals("Item " + (number - 3), row.getString(1));
+                        for (int column = 2; column <= 3; column++) {
                             assertEquals(CellType.NUMBER, row.type(column));
-                            assertEquals(numbers[number - 4][column - 1], row.getNumber(column));
+                            assertEquals(numbers[number - 4][column - 2], row.getNumber(column));
                         }
                     }
                 }

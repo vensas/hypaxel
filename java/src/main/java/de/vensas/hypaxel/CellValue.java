@@ -3,9 +3,9 @@ package de.vensas.hypaxel;
 import java.util.Objects;
 
 /**
- * A cell that has a value, with its 0-based column index, as {@link Row#getValue(int)} takes it.
+ * A cell that has a value, with its 1-based column.
  *
- * @param column the 0-based column index (A = 0)
+ * @param column the 1-based column (A = 1)
  * @param value the value; never {@link Value#EMPTY}
  */
 public record CellValue(int column, Value value) {
