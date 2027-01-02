@@ -432,8 +432,10 @@ pub(crate) struct RowIterator {
 }
 
 /// A row with its properties, returned by :meth:`Reader.rows` and :func:`hypaxel.iter_rows` with
-/// ``with_properties=True``. ``values`` is the list of cell values (0-based, ``row[i]`` is column
-/// ``i + 1``); the row also supports ``len()``, indexing and iteration over its values.
+/// ``with_properties=True``. :meth:`get` reads a value by 1-based column (``row.get(3)`` is column
+/// C), as the readers in the other languages do. ``values`` is the list of cell values, so
+/// ``row.values[i]`` and ``row[i]`` are column ``i + 1``; the row also supports ``len()`` and
+/// iteration over its values.
 #[pyclass(module = "hypaxel", frozen)]
 pub(crate) struct Row {
     /// The cell values.
@@ -459,6 +461,16 @@ pub(crate) struct Row {
 impl Row {
     fn __len__(&self, py: Python<'_>) -> usize {
         self.values.bind(py).len()
+    }
+
+    /// The value in a 1-based column (1 = A), or None if the cell is empty or the column is below
+    /// 1 or beyond the last value.
+    fn get<'py>(&self, py: Python<'py>, column: i64) -> PyResult<Bound<'py, PyAny>> {
+        let values = self.values.bind(py);
+        match usize::try_from(column) {
+            Ok(c) if c >= 1 && c <= values.len() => values.get_item(c - 1),
+            _ => Ok(py.None().into_bound(py)),
+        }
     }
 
     fn __getitem__<'py>(&self, py: Python<'py>, index: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {

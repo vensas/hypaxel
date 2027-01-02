@@ -129,12 +129,15 @@ with hypaxel.open_workbook(upload_bytes) as wb:             # path, bytes or bin
 - **Rows with their properties:** pass `with_properties=True` to `iter_rows`, `read_rows` or
   `wb.rows()` to get each row as a `Row` that keeps its `row_number`, `outline_level`, `hidden`,
   `collapsed` and `height` next to its `values`, so the properties survive `list(...)`.
-  `len(row)`, `row[i]` and iteration work on the values. Plain rows stay lists and read as fast
-  as before.
+  `row.get(column)` reads a value by 1-based column (`row.get(3)` is column C, `None` if empty or
+  out of range), as the Rust, .NET, Go and Java readers do. `len(row)`, `row[i]` and iteration
+  work on the values list, where `row[i]` is column `i + 1`. Plain rows stay lists and read as
+  fast as before.
 
   ```python
   rows = hypaxel.read_rows("orders.xlsx", "Orders", with_properties=True)
   hidden = [r.row_number for r in rows if r.hidden]
+  amounts = [r.get(3) for r in rows]                     # column C
   ```
 - **Document properties:** `wb.properties` returns a dict with `title`, `subject`, `author`,
   `keywords`, `description`, `category`, `status`, `last_modified_by`, `company`, `manager`,

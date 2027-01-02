@@ -609,6 +609,9 @@ def test_rows_with_properties_keep_them_after_collecting():
     second = rows[1]
     assert len(second) == 2 and second[0] == "Store A" and second[-1] == 120 and list(second) == ["Store A", 120]
     assert second[0:1] == ["Store A"]
+    assert (second.get(1), second.get(2)) == ("Store A", 120), "get() takes 1-based columns"
+    assert [second.get(c) for c in (0, -1, 3, 16384)] == [None] * 4
+    assert rows[3].get(1) is None
     assert repr(second) == "Row(row_number=2, values=['Store A', 120], outline_level=1, hidden=True, collapsed=False, height=20.5)"
 
 
