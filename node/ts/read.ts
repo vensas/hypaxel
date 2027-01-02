@@ -3,7 +3,18 @@
  * Platform-neutral reading API, shared by the Node.js entry (native engine) and the browser entry
  * (WebAssembly engine). It uses no Node.js APIs.
  */
-import { type EngineReadOptions, type EngineRows, type EngineWorkbook, type TableOptions, XlsxError, currentEngine, guard } from './core.js'
+import {
+  type CustomPropertyValue,
+  type DocumentProperties,
+  type EngineReadOptions,
+  type EngineRows,
+  type EngineWorkbook,
+  PROPERTY_TEXT_KEYS,
+  type TableOptions,
+  XlsxError,
+  currentEngine,
+  guard,
+} from './core.js'
 
 /**
  * A cell value as read: text, a number, a boolean, a `Date` for cells formatted as a date, date
@@ -64,7 +75,31 @@ export interface RowsOptions {
    * is Excel row `i + 1`.
    */
   skipEmpty?: boolean
+  /**
+   * Return each row as a {@link ReadRow} that carries its number, outline level, hidden and
+   * collapsed flags and height along with its values, so collected rows keep them.
+   */
+  withProperties?: boolean
 }
+
+/** {@link RowsOptions} that return {@link ReadRow} objects. */
+export type RowsWithPropertiesOptions = RowsOptions & { withProperties: true }
+
+/** A row with its properties, returned when {@link RowsOptions.withProperties} is set. */
+export interface ReadRow {
+  /** The cell values: element `i` is the value in column `i + 1`. */
+  readonly values: ReadValue[]
+  /** 1-based row number. */
+  readonly rowNumber: number
+  /** Outline (grouping) level, 0–7. */
+  readonly outlineLevel: number
+  readonly hidden: boolean
+  /** True for the summary row of a collapsed group. */
+  readonly collapsed: boolean
+  /** Height in points, or `undefined` if the row stores none. */
+  readonly height: number | undefined
+}
+
 
 export interface RecordsOptions {
   /** 1-based row that holds the column names. Default 1. */
@@ -185,12 +220,13 @@ function localDate(wallClock: number): Date {
  * Memory stays bounded by the workbook's shared string table and one batch of rows, however long
  * the sheet. Stopping early (`break`) releases the sheet.
  */
-export class SheetRows implements IterableIterator<ReadValue[]>, AsyncIterable<ReadValue[]> {
+export class SheetRows<T = ReadValue[]> implements IterableIterator<T>, AsyncIterable<T> {
   /** Same as `close()`, for `using`. Present where the runtime defines `Symbol.dispose`. */
   declare [Symbol.dispose]: () => void
   readonly #decodeUtf8: (buffer: Uint8Array, start: number, end: number) => string
   readonly #utc: boolean
   readonly #skipEmpty: boolean
+  readonly #withProperties: boolean
   readonly #strings: string[] = new Array<string>(STRING_SLOTS)
   #rows: EngineRows | undefined
   #batch: Uint8Array = new Uint8Array(0)
@@ -209,10 +245,11 @@ export class SheetRows implements IterableIterator<ReadValue[]>, AsyncIterable<R
   #reading = false
 
   /** @internal */
-  constructor(rows: EngineRows, utc: boolean, skipEmpty: boolean) {
+  constructor(rows: EngineRows, utc: boolean, skipEmpty: boolean, withProperties = false) {
     this.#rows = rows
     this.#utc = utc
     this.#skipEmpty = skipEmpty
+    this.#withProperties = withProperties
     this.#decodeUtf8 = currentEngine().decodeUtf8
   }
 
@@ -220,7 +257,7 @@ export class SheetRows implements IterableIterator<ReadValue[]>, AsyncIterable<R
     return this
   }
 
-  [Symbol.asyncIterator](): AsyncIterator<ReadValue[]> {
+  [Symbol.asyncIterator](): AsyncIterator<T> {
     return {
       next: () => this.nextAsync(),
       return: async () => this.return(),
@@ -274,11 +311,11 @@ export class SheetRows implements IterableIterator<ReadValue[]>, AsyncIterable<R
   }
 
   /** The next row, reading a batch on the calling thread when needed. */
-  next(): IteratorResult<ReadValue[], undefined> {
+  next(): IteratorResult<T, undefined> {
     this.#idle()
     for (;;) {
       const row = this.#take()
-      if (row !== undefined) return { done: false, value: row }
+      if (row !== undefined) return { done: false, value: this.#wrap(row) }
       const rows = this.#rows
       if (rows === undefined) return this.#ended()
       this.#load(rows, this.#fetch(() => rows.next()))
@@ -286,11 +323,11 @@ export class SheetRows implements IterableIterator<ReadValue[]>, AsyncIterable<R
   }
 
   /** The next row, reading a batch off the main thread where the engine can. */
-  async nextAsync(): Promise<IteratorResult<ReadValue[], undefined>> {
+  async nextAsync(): Promise<IteratorResult<T, undefined>> {
     this.#idle()
     for (;;) {
       const row = this.#take()
-      if (row !== undefined) return { done: false, value: row }
+      if (row !== undefined) return { done: false, value: this.#wrap(row) }
       const rows = this.#rows
       if (rows === undefined) return this.#ended()
       this.#load(rows, await this.#fetchAsync(rows))
@@ -298,7 +335,7 @@ export class SheetRows implements IterableIterator<ReadValue[]>, AsyncIterable<R
   }
 
   /** Stops reading and releases the sheet. */
-  return(): IteratorResult<ReadValue[], undefined> {
+  return(): IteratorResult<T, undefined> {
     this.close()
     return { done: true, value: undefined }
   }
@@ -316,8 +353,21 @@ export class SheetRows implements IterableIterator<ReadValue[]>, AsyncIterable<R
   }
 
   /** Reads the remaining rows into an array. */
-  toArray(): ReadValue[][] {
+  toArray(): T[] {
     return Array.from(this)
+  }
+
+  #wrap(values: ReadValue[]): T {
+    if (!this.#withProperties) return values as T
+    const props = this.#props
+    return Object.freeze({
+      values,
+      rowNumber: this.#emitted,
+      outlineLevel: props & PROP_LEVEL,
+      hidden: (props & PROP_HIDDEN) !== 0,
+      collapsed: (props & PROP_COLLAPSED) !== 0,
+      height: this.#height,
+    }) as T
   }
 
   #idle(): void {
@@ -352,7 +402,7 @@ export class SheetRows implements IterableIterator<ReadValue[]>, AsyncIterable<R
     return failure
   }
 
-  #ended(): IteratorResult<ReadValue[], undefined> {
+  #ended(): IteratorResult<T, undefined> {
     if (this.#layoutError !== undefined) throw this.#layoutError
     return { done: true, value: undefined }
   }
@@ -679,17 +729,20 @@ export class Workbook {
    * The rows of a sheet (default: the first). See {@link SheetRows}. Several sheets, or the same
    * sheet twice, can be read at the same time.
    */
-  rows(sheet: SheetRef = 0, options: RowsOptions = {}): SheetRows {
+  rows(sheet: SheetRef, options: RowsWithPropertiesOptions): SheetRows<ReadRow>
+  rows(sheet?: SheetRef, options?: RowsOptions): SheetRows
+  rows(sheet: SheetRef = 0, options: RowsOptions = {}): SheetRows<ReadValue[]> | SheetRows<ReadRow> {
     const engine = this.#open()
     const index = this.#index(sheet)
     if (this.sheets[index]!.kind === 'chartsheet') {
       throw new XlsxError(`${JSON.stringify(this.sheets[index]!.name)} is a chart sheet and has no cells`)
     }
-    return new SheetRows(
+    return new SheetRows<ReadValue[]>(
       guard(() => engine.rows(index)),
       this.#utc,
       options.skipEmpty ?? false,
-    )
+      options.withProperties ?? false,
+    ) as SheetRows<ReadValue[]> | SheetRows<ReadRow>
   }
 
   /**
@@ -720,6 +773,32 @@ export class Workbook {
         }),
       }),
     )
+  }
+
+  /**
+   * The workbook's document properties. Fields the file does not set are left out; `custom` is
+   * always present, in file order. Custom values of other types (vectors, blobs) are left out, and
+   * integer types read as numbers. The property parts are read on each call.
+   */
+  properties(): DocumentProperties {
+    const engine = this.#open()
+    const p = guard(() => engine.properties())
+    const out: { -readonly [K in keyof DocumentProperties]: DocumentProperties[K] } = {}
+    for (const key of PROPERTY_TEXT_KEYS) {
+      const value = p[key]
+      if (typeof value === 'string') out[key] = value
+    }
+    if (typeof p.created === 'number') out.created = new Date(p.created)
+    if (typeof p.modified === 'number') out.modified = new Date(p.modified)
+    const custom: Record<string, CustomPropertyValue> = {}
+    for (const c of p.custom) {
+      if (c.kind === 'text') custom[c.name] = c.text ?? ''
+      else if (c.kind === 'number') custom[c.name] = c.number ?? 0
+      else if (c.kind === 'boolean') custom[c.name] = c.boolean ?? false
+      else if (c.kind === 'date') custom[c.name] = new Date(c.number ?? 0)
+    }
+    out.custom = Object.freeze(custom)
+    return Object.freeze(out)
   }
 
   /**
@@ -879,13 +958,13 @@ export function openBytes(bytes: Uint8Array, options: ReadOptions): Workbook {
 }
 
 /** @internal Yields the rows of one sheet and closes the workbook. */
-export async function* iterRowsOf(
+export async function* iterRowsOf<T = ReadValue[]>(
   workbook: Workbook,
   sheet: SheetRef,
   options: RowsOptions,
-): AsyncGenerator<ReadValue[], void, undefined> {
+): AsyncGenerator<T, void, undefined> {
   try {
-    const rows = workbook.rows(sheet, options)
+    const rows = workbook.rows(sheet, options) as unknown as SheetRows<T>
     try {
       yield* rows
     } finally {

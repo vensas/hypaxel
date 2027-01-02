@@ -3,7 +3,7 @@
 //! The public API lives in `node/ts/`. This module adapts [`hypaxel_js_engine::Engine`], which the
 //! WebAssembly build in `node/wasm` shares, to N-API.
 
-use hypaxel_js_engine::{Engine, RowConfig, SheetConfig, StyleConfig, TableConfig, WriterConfig};
+use hypaxel_js_engine::{CustomEntry, Engine, PropertiesConfig, RowConfig, SheetConfig, StyleConfig, TableConfig, WriterConfig};
 use napi::bindgen_prelude::*;
 use napi_derive::napi;
 
@@ -168,6 +168,86 @@ impl From<NativeTableOptions> for TableConfig {
     }
 }
 
+/// A custom document property: `kind` is `text`, `number`, `boolean` or `date`, with the value in
+/// `text`, `number` (dates in milliseconds since the epoch) or `boolean`.
+#[napi(object)]
+pub struct NativeCustomProperty {
+    pub name: String,
+    pub kind: String,
+    pub text: Option<String>,
+    pub number: Option<f64>,
+    pub boolean: Option<bool>,
+}
+
+/// Document properties; dates in milliseconds since the epoch.
+#[napi(object)]
+pub struct NativeProperties {
+    pub title: Option<String>,
+    pub subject: Option<String>,
+    pub author: Option<String>,
+    pub keywords: Option<String>,
+    pub description: Option<String>,
+    pub category: Option<String>,
+    pub status: Option<String>,
+    pub last_modified_by: Option<String>,
+    pub company: Option<String>,
+    pub manager: Option<String>,
+    pub application: Option<String>,
+    pub created: Option<f64>,
+    pub modified: Option<f64>,
+    pub custom: Vec<NativeCustomProperty>,
+}
+
+impl From<NativeProperties> for PropertiesConfig {
+    fn from(p: NativeProperties) -> Self {
+        PropertiesConfig {
+            title: p.title,
+            subject: p.subject,
+            author: p.author,
+            keywords: p.keywords,
+            description: p.description,
+            category: p.category,
+            status: p.status,
+            last_modified_by: p.last_modified_by,
+            company: p.company,
+            manager: p.manager,
+            application: p.application,
+            created: p.created,
+            modified: p.modified,
+            custom: p
+                .custom
+                .into_iter()
+                .map(|c| CustomEntry { name: c.name, kind: c.kind, text: c.text, number: c.number, boolean: c.boolean })
+                .collect(),
+        }
+    }
+}
+
+impl From<PropertiesConfig> for NativeProperties {
+    fn from(p: PropertiesConfig) -> Self {
+        NativeProperties {
+            title: p.title,
+            subject: p.subject,
+            author: p.author,
+            keywords: p.keywords,
+            description: p.description,
+            category: p.category,
+            status: p.status,
+            last_modified_by: p.last_modified_by,
+            company: p.company,
+            manager: p.manager,
+            application: p.application,
+            created: p.created,
+            modified: p.modified,
+            custom: p
+                .custom
+                .into_iter()
+                .map(|c| NativeCustomProperty { name: c.name, kind: c.kind, text: c.text, number: c.number, boolean: c.boolean })
+                .collect(),
+        }
+    }
+}
+
 /// In-memory XLSX writer. Output accumulates in a buffer that JavaScript takes with `drain`.
 #[napi]
 pub struct NativeWriter {
@@ -254,6 +334,12 @@ impl NativeWriter {
         let chunk = BufferSlice::copy_from(env, buffer.as_slice())?;
         buffer.clear();
         Ok(chunk)
+    }
+
+    /// Sets the document properties written by `finish`; replaces earlier ones.
+    #[napi]
+    pub fn set_properties(&mut self, properties: NativeProperties) -> Result<()> {
+        self.engine.set_properties(properties.into()).map_err(to_napi)
     }
 
     /// Completes the workbook and returns the remaining bytes.

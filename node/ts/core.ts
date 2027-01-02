@@ -186,6 +186,62 @@ export interface EngineTableOptions extends Omit<TableOptions, 'columns'> {
   columns?: string[]
 }
 
+/** The value of a custom document property. */
+export type CustomPropertyValue = string | number | boolean | Date
+
+/**
+ * Document properties, as the writer's `setProperties` takes them and `Workbook.properties()`
+ * returns them. Dates are instants (stored in UTC, to the second).
+ */
+export interface DocumentProperties {
+  title?: string
+  subject?: string
+  author?: string
+  keywords?: string
+  description?: string
+  category?: string
+  status?: string
+  lastModifiedBy?: string
+  company?: string
+  manager?: string
+  application?: string
+  created?: Date
+  modified?: Date
+  /** Custom properties by name; names are unique ignoring case. */
+  custom?: Readonly<Record<string, CustomPropertyValue>>
+}
+
+/** @internal The text fields of {@link DocumentProperties}, in the order the engines list them. */
+export const PROPERTY_TEXT_KEYS = [
+  'title',
+  'subject',
+  'author',
+  'keywords',
+  'description',
+  'category',
+  'status',
+  'lastModifiedBy',
+  'company',
+  'manager',
+  'application',
+] as const
+
+/** @internal A custom document property as the engines pass it; dates in milliseconds. */
+export interface EngineCustomProperty {
+  name: string
+  kind: 'text' | 'number' | 'boolean' | 'date' | string
+  text?: string | null
+  number?: number | null
+  boolean?: boolean | null
+}
+
+/** @internal Document properties as the engines pass them; dates in milliseconds since the epoch. */
+export type EngineProperties = { [K in (typeof PROPERTY_TEXT_KEYS)[number]]?: string | null } & {
+  created?: number | null
+  modified?: number | null
+  custom: EngineCustomProperty[]
+}
+
 /** @internal The native (N-API) or WebAssembly writer. */
 export interface EngineWriter {
   addStyle(options: StyleOptions): number
@@ -199,6 +255,7 @@ export interface EngineWriter {
   row(): number
   buffered(): number
   drain(): Uint8Array
+  setProperties(properties: EngineProperties): void
   finish(): Uint8Array
   readonly finished: boolean
 }
@@ -255,6 +312,7 @@ export interface EngineWorkbook {
   tables(index: number): EngineTable[]
   /** Four numbers per range: first row, first column, last row, last column. */
   mergedRanges(index: number): Uint32Array
+  properties(): EngineProperties
   rows(index: number): EngineRows
   close(): void
 }
@@ -493,6 +551,13 @@ class RowEncoder {
   }
 }
 
+function propertyDate(value: Date | undefined | null, what: string): number | undefined {
+  if (value === undefined || value === null) return undefined
+  const time = value instanceof Date ? value.getTime() : NaN
+  if (!Number.isFinite(time)) throw new XlsxError(`${what} must be a valid Date`)
+  return time
+}
+
 interface WriterState {
   readonly native: EngineWriter
   readonly encoder: RowEncoder
@@ -532,6 +597,35 @@ export class Writer {
       guard(() => this.#state.native.addStyle(options)),
       this,
     )
+  }
+
+  /**
+   * Sets the document properties written by {@link finish}; a later call replaces the earlier one.
+   * Only what is set is written, and the current time is never stamped: without properties the
+   * file has no properties parts. Dates are stored in UTC to the second. Throws an
+   * {@link XlsxError} for control characters XML cannot hold, empty, over-long (more than 255
+   * characters) or repeated custom names (ignoring case), numbers that are not finite and dates
+   * outside the years 1 to 9999.
+   */
+  setProperties(properties: DocumentProperties): void {
+    const engineProperties: EngineProperties = { custom: [] }
+    for (const key of PROPERTY_TEXT_KEYS) {
+      const value = properties[key]
+      if (value === undefined || value === null) continue
+      if (typeof value !== 'string') throw new XlsxError(`${key} must be a string`)
+      engineProperties[key] = value
+    }
+    engineProperties.created = propertyDate(properties.created, 'created')
+    engineProperties.modified = propertyDate(properties.modified, 'modified')
+    for (const [name, value] of Object.entries(properties.custom ?? {})) {
+      const what = `custom property ${JSON.stringify(name)}`
+      if (typeof value === 'string') engineProperties.custom.push({ name, kind: 'text', text: value })
+      else if (typeof value === 'number') engineProperties.custom.push({ name, kind: 'number', number: value })
+      else if (typeof value === 'boolean') engineProperties.custom.push({ name, kind: 'boolean', boolean: value })
+      else if (value instanceof Date) engineProperties.custom.push({ name, kind: 'date', number: propertyDate(value, what)! })
+      else throw new XlsxError(`${what} must be a string, number, boolean or Date`)
+    }
+    guard(() => this.#state.native.setProperties(engineProperties))
   }
 
   /** Adds a worksheet and makes it the current one; the previous worksheet is completed. */

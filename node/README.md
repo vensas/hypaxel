@@ -215,6 +215,19 @@ for await (const row of workbook.rows('Orders', { skipEmpty: true })) {
     const { outlineLevel, hidden } = rows
   }
   ```
+- **Rows with their properties:** pass `withProperties: true` to `readRows`, `iterRows` or
+  `workbook.rows()` to get each row as a frozen `ReadRow`, `{ values, rowNumber, outlineLevel,
+  hidden, collapsed, height }`, so the properties survive `toArray()` and `readRows`. Plain rows
+  stay arrays and read as fast as before.
+
+  ```ts
+  const rows = await readRows('orders.xlsx', 'Orders', { withProperties: true })
+  const hidden = rows.filter((r) => r.hidden).map((r) => r.rowNumber)
+  ```
+- **Document properties:** `workbook.properties()` returns the workbook's `DocumentProperties`
+  (see [Document properties](#document-properties)): the fields the file sets, with dates as
+  `Date`, and `custom` with the custom properties in file order (strings, numbers, booleans and
+  dates; other types are left out). The property parts are read on each call.
 - **Records:** `readRecords` / `iterRecords` / `workbook.records()` key each row by the header row
   (`headerRow: 1`). Empty header cells become `column_<n>`, repeated names get the first free suffix of `_2`, `_3`, …, and
   rows without values are skipped. Missing cells are `null`.
@@ -302,6 +315,32 @@ sheet.addTable(1, 1, sheet.row, 2, { name: 'Regions', columns: ['Region', 'Reven
 `autofit` (or `{ sampleRows, maxWidth }`) holds back the sheet's output until the sample (default
 1,000 rows, at most 8 MiB of XML) has been measured, then streams as usual. `rowOutlineLevels`
 declares the deepest grouping level up front, because Excel reads it before the rows.
+
+### Document properties
+
+```ts
+const writer = new Writer()
+writer.setProperties({
+  title: 'Orders 2024',
+  author: 'Reporting service',
+  company: 'Example GmbH',
+  created: new Date(Date.UTC(2024, 4, 1, 12)),
+  custom: { Classification: 'Internal', Revision: 3, Approved: true },
+})
+// ... write sheets, then writer.finish()
+
+const properties = openWorkbookSync(bytes).properties()   // the same shape; setProperties(properties) writes it back
+```
+
+`DocumentProperties` has the text fields `title`, `subject`, `author`, `keywords`, `description`,
+`category`, `status`, `lastModifiedBy`, `company`, `manager` and `application`, the dates `created`
+and `modified`, and `custom`, an object of strings, numbers, booleans and `Date`s whose names are
+unique ignoring case. Only what is set is written: without properties the file has no properties
+parts and is byte-for-byte what it was before, and the writer never stamps the current time, so a
+fixed `created` date gives identical files. Dates are stored in UTC to the second. A later call
+replaces the earlier one. Control characters XML cannot hold, empty or over-long (more than 255
+characters) custom names, numbers that are not finite and invalid dates throw an `XlsxError`. The
+same API works on WebAssembly.
 
 ## Options
 

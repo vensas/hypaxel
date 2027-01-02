@@ -32,6 +32,19 @@ Python, Node.js, .NET, Java, Go and PHP).
   `outline_level`, `hidden`, `collapsed` and `height`, which stay with each row after it is
   collected; `len()`, indexing and iteration work on the values. Plain rows stay lists, with no
   change in speed (0.115 s against 0.118 s for 100k rows, best of 7, same machine).
+- **Node.js and browsers: document properties** ([#13](https://github.com/vensas/hypaxel/issues/13),
+  [#58](https://github.com/vensas/hypaxel/issues/58)). `Writer.setProperties(properties)` takes a
+  `DocumentProperties` object (`title`, `subject`, `author`, `keywords`, `description`, `category`,
+  `status`, `lastModifiedBy`, `company`, `manager`, `application`, `created` and `modified` as
+  `Date`, and `custom`, an object of strings, numbers, booleans and `Date`s), and
+  `Workbook.properties()` returns the same shape, on the native engine and on WebAssembly. Without
+  properties the output is unchanged. ExcelJS reads the written properties back.
+- **Node.js and browsers: rows that carry their properties**
+  ([#23](https://github.com/vensas/hypaxel/issues/23), [#54](https://github.com/vensas/hypaxel/issues/54)).
+  `readRows`, `iterRows` and `Workbook.rows` take `withProperties: true` to yield frozen `ReadRow`
+  objects (`values`, `rowNumber`, `outlineLevel`, `hidden`, `collapsed`, `height`) that keep their
+  properties after `toArray()`; `SheetRows` is generic over the row type. Plain rows stay arrays,
+  with no measurable change in speed.
 - **PHP: document properties** ([#13](https://github.com/vensas/hypaxel/issues/13),
   [#65](https://github.com/vensas/hypaxel/issues/65)). `Writer::setProperties(DocumentProperties)`
   writes the core properties (title, subject, author, keywords, description, category, status,

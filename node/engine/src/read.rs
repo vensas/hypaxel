@@ -356,6 +356,13 @@ impl Workbook {
         Ok(tables.into_iter().map(TableEntry::from).collect())
     }
 
+    /// The workbook's document properties. The property parts are read on each call.
+    pub fn properties(&self) -> Result<crate::PropertiesConfig> {
+        let mut reader = self.reader.lock().map_err(|_| failed("the workbook is unusable after an earlier failure"))?;
+        let properties = reader.properties().map_err(read_error)?;
+        Ok(crate::PropertiesConfig::from_core(properties))
+    }
+
     /// The merged ranges of the sheet at a 0-based index, four numbers per range (first row, first
     /// column, last row, last column), from top to bottom, then left to right. Each call reads the
     /// sheet once more, skipping the cell data.

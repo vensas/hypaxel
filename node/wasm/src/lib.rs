@@ -3,7 +3,7 @@
 //! Exposes the same surface as the N-API `NativeWriter`, `NativeWorkbook` and `NativeRows` in
 //! `node/src/`, so the TypeScript layer in `node/ts/core.ts` drives either engine unchanged.
 
-use hypaxel_js_engine::{BATCH_BYTES, Engine, ReadConfig, RowStream, Workbook};
+use hypaxel_js_engine::{BATCH_BYTES, Engine, PropertiesConfig, ReadConfig, RowStream, Workbook};
 use js_sys::Uint8Array;
 use serde::de::DeserializeOwned;
 use wasm_bindgen::prelude::*;
@@ -98,6 +98,13 @@ impl WasmWriter {
         Ok(chunk)
     }
 
+    /// Sets the document properties written by `finish`; replaces earlier ones.
+    #[wasm_bindgen(js_name = setProperties)]
+    pub fn set_properties(&mut self, properties: JsValue) -> Result<(), JsError> {
+        let properties: PropertiesConfig = options(properties)?;
+        self.engine.set_properties(properties).map_err(to_js)
+    }
+
     /// Completes the workbook and returns the remaining bytes.
     pub fn finish(&mut self) -> Result<Uint8Array, JsError> {
         Ok(Uint8Array::from(self.engine.finish().map_err(to_js)?.as_slice()))
@@ -141,6 +148,12 @@ impl WasmWorkbook {
     pub fn tables(&self, index: u32) -> Result<JsValue, JsError> {
         let tables = self.inner()?.tables(index).map_err(to_js)?;
         serde_wasm_bindgen::to_value(&tables).map_err(|e| JsError::new(&e.to_string()))
+    }
+
+    /// The workbook's document properties, read on each call.
+    pub fn properties(&self) -> Result<JsValue, JsError> {
+        let properties = self.inner()?.properties().map_err(to_js)?;
+        serde_wasm_bindgen::to_value(&properties).map_err(|e| JsError::new(&e.to_string()))
     }
 
     /// The merged ranges of the sheet at a 0-based index, four numbers per range.

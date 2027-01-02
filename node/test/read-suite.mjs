@@ -832,4 +832,119 @@ export function defineReadSuite(label, api) {
     assert.throws(() => openWorkbookSync(tables, { maxTables: 1 }).tables(), /maxTables/)
     assert.throws(() => openWorkbookSync(tables, { maxTableBytes: 10 }).tables(), /maxTableBytes/)
   })
+
+  const FULL = {
+    title: 'Orders <2024> & "more"',
+    subject: 'Subject',
+    author: 'Author',
+    keywords: 'a; b',
+    description: 'line one\nline two',
+    category: 'Category',
+    status: 'Final',
+    lastModifiedBy: 'Editor',
+    company: 'Company',
+    manager: 'Manager',
+    application: 'Report service',
+    created: new Date(Date.UTC(2024, 4, 1, 12, 0, 0)),
+    modified: new Date(Date.UTC(2024, 4, 2, 8, 30, 15)),
+    custom: { Text: 'value 😀', Number: 1.5, Yes: true, When: new Date(Date.UTC(2026, 3, 1)) },
+  }
+
+  function withProperties(properties, options = {}) {
+    const writer = new Writer(options)
+    if (properties !== undefined) writer.setProperties(properties)
+    writer.addWorksheet('Data').writeRow(['a', 1])
+    return writer.finish()
+  }
+
+  test('writes and reads document properties', async () => {
+    const bytes = withProperties(FULL)
+    assert.deepEqual(openWorkbookSync(bytes).properties(), FULL)
+    assert.ok(Object.isFrozen(openWorkbookSync(bytes).properties()))
+    // The dates are instants: fractions of a second are dropped.
+    const copy = openWorkbookSync(withProperties({ created: new Date(Date.UTC(2024, 4, 1, 12, 0, 0, 999)) })).properties()
+    assert.deepEqual(copy, { created: new Date(Date.UTC(2024, 4, 1, 12)), custom: {} })
+
+    // ExcelJS needs cell references to open a workbook.
+    const book = new ExcelJS.Workbook()
+    await book.xlsx.load(withProperties(FULL, { cellReferences: true }))
+    assert.equal(book.title, FULL.title)
+    assert.equal(book.creator, 'Author')
+    assert.equal(book.company, 'Company')
+    assert.equal(book.manager, 'Manager')
+    assert.equal(book.lastModifiedBy, 'Editor')
+    assert.equal(book.created.getTime(), FULL.created.getTime())
+  })
+
+  test('writes no property parts without properties', async () => {
+    const plain = withProperties()
+    assert.deepEqual(withProperties({}), plain)
+    const names = Object.keys((await JSZip.loadAsync(plain)).files)
+    assert.ok(!names.some((n) => n.startsWith('docProps/')), names.join())
+    assert.deepEqual(openWorkbookSync(plain).properties(), { custom: {} })
+    assert.deepEqual(withProperties(FULL), withProperties(FULL), 'the same properties give the same bytes')
+  })
+
+  test('rejects invalid document properties', () => {
+    for (const bad of [
+      { title: 'bell\u0007' },
+      { title: 1 },
+      { created: new Date(Number.NaN) },
+      { created: '2024-05-01' },
+      { custom: { '': 1 } },
+      { custom: { n: Number.POSITIVE_INFINITY } },
+      { custom: { n: [1] } },
+      { custom: { A: 1, a: 2 } },
+      { modified: new Date(Date.UTC(10000, 0, 1)) },
+    ]) {
+      assert.throws(() => new Writer().setProperties(bad), XlsxError, JSON.stringify(bad))
+    }
+  })
+
+  test('reads document properties saved by LibreOffice, Excel and Google Sheets', async () => {
+    const read = async (name) => openWorkbookSync(await readFile(new URL(`../../testdata/reader/${name}.xlsx`, import.meta.url))).properties()
+    const lo = await read('libreoffice-properties')
+    assert.equal(lo.title, 'Quarterly orders')
+    assert.equal(lo.keywords, 'orders export')
+    assert.equal(lo.lastModifiedBy, undefined)
+    assert.ok(lo.application.startsWith('LibreOffice/'))
+    assert.deepEqual(lo.created, new Date(Date.UTC(2026, 2, 14, 9, 26, 53)))
+    assert.deepEqual(lo.custom, { Approved: true, Department: 'Sales', Due: new Date(Date.UTC(2026, 3, 1)), Ratio: 0.25, Revision: 7 })
+    const excel = await read('excel')
+    assert.equal(excel.application, 'Microsoft Macintosh Excel')
+    assert.deepEqual(excel.modified, new Date(Date.UTC(2026, 10, 21, 19, 7, 28)))
+    assert.deepEqual(await read('google-sheets'), { custom: {} })
+  })
+
+  test('rows with properties keep them after collecting', async () => {
+    const writer = new Writer()
+    const sheet = writer.addWorksheet('Groups', { rowOutlineLevels: 1 })
+    sheet.writeRow(['Region', 'Revenue'])
+    sheet.beginRow({ outlineLevel: 1, hidden: true, height: 20.5 })
+    sheet.writeRow(['Store A', 120])
+    sheet.beginRow({ collapsed: true })
+    sheet.writeRow(['Total', 120])
+    sheet.skipRows(1)
+    sheet.writeRow(['after gap'])
+    const bytes = writer.finish()
+
+    const rows = openWorkbookSync(bytes).rows(0, { withProperties: true }).toArray()
+    assert.deepEqual(
+      rows.map((r) => [r.rowNumber, r.values, r.outlineLevel, r.hidden, r.collapsed, r.height]),
+      [
+        [1, ['Region', 'Revenue'], 0, false, false, undefined],
+        [2, ['Store A', 120], 1, true, false, 20.5],
+        [3, ['Total', 120], 0, false, true, undefined],
+        [4, [], 0, false, false, undefined],
+        [5, ['after gap'], 0, false, false, undefined],
+      ],
+    )
+    assert.ok(Object.isFrozen(rows[1]))
+    const skipped = await readRows(bytes, 'Groups', { skipEmpty: true, withProperties: true })
+    assert.deepEqual(skipped.map((r) => r.rowNumber), [1, 2, 3, 5])
+    const streamed = []
+    for await (const row of iterRows(bytes, 0, { withProperties: true })) streamed.push(row.rowNumber)
+    assert.deepEqual(streamed, [1, 2, 3, 4, 5])
+    assert.deepEqual((await readRows(bytes))[1], ['Store A', 120], 'plain rows stay arrays')
+  })
 }
