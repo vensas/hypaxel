@@ -153,6 +153,12 @@ pub(crate) fn parse_custom<S: Read>(xml: &mut XmlReader<S>, props: &mut Document
                         value = convert(&kind, text);
                     }
                 }
+                Event::Empty(child) => {
+                    // A self-closing value such as `<vt:lpwstr/>` is empty.
+                    if value.is_none() {
+                        value = convert(child.name, String::new());
+                    }
+                }
                 Event::End(_) => break,
                 Event::Eof => return Err(xml.malformed("a property element is not closed")),
                 _ => {}
@@ -190,5 +196,72 @@ fn convert(kind: &[u8], text: String) -> Option<CustomValue> {
             None => CustomValue::Text(text),
         }),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn custom(xml: &str) -> Result<Vec<(String, CustomValue)>> {
+        let mut props = DocumentProperties::default();
+        let mut budget = MAX_PROPERTY_BYTES;
+        parse_custom(&mut XmlReader::new(xml.as_bytes(), "docProps/custom.xml"), &mut props, &mut budget)?;
+        Ok(props.custom)
+    }
+
+    #[test]
+    fn reads_every_custom_value_type() {
+        let xml = r#"<Properties xmlns:vt="v">
+            <property name="s"><vt:lpstr>a</vt:lpstr></property>
+            <property name="b"><vt:bstr>b</vt:bstr></property>
+            <property name="empty"><vt:lpwstr/></property>
+            <property name="i"><vt:i4> 42 </vt:i4></property>
+            <property name="u"><vt:ui8>7</vt:ui8></property>
+            <property name="d"><vt:decimal>1.25</vt:decimal></property>
+            <property name="t"><vt:bool>1</vt:bool></property>
+            <property name="f"><vt:bool>false</vt:bool></property>
+            <property name="when"><vt:filetime>2024-05-01T12:00:00Z</vt:filetime></property>
+            <property name="bad date"><vt:date>soon</vt:date></property>
+            <property name="vector"><vt:vector size="1" baseType="lpstr"><vt:lpstr>x</vt:lpstr></vt:vector></property>
+            <property name="blob"><vt:blob>AAAA</vt:blob></property>
+            <property name="nan"><vt:r8>NaN</vt:r8></property>
+            <property name="yes?"><vt:bool>maybe</vt:bool></property>
+            <property><vt:lpwstr>no name</vt:lpwstr></property>
+            <property name="S"><vt:lpwstr>replaces s</vt:lpwstr></property>
+        </Properties>"#;
+        let text = |s: &str| CustomValue::Text(s.into());
+        assert_eq!(
+            custom(xml).unwrap(),
+            [
+                ("s".into(), text("replaces s")),
+                ("b".into(), text("b")),
+                ("empty".into(), text("")),
+                ("i".into(), CustomValue::Number(42.0)),
+                ("u".into(), CustomValue::Number(7.0)),
+                ("d".into(), CustomValue::Number(1.25)),
+                ("t".into(), CustomValue::Bool(true)),
+                ("f".into(), CustomValue::Bool(false)),
+                ("when".into(), CustomValue::Date(PropertyDate::from_ymd_hms(2024, 5, 1, 12, 0, 0).unwrap())),
+                ("bad date".into(), text("soon")),
+            ]
+        );
+    }
+
+    #[test]
+    fn rejects_unclosed_properties_and_bounds_the_count() {
+        assert!(matches!(custom(r#"<Properties><property name="a"><vt:lpwstr>x</vt:lpwstr>"#), Err(Error::Malformed { .. })));
+        let many: String =
+            (0..=MAX_CUSTOM_PROPERTIES).map(|i| format!(r#"<property name="p{i}"><vt:bool>1</vt:bool></property>"#)).collect();
+        assert!(matches!(custom(&format!("<Properties>{many}</Properties>")), Err(Error::LimitExceeded(_))));
+    }
+
+    #[test]
+    fn reads_only_direct_children_of_extended_properties() {
+        let xml =
+            "<Properties><HeadingPairs><Company>nested</Company></HeadingPairs><Company>Example</Company><Manager> </Manager></Properties>";
+        let mut props = DocumentProperties::default();
+        parse_extended(&mut XmlReader::new(xml.as_bytes(), "docProps/app.xml"), &mut props, &mut MAX_PROPERTY_BYTES.clone()).unwrap();
+        assert_eq!((props.company.as_deref(), props.manager), (Some("Example"), None));
     }
 }

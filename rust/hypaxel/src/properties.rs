@@ -110,7 +110,10 @@ impl PropertyDate {
         if at != s.len() {
             return None;
         }
-        // 24:00:00 is not accepted; leap seconds are clamped to :59.
+        // 24:00:00 is not accepted; a leap second (:60) is read as :59.
+        if second > 60 {
+            return None;
+        }
         let local = PropertyDate::from_ymd_hms(year, month, day, hour, minute, second.min(59))?;
         PropertyDate::from_unix_seconds(local.unix_seconds - offset * 60)
     }
@@ -541,7 +544,17 @@ mod tests {
         assert_eq!(PropertyDate::parse(" 2024-05-01 "), PropertyDate::from_ymd_hms(2024, 5, 1, 0, 0, 0));
         assert_eq!(PropertyDate::parse("2024-05"), PropertyDate::from_ymd_hms(2024, 5, 1, 0, 0, 0));
         assert_eq!(PropertyDate::parse("2024"), PropertyDate::from_ymd_hms(2024, 1, 1, 0, 0, 0));
-        for bad in ["", "yesterday", "2024-13-01", "2024-02-30", "2024-05-01T25:00:00Z", "2024-05-01T12:00:00X", "2024-05-01T12:00:00+2"] {
+        assert_eq!(PropertyDate::parse("2016-12-31T23:59:60Z"), PropertyDate::from_ymd_hms(2016, 12, 31, 23, 59, 59));
+        for bad in [
+            "",
+            "yesterday",
+            "2024-05-01T12:00:61Z",
+            "2024-13-01",
+            "2024-02-30",
+            "2024-05-01T25:00:00Z",
+            "2024-05-01T12:00:00X",
+            "2024-05-01T12:00:00+2",
+        ] {
             assert_eq!(PropertyDate::parse(bad), None, "{bad}");
         }
     }
