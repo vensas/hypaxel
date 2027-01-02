@@ -24,7 +24,7 @@ namespace Hypaxel;
 /// {
 ///     foreach (var cell in row.Cells)
 ///     {
-///         Console.WriteLine($"{CellReference.ToA1(row.Number, cell.Column)} = {cell.Value}");
+///         Console.WriteLine($"{CellReference.ToA1(row.Number, cell.Column + 1)} = {cell.Value}");
 ///     }
 /// }
 /// </code>

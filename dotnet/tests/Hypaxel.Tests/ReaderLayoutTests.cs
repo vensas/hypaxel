@@ -14,7 +14,7 @@ public class ReaderLayoutTests
 
     private static XlsxReader Reader(byte[] bytes, XlsxReaderOptions? options = null) => new(new MemoryStream(bytes), options);
 
-    private static string? FirstString(XlsxRow row) => row.TryGetString(1, out var value) ? value : null;
+    private static string? FirstString(XlsxRow row) => row.TryGetString(0, out var value) ? value : null;
 
     private static byte[] SheetWithTables(string sheetXml, params string[] tables)
     {
@@ -712,15 +712,15 @@ public class ReaderLayoutTests
         Assert.Throws<ObjectDisposedException>(() => disposed.GetTables(0));
     }
 
-    private static List<(int Number, int Count, int LastColumn, int Level, bool Hidden, bool Collapsed, double? Height)> RowsOf(byte[] bytes, bool includeEmptyRows)
+    private static List<(int Number, int Count, int Width, int Level, bool Hidden, bool Collapsed, double? Height)> RowsOf(byte[] bytes, bool includeEmptyRows)
     {
         using var reader = new XlsxReader(new MemoryStream(bytes), new XlsxReaderOptions { IncludeEmptyRows = includeEmptyRows });
         using var rows = reader.OpenWorksheet(0);
         var seen = new List<(int, int, int, int, bool, bool, double?)>();
         foreach (var row in rows)
         {
-            Assert.Equal(row.LastColumn, row.GetValues().Length);
-            seen.Add((row.Number, row.Count, row.LastColumn, row.OutlineLevel, row.Hidden, row.Collapsed, row.Height));
+            Assert.Equal(row.Width, row.GetValues().Length);
+            seen.Add((row.Number, row.Count, row.Width, row.OutlineLevel, row.Hidden, row.Collapsed, row.Height));
         }
 
         return seen;
@@ -908,12 +908,12 @@ public class ReaderLayoutTests
         Assert.Equal(1002, count);
         Assert.Equal(
             [
-                (1, ExcelValue.FromString("Total")),
-                (5, ExcelValue.FromNumber(21.085)),
-                (6, ExcelValue.FromNumber(33.736)),
-                (8, ExcelValue.FromNumber(99696)),
-                (10, ExcelValue.FromNumber(34500)),
-                (11, ExcelValue.FromNumber(1000)),
+                (0, ExcelValue.FromString("Total")),
+                (4, ExcelValue.FromNumber(21.085)),
+                (5, ExcelValue.FromNumber(33.736)),
+                (7, ExcelValue.FromNumber(99696)),
+                (9, ExcelValue.FromNumber(34500)),
+                (10, ExcelValue.FromNumber(1000)),
             ],
             totals);
     }
@@ -957,7 +957,7 @@ public class ReaderLayoutTests
             Assert.Equal(row.Number == 1 ? null : 15.75, row.Height);
             if (row.Number == 2)
             {
-                Assert.Equal(ExcelValue.FromNumber(250), row[7]);
+                Assert.Equal(ExcelValue.FromNumber(250), row[6]);
             }
 
             if (row.Number == 903)
@@ -969,12 +969,12 @@ public class ReaderLayoutTests
         Assert.Equal(903, count);
         Assert.Equal(
             [
-                (1, ExcelValue.FromString("Total")),
-                (5, ExcelValue.FromNumber(21.20421754)),
-                (6, ExcelValue.FromNumber(33.92674806)),
-                (8, ExcelValue.FromNumber(90058)),
-                (10, ExcelValue.FromNumber(31060)),
-                (11, ExcelValue.FromNumber(901)),
+                (0, ExcelValue.FromString("Total")),
+                (4, ExcelValue.FromNumber(21.20421754)),
+                (5, ExcelValue.FromNumber(33.92674806)),
+                (7, ExcelValue.FromNumber(90058)),
+                (9, ExcelValue.FromNumber(31060)),
+                (10, ExcelValue.FromNumber(901)),
             ],
             totals);
     }

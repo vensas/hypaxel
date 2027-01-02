@@ -11,7 +11,8 @@ namespace Hypaxel;
 /// (<see cref="GetValue"/>, <see cref="GetValues()"/>) to keep them.
 /// </summary>
 /// <remarks>
-/// Columns are 1-based (A = 1). Shared strings, numbers, booleans and dates are returned without
+/// Columns are addressed by 0-based column index (A = 0), so <c>row[i]</c>, <see cref="GetValues()"/><c>[i]</c>
+/// and <see cref="XlsxCell.Column"/> agree; <see cref="Number"/> stays the 1-based Excel row. Shared strings, numbers, booleans and dates are returned without
 /// allocating; inline strings and error texts allocate a string when converted to <see cref="string"/>
 /// or <see cref="ExcelValue"/>. <see cref="TryGetText"/> reads any text without allocating.
 /// </remarks>
@@ -45,25 +46,28 @@ public sealed class XlsxRow
     /// <summary>Number of cells with a value.</summary>
     public int Count { get; private set; }
 
-    /// <summary>1-based column of the last cell with a value.</summary>
-    public int LastColumn => Count == 0 ? 0 : _cells[Count - 1].Column;
+    /// <summary>
+    /// Number of columns up to and including the last cell with a value (the last cell's 0-based column index
+    /// plus one), or 0 for a row without values. <see cref="GetValues()"/> returns this many entries.
+    /// </summary>
+    public int Width => Count == 0 ? 0 : _cells[Count - 1].Column;
 
     internal CharBuffer Text { get; } = new(1024);
 
-    /// <summary>The value in a 1-based column; <see cref="ExcelValue.Empty"/> if there is none.</summary>
+    /// <summary>The value at a 0-based column index (A = 0); <see cref="ExcelValue.Empty"/> if there is none.</summary>
     public ExcelValue this[int column] => GetValue(column);
 
     /// <summary>The cells that have a value, in column order.</summary>
     public CellCollection Cells => new(this);
 
-    /// <summary>The value in a 1-based column; <see cref="ExcelValue.Empty"/> if there is none.</summary>
+    /// <summary>The value at a 0-based column index (A = 0); <see cref="ExcelValue.Empty"/> if there is none.</summary>
     public ExcelValue GetValue(int column)
     {
         var i = IndexOf(column);
         return i < 0 ? default : Materialize(i);
     }
 
-    /// <summary>The text of a string cell. Shared strings are returned without allocating.</summary>
+    /// <summary>The text of a string cell at a 0-based column index (A = 0). Shared strings are returned without allocating.</summary>
     public bool TryGetString(int column, out string value)
     {
         var i = IndexOf(column);
@@ -88,8 +92,8 @@ public sealed class XlsxRow
     }
 
     /// <summary>
-    /// The text of a string cell without allocating. The span is only valid until the reader advances to the
-    /// next row.
+    /// The text of a string cell at a 0-based column index (A = 0), without allocating. The span is only valid
+    /// until the reader advances to the next row.
     /// </summary>
     public bool TryGetText(int column, out ReadOnlySpan<char> text)
     {
@@ -114,7 +118,7 @@ public sealed class XlsxRow
         return false;
     }
 
-    /// <summary>The number of a numeric cell; for date and time cells, the serial number.</summary>
+    /// <summary>The number of a numeric cell at a 0-based column index (A = 0); for date and time cells, the serial number.</summary>
     public bool TryGetDouble(int column, out double value)
     {
         var i = IndexOf(column);
@@ -128,7 +132,7 @@ public sealed class XlsxRow
         return false;
     }
 
-    /// <summary>The value of a boolean cell.</summary>
+    /// <summary>The value of a boolean cell at a 0-based column index (A = 0).</summary>
     public bool TryGetBoolean(int column, out bool value)
     {
         var i = IndexOf(column);
@@ -143,8 +147,8 @@ public sealed class XlsxRow
     }
 
     /// <summary>
-    /// A date, time or duration cell as a <see cref="DateTime"/>. False for other cells and for serials that
-    /// are not a representable date.
+    /// A date, time or duration cell at a 0-based column index (A = 0) as a <see cref="DateTime"/>. False for
+    /// other cells and for serials that are not a representable date.
     /// </summary>
     public bool TryGetDateTime(int column, out DateTime value)
     {
@@ -158,7 +162,7 @@ public sealed class XlsxRow
         return false;
     }
 
-    /// <summary>The kind of value in a 1-based column, without materializing it.</summary>
+    /// <summary>The kind of value at a 0-based column index (A = 0), without materializing it.</summary>
     public ExcelValueKind GetKind(int column)
     {
         var i = IndexOf(column);
@@ -172,17 +176,21 @@ public sealed class XlsxRow
         };
     }
 
-    /// <summary>The values of columns 1 to <see cref="LastColumn"/>, with <see cref="ExcelValue.Empty"/> for gaps.</summary>
+    /// <summary>
+    /// The values of column indexes 0 to <see cref="Width"/> - 1 (entry <c>i</c> is column index <c>i</c>), with
+    /// <see cref="ExcelValue.Empty"/> for gaps.
+    /// </summary>
     public ExcelValue[] GetValues()
     {
-        var values = new ExcelValue[LastColumn];
+        var values = new ExcelValue[Width];
         GetValues(values);
         return values;
     }
 
     /// <summary>
-    /// Fills <paramref name="destination"/> with the values of columns 1 to <c>destination.Length</c>, using
-    /// <see cref="ExcelValue.Empty"/> for gaps. Reuse one array for every row to avoid allocating it.
+    /// Fills <paramref name="destination"/> with the values of column indexes 0 to <c>destination.Length - 1</c>
+    /// (entry <c>i</c> is column index <c>i</c>), using <see cref="ExcelValue.Empty"/> for gaps. Reuse one array
+    /// for every row to avoid allocating it.
     /// </summary>
     public void GetValues(Span<ExcelValue> destination)
     {
@@ -206,7 +214,7 @@ public sealed class XlsxRow
         text.Append(Number).Append(':');
         foreach (var cell in Cells)
         {
-            text.Append(' ').Append(CellReference.ToA1(Number, cell.Column)).Append('=').Append(cell.Value.ToString());
+            text.Append(' ').Append(CellReference.ToA1(Number, cell.Column + 1)).Append('=').Append(cell.Value.ToString());
         }
 
         return text.ToString();
@@ -259,13 +267,19 @@ public sealed class XlsxRow
         Count = write;
     }
 
-    private int IndexOf(int column)
+    /// <summary>The position in <c>_cells</c> of a 0-based column index, or -1 if the row has no value there.</summary>
+    private int IndexOf(int index)
     {
-        // Dense rows (no gaps before the column) need no search.
-        var guess = column - 1;
-        if ((uint)guess < (uint)Count && _cells[guess].Column == column)
+        if ((uint)index >= CellReference.MaxColumns)
         {
-            return guess;
+            return -1;
+        }
+
+        // Cells store 1-based columns. Dense rows (no gaps before the column) need no search.
+        var column = index + 1;
+        if ((uint)index < (uint)Count && _cells[index].Column == column)
+        {
+            return index;
         }
 
         int low = 0, high = Count - 1;
@@ -365,12 +379,12 @@ public sealed class XlsxRow
     private XlsxCell CellAt(int index)
     {
         ref readonly var cell = ref _cells[index];
-        return new XlsxCell(cell.Column, Materialize(index), cell.Type == RawType.Shared ? cell.Start : -1);
+        return new XlsxCell(cell.Column - 1, Materialize(index), cell.Type == RawType.Shared ? cell.Start : -1);
     }
 }
 
 /// <summary>A cell with a value.</summary>
-/// <param name="Column">1-based column (A = 1).</param>
+/// <param name="Column">0-based column index (A = 0), as <see cref="XlsxRow.GetValue"/> takes it.</param>
 /// <param name="Value">The value.</param>
 /// <param name="SharedStringIndex">
 /// For text from the shared string table, its index in that table, otherwise -1. Equal indices mean equal
