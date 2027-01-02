@@ -4,6 +4,7 @@ use crate::cell::{IntoCell, IntoRow};
 use crate::engine::CellWriter;
 use crate::error::Result;
 use crate::options::{Options, RowOptions, SheetOptions};
+use crate::properties::DocumentProperties;
 use crate::style::{Style, StyleId};
 use crate::table::Table;
 
@@ -45,6 +46,17 @@ impl<W> XlsxWriter<W> {
 
     pub fn with_options(out: W, options: Options) -> Self {
         XlsxWriter { cells: CellWriter::new(options), out }
+    }
+
+    /// Sets the document properties (title, author, company, custom properties and so on) that
+    /// [`finish`](Self::finish) writes. Can be called at any time before then; a later call
+    /// replaces the earlier one. Without properties no properties parts are written.
+    ///
+    /// Fails with [`Error::InvalidArgument`](crate::Error::InvalidArgument) if text holds a control
+    /// character XML cannot store, a custom property name is empty, longer than 255 characters or
+    /// repeated (ignoring case), or a custom number is not finite.
+    pub fn set_properties(&mut self, properties: &DocumentProperties) -> Result<()> {
+        self.cells.set_properties(properties)
     }
 
     /// Registers a cell format. Identical styles share a handle.

@@ -88,7 +88,15 @@ pub(crate) fn workbook_rels(x: &mut Vec<u8>, sheet_count: usize, shared_strings:
     x.extend_from_slice(b"</Relationships>");
 }
 
-pub(crate) fn content_types(x: &mut Vec<u8>, sheet_count: usize, table_count: u32, shared_strings: bool) {
+/// Which document property parts the package has: core, extended, custom.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct PropertyParts {
+    pub core: bool,
+    pub extended: bool,
+    pub custom: bool,
+}
+
+pub(crate) fn content_types(x: &mut Vec<u8>, sheet_count: usize, table_count: u32, shared_strings: bool, props: PropertyParts) {
     x.extend_from_slice(xml::DECLARATION);
     x.extend_from_slice(b"<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">");
     x.extend_from_slice(b"<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>");
@@ -110,6 +118,17 @@ pub(crate) fn content_types(x: &mut Vec<u8>, sheet_count: usize, table_count: u3
     if shared_strings {
         x.extend_from_slice(b"<Override PartName=\"/xl/sharedStrings.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml\"/>");
     }
+    if props.core {
+        x.extend_from_slice(
+            b"<Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/>",
+        );
+    }
+    if props.extended {
+        x.extend_from_slice(b"<Override PartName=\"/docProps/app.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.extended-properties+xml\"/>");
+    }
+    if props.custom {
+        x.extend_from_slice(b"<Override PartName=\"/docProps/custom.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.custom-properties+xml\"/>");
+    }
     x.extend_from_slice(b"</Types>");
 }
 
@@ -128,7 +147,26 @@ pub(crate) fn sheet_rels(x: &mut Vec<u8>, tables: &[TableMeta]) {
     x.extend_from_slice(b"</Relationships>");
 }
 
-pub(crate) fn root_rels(x: &mut Vec<u8>) {
+pub(crate) fn root_rels(x: &mut Vec<u8>, props: PropertyParts) {
     x.extend_from_slice(xml::DECLARATION);
-    x.extend_from_slice(b"<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>");
+    x.extend_from_slice(b"<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/>");
+    let mut id = 1;
+    let parts: [(bool, &[u8], &[u8]); 3] = [
+        (props.core, b"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties", b"docProps/core.xml"),
+        (props.extended, b"http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties", b"docProps/app.xml"),
+        (props.custom, b"http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties", b"docProps/custom.xml"),
+    ];
+    for (present, kind, target) in parts {
+        if present {
+            id += 1;
+            x.extend_from_slice(b"<Relationship Id=\"rId");
+            xml::push_int(x, id);
+            x.extend_from_slice(b"\" Type=\"");
+            x.extend_from_slice(kind);
+            x.extend_from_slice(b"\" Target=\"");
+            x.extend_from_slice(target);
+            x.extend_from_slice(b"\"/>");
+        }
+    }
+    x.extend_from_slice(b"</Relationships>");
 }

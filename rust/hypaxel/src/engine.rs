@@ -92,6 +92,7 @@ pub struct CellWriter {
     tables: Vec<TableMeta>,
     table_names: Vec<String>,
     table_count: u32,
+    properties: Option<Box<crate::properties::DocumentProperties>>,
 }
 
 impl CellWriter {
@@ -121,6 +122,7 @@ impl CellWriter {
             tables: Vec::new(),
             table_names: Vec::new(),
             table_count: 0,
+            properties: None,
         }
     }
 
@@ -368,6 +370,13 @@ impl CellWriter {
         }
     }
 
+    /// Sets the document properties written when the workbook is finished.
+    pub(crate) fn set_properties(&mut self, properties: &crate::properties::DocumentProperties) -> Result<()> {
+        properties.validate()?;
+        self.properties = (!properties.is_empty()).then(|| Box::new(properties.clone()));
+        Ok(())
+    }
+
     pub(crate) fn has_open_sheet(&self) -> bool {
         self.sheet_open
     }
@@ -406,8 +415,21 @@ impl CellWriter {
         self.write_part("xl/styles.xml", |w, x| w.styles.write_xml(x));
         self.write_part("xl/workbook.xml", |w, x| crate::parts::workbook(x, &w.sheets, w.uses_formulas, w.opts.date_1904));
         self.write_part("xl/_rels/workbook.xml.rels", |w, x| crate::parts::workbook_rels(x, w.sheets.len(), shared));
-        self.write_part("[Content_Types].xml", |w, x| crate::parts::content_types(x, w.sheets.len(), w.table_count, shared));
-        self.write_part("_rels/.rels", |_, x| crate::parts::root_rels(x));
+        let props = match self.properties.as_deref() {
+            Some(p) => crate::parts::PropertyParts { core: p.has_core(), extended: p.has_extended(), custom: !p.custom.is_empty() },
+            None => crate::parts::PropertyParts::default(),
+        };
+        if props.core {
+            self.write_part("docProps/core.xml", |w, x| w.properties.as_deref().unwrap().write_core(x));
+        }
+        if props.extended {
+            self.write_part("docProps/app.xml", |w, x| w.properties.as_deref().unwrap().write_extended(x));
+        }
+        if props.custom {
+            self.write_part("docProps/custom.xml", |w, x| w.properties.as_deref().unwrap().write_custom(x));
+        }
+        self.write_part("[Content_Types].xml", |w, x| crate::parts::content_types(x, w.sheets.len(), w.table_count, shared, props));
+        self.write_part("_rels/.rels", |_, x| crate::parts::root_rels(x, props));
         self.zip.finish();
         Ok(())
     }
