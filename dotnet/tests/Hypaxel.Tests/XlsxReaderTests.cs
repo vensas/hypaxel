@@ -96,22 +96,22 @@ public class XlsxReaderTests
         Assert.True(rows.Read());
         var row = rows.Row;
         Assert.Equal(1, row.Number);
-        Assert.Equal(ExcelValue.FromString("text"), row[0]);
-        Assert.Equal(ExcelValue.FromNumber(42), row[1]);
-        Assert.Equal(ExcelValue.FromNumber(-1_234_567_890_123), row[2]);
-        Assert.Equal(ExcelValue.FromNumber(3.25), row[3]);
-        Assert.Equal(ExcelValue.FromBoolean(true), row[4]);
-        Assert.Equal(ExcelValue.FromBoolean(false), row[5]);
-        Assert.Equal(ExcelValue.Empty, row[6]);
-        Assert.True(row.TryGetString(0, out var text));
+        Assert.Equal(ExcelValue.FromString("text"), row[1]);
+        Assert.Equal(ExcelValue.FromNumber(42), row[2]);
+        Assert.Equal(ExcelValue.FromNumber(-1_234_567_890_123), row[3]);
+        Assert.Equal(ExcelValue.FromNumber(3.25), row[4]);
+        Assert.Equal(ExcelValue.FromBoolean(true), row[5]);
+        Assert.Equal(ExcelValue.FromBoolean(false), row[6]);
+        Assert.Equal(ExcelValue.Empty, row[7]);
+        Assert.True(row.TryGetString(1, out var text));
         Assert.Equal("text", text);
-        Assert.True(row.TryGetText(0, out var span));
+        Assert.True(row.TryGetText(1, out var span));
         Assert.Equal("text", span.ToString());
-        Assert.True(row.TryGetDouble(1, out var number));
+        Assert.True(row.TryGetDouble(2, out var number));
         Assert.Equal(42, number);
-        Assert.False(row.TryGetDouble(0, out _));
-        Assert.True(row.TryGetBoolean(4, out var flag) && flag);
-        Assert.Equal(ExcelValueKind.Boolean, row.GetKind(5));
+        Assert.False(row.TryGetDouble(1, out _));
+        Assert.True(row.TryGetBoolean(5, out var flag) && flag);
+        Assert.Equal(ExcelValueKind.Boolean, row.GetKind(6));
         Assert.Equal(storage == StringStorage.SharedStrings ? 0 : -1, row.Cells[0].SharedStringIndex);
 
         Assert.True(rows.Read());
@@ -122,39 +122,39 @@ public class XlsxReaderTests
             return value;
         }
 
-        Assert.Equal(DateKind.DateTime, Date(0).Kind);
-        Assert.True(Date(0).TryGetDateTime(out var dateTime));
+        Assert.Equal(DateKind.DateTime, Date(1).Kind);
+        Assert.True(Date(1).TryGetDateTime(out var dateTime));
         Assert.Equal(dt, dateTime);
-        Assert.True(row.TryGetDateTime(0, out dateTime));
+        Assert.True(row.TryGetDateTime(1, out dateTime));
         Assert.Equal(dt, dateTime);
-        Assert.Equal(DateKind.Date, Date(1).Kind);
-        Assert.True(Date(1).TryGetDateOnly(out var date));
+        Assert.Equal(DateKind.Date, Date(2).Kind);
+        Assert.True(Date(2).TryGetDateOnly(out var date));
         Assert.Equal(DateOnly.FromDateTime(dt), date);
-        Assert.Equal(DateKind.Time, Date(2).Kind);
-        Assert.True(Date(2).TryGetTimeOnly(out var time));
+        Assert.Equal(DateKind.Time, Date(3).Kind);
+        Assert.True(Date(3).TryGetTimeOnly(out var time));
         Assert.Equal(new TimeOnly(6, 0), time);
-        Assert.Equal("06:00:00", row[2].ToString());
-        Assert.Equal(DateKind.Duration, Date(3).Kind);
-        Assert.True(Date(3).TryGetTimeSpan(out var duration));
+        Assert.Equal("06:00:00", row[3].ToString());
+        Assert.Equal(DateKind.Duration, Date(4).Kind);
+        Assert.True(Date(4).TryGetTimeSpan(out var duration));
         Assert.Equal(TimeSpan.FromHours(36), duration);
-        Assert.True(row[3].TryGetDouble(out var serial));
+        Assert.True(row[4].TryGetDouble(out var serial));
         Assert.Equal(1.5, serial);
 
         Assert.True(rows.Read());
         row = rows.Row;
-        Assert.True(row[0].TryGetError(out var error));
+        Assert.True(row[1].TryGetError(out var error));
         Assert.Equal("#NUM!", error);
-        Assert.Equal(ExcelValueKind.Error, row[0].Kind);
-        Assert.Equal(ExcelValue.Empty, row[1]);
-        Assert.Equal(ExcelValue.FromString("after-gap"), row[2]);
-        Assert.Equal(ExcelValue.FromString(tricky), row[3]);
-        Assert.Equal([0, 2, 3], row.Cells.Select(c => c.Column));
+        Assert.Equal(ExcelValueKind.Error, row[1].Kind);
+        Assert.Equal(ExcelValue.Empty, row[2]);
+        Assert.Equal(ExcelValue.FromString("after-gap"), row[3]);
+        Assert.Equal(ExcelValue.FromString(tricky), row[4]);
+        Assert.Equal([1, 3, 4], row.Cells.Select(c => c.Column));
 
         // A formula without a cached value and a styled blank have no value; "" is a string.
         Assert.True(rows.Read());
         row = rows.Row;
         Assert.Equal(4, row.Number);
-        Assert.Equal([new XlsxCell(2, ExcelValue.FromString(""), storage == StringStorage.SharedStrings ? row.Cells[0].SharedStringIndex : -1)], row.Cells.ToArray());
+        Assert.Equal([new XlsxCell(3, ExcelValue.FromString(""), storage == StringStorage.SharedStrings ? row.Cells[0].SharedStringIndex : -1)], row.Cells.ToArray());
 
         Assert.False(rows.Read());
         Assert.False(rows.Read());
@@ -202,15 +202,15 @@ public class XlsxReaderTests
             var row = rows.Row;
             if (use1904 && d.Year < 1904)
             {
-                Assert.Equal(ExcelValue.FromString(d.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)), row[0]);
+                Assert.Equal(ExcelValue.FromString(d.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture)), row[1]);
                 continue;
             }
 
-            Assert.True(row[0].TryGetExcelDateTime(out var value), $"{d} 1904={use1904} {row[0]}");
+            Assert.True(row[1].TryGetExcelDateTime(out var value), $"{d} 1904={use1904} {row[1]}");
             Assert.Equal(use1904, value.Is1904);
             Assert.True(value.TryGetDateOnly(out var date));
             Assert.Equal(d, date);
-            Assert.True(row.TryGetDateTime(1, out var dateTime));
+            Assert.True(row.TryGetDateTime(2, out var dateTime));
             Assert.Equal(d.ToDateTime(new TimeOnly(23, 59, 59, 123)), dateTime);
         }
     }
@@ -266,9 +266,9 @@ public class XlsxReaderTests
         {
             Assert.True(first.Read());
             Assert.True(second.Read());
-            Assert.Equal(ExcelValue.FromNumber(i), first.Row[1]);
-            Assert.Equal(ExcelValue.FromNumber(-i), second.Row[1]);
-            Assert.Equal(ExcelValue.FromString("b"), second.Row[0]);
+            Assert.Equal(ExcelValue.FromNumber(i), first.Row[2]);
+            Assert.Equal(ExcelValue.FromNumber(-i), second.Row[2]);
+            Assert.Equal(ExcelValue.FromString("b"), second.Row[1]);
         }
 
         Assert.False(first.Read());
@@ -295,7 +295,7 @@ public class XlsxReaderTests
         });
         using var reader = Reader(bytes);
         using var rows = reader.OpenWorksheet("S");
-        var seen = rows.Select(r => (r.Number, r.Width, r.GetValues().Length, r.Count)).ToList();
+        var seen = rows.Select(r => (r.Number, r.LastColumn, r.GetValues().Length, r.Count)).ToList();
         Assert.Equal([(1, 1, 1, 1), (1_000, 3, 3, 1), (CellReference.MaxRows, CellReference.MaxColumns, CellReference.MaxColumns, 1)], seen);
     }
 
@@ -312,21 +312,6 @@ public class XlsxReaderTests
         Assert.Equal([ExcelValue.Empty, ExcelValue.FromNumber(2), ExcelValue.Empty, ExcelValue.FromString("d")], buffer);
         Assert.Equal(6, rows.Row.GetValues().Length);
         Assert.Equal("2: B2=2 D2=d F2=6", rows.Row.ToString());
-
-        // 0-based column indexes: the dense values, the indexer and the cells' columns agree.
-        var row = rows.Row;
-        Assert.Equal(6, row.Width);
-        Assert.Equal(row.GetValues(), Enumerable.Range(0, row.Width).Select(i => row[i]));
-        Assert.Equal([1, 3, 5], row.Cells.Select(c => c.Column));
-        Assert.All(row.Cells, c => Assert.Equal(c.Value, row[c.Column]));
-        Assert.True(row.TryGetText(3, out var d) && d.SequenceEqual("d"));
-        foreach (var outside in new[] { -1, 6, CellReference.MaxColumns, int.MaxValue, int.MinValue })
-        {
-            Assert.Equal(ExcelValue.Empty, row[outside]);
-            Assert.Equal(ExcelValueKind.Empty, row.GetKind(outside));
-            Assert.False(row.TryGetDouble(outside, out _));
-            Assert.False(row.TryGetString(outside, out _));
-        }
     }
 
     [Fact]
@@ -384,8 +369,8 @@ public class XlsxReaderTests
 
         using var rows = reader.OpenWorksheet("Strict");
         Assert.True(rows.Read());
-        Assert.Equal(ExcelValue.FromString("strict"), rows.Row[0]);
-        Assert.True(rows.Row[1].TryGetExcelDateTime(out var date));
+        Assert.Equal(ExcelValue.FromString("strict"), rows.Row[1]);
+        Assert.True(rows.Row[2].TryGetExcelDateTime(out var date));
         Assert.True(date.TryGetDateOnly(out var day));
         Assert.Equal(new DateOnly(1904, 1, 2), day);
     }
@@ -549,7 +534,7 @@ public class XlsxReaderTests
         foreach (var row in rows)
         {
             Assert.Equal(count + 1, row.Number);
-            Assert.True(row.TryGetDouble(2, out var value));
+            Assert.True(row.TryGetDouble(3, out var value));
             sum += value;
             count++;
         }

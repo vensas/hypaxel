@@ -371,7 +371,7 @@ public class DocumentPropertiesTests
         AssertSame(Full(), reader.GetProperties());
         using var rows = reader.OpenWorksheet(0);
         Assert.True(rows.Read());
-        Assert.Equal(ExcelValue.FromString("a"), rows.Row[0]);
+        Assert.Equal(ExcelValue.FromString("a"), rows.Row[1]);
         AssertSame(Full(), reader.GetProperties());
     }
 

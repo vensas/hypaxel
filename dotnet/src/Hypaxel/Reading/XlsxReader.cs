@@ -19,7 +19,7 @@ namespace Hypaxel;
 /// while (rows.Read())
 /// {
 ///     var row = rows.Row;                             // reused for every row
-///     if (row.TryGetString(0, out var customer) &amp;&amp; row.TryGetDouble(2, out var amount))   // 0-based column indexes (A = 0)
+///     if (row.TryGetString(1, out var customer) &amp;&amp; row.TryGetDouble(3, out var amount))
 ///     {
 ///         Console.WriteLine($"{row.Number}: {customer} {amount}");
 ///     }

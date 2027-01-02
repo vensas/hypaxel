@@ -248,15 +248,15 @@ using var rows = reader.OpenWorksheet("Orders");        // or OpenWorksheet(0)
 while (rows.Read())
 {
     var row = rows.Row;                                 // reused for every row; Number is the 1-based Excel row
-    if (row.TryGetString(0, out var customer)           // by 0-based column index: A = 0
-        && row.TryGetDouble(2, out var amount)
-        && row.TryGetDateTime(3, out var placed))
+    if (row.TryGetString(1, out var customer)           // by 1-based column
+        && row.TryGetDouble(3, out var amount)
+        && row.TryGetDateTime(4, out var placed))
     {
         Console.WriteLine($"{row.Number}: {customer} {amount} {placed:yyyy-MM-dd}");
     }
 
-    foreach (var cell in row.Cells)                     // only cells with a value, in column order;
-    {                                                   // cell.Column is the 0-based index, so row[cell.Column] works
+    foreach (var cell in row.Cells)                     // only cells with a value, in column order
+    {
         switch (cell.Value.Kind)
         {
             case ExcelValueKind.String: /* cell.Value.TryGetString(...) */ break;
@@ -264,20 +264,13 @@ while (rows.Read())
         }
     }
 
-    ExcelValue[] dense = row.GetValues();               // row.Width entries, dense[i] == row[i], ExcelValue.Empty for gaps
+    ExcelValue[] dense = row.GetValues();               // columns 1..LastColumn, ExcelValue.Empty for gaps
 }
 
 // WorksheetReader is also an IEnumerable<XlsxRow>:
 foreach (var row in reader.OpenWorksheet(1)) { /* ... */ }
 ```
 
-- **Columns:** the row accessors (`row[i]`, `GetValue`, `GetKind`, `TryGetString`, `TryGetText`,
-  `TryGetDouble`, `TryGetBoolean`, `TryGetDateTime`) take a 0-based column index (A = 0), the same
-  index as `GetValues()[i]` and `XlsxCell.Column`. An index outside the row reads as empty.
-  `row.Width` is the number of columns up to and including the last cell with a value (0 for an empty
-  row), and `GetValues()` returns that many entries. Row numbers (`row.Number`), merged ranges, tables,
-  column widths and all writer APIs stay 1-based, as Excel shows them. Before 0.6.0, the row accessors
-  and `XlsxCell.Column` were 1-based and `Width` was called `LastColumn`.
 - **Values:** `ExcelValue` is a small `readonly struct` with a `Kind` (`Empty`, `String`, `Number`,
   `Boolean`, `DateTime`, `Error`) and `TryGetString` / `TryGetDouble` / `TryGetBoolean` /
   `TryGetDateTime` / `TryGetExcelDateTime` / `TryGetError`. Numbers whose built-in or custom number

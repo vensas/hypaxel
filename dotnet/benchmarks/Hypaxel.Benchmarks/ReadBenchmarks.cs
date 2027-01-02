@@ -73,7 +73,7 @@ public static class ReadCases
         while (rows.Read())
         {
             var row = rows.Row;
-            for (var column = 0; column < row.Width; column++)
+            for (var column = 1; column <= row.LastColumn; column++)
             {
                 var value = row.GetValue(column);
                 if (value.TryGetString(out var text))
@@ -111,7 +111,7 @@ public static class ReadCases
         while (rows.Read())
         {
             var row = rows.Row;
-            for (var column = 0; column < row.Width; column++)
+            for (var column = 1; column <= row.LastColumn; column++)
             {
                 if (row.TryGetText(column, out var text))
                 {
