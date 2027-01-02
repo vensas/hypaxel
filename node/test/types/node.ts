@@ -24,3 +24,5 @@ void first
 void number
 void collected
 void values
+const third: hypaxel.ReadValue = withProps.toArray()[0]!.get(3)
+void third

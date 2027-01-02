@@ -89,6 +89,11 @@ export type RowsWithPropertiesOptions = RowsOptions & { withProperties: true }
 export interface ReadRow {
   /** The cell values: element `i` is the value in column `i + 1`. */
   readonly values: ReadValue[]
+  /**
+   * The value in a 1-based column (1 = A), as the Rust, .NET, Go and Java readers take it, or
+   * `null` if the cell is empty or the column is below 1 or beyond the last value.
+   */
+  get(column: number): ReadValue
   /** 1-based row number. */
   readonly rowNumber: number
   /** Outline (grouping) level, 0–7. */
@@ -165,6 +170,13 @@ export class SheetLayout {
   columnVisible(column: number): boolean {
     return this.columnWidths.find((c) => c.firstColumn <= column && column <= c.lastColumn)?.visible ?? true
   }
+}
+
+/** Shared by every {@link ReadRow}, so a row carries its data and no per-row functions. */
+const readRowPrototype = {
+  get(this: { values: ReadValue[] }, column: number): ReadValue {
+    return Number.isInteger(column) && column >= 1 ? (this.values[column - 1] ?? null) : null
+  },
 }
 
 /** A sheet's rows as records, keyed by the header row. */
@@ -360,14 +372,14 @@ export class SheetRows<T = ReadValue[]> implements IterableIterator<T>, AsyncIte
   #wrap(values: ReadValue[]): T {
     if (!this.#withProperties) return values as T
     const props = this.#props
-    return Object.freeze({
+    return Object.freeze(Object.assign(Object.create(readRowPrototype) as object, {
       values,
       rowNumber: this.#emitted,
       outlineLevel: props & PROP_LEVEL,
       hidden: (props & PROP_HIDDEN) !== 0,
       collapsed: (props & PROP_COLLAPSED) !== 0,
       height: this.#height,
-    }) as T
+    })) as T
   }
 
   #idle(): void {

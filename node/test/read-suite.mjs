@@ -940,6 +940,10 @@ export function defineReadSuite(label, api) {
       ],
     )
     assert.ok(Object.isFrozen(rows[1]))
+    assert.deepEqual([rows[1].get(1), rows[1].get(2)], ['Store A', 120], 'get() takes 1-based columns')
+    assert.deepEqual([0, -1, 1.5, 3, 16384, NaN].map((c) => rows[1].get(c)), [null, null, null, null, null, null])
+    assert.equal(rows[3].get(1), null)
+    assert.deepEqual(Object.keys(rows[1]), ['values', 'rowNumber', 'outlineLevel', 'hidden', 'collapsed', 'height'])
     const skipped = await readRows(bytes, 'Groups', { skipEmpty: true, withProperties: true })
     assert.deepEqual(skipped.map((r) => r.rowNumber), [1, 2, 3, 5])
     const streamed = []

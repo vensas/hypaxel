@@ -217,12 +217,15 @@ for await (const row of workbook.rows('Orders', { skipEmpty: true })) {
   ```
 - **Rows with their properties:** pass `withProperties: true` to `readRows`, `iterRows` or
   `workbook.rows()` to get each row as a frozen `ReadRow`, `{ values, rowNumber, outlineLevel,
-  hidden, collapsed, height }`, so the properties survive `toArray()` and `readRows`. Plain rows
-  stay arrays and read as fast as before.
+  hidden, collapsed, height }`, so the properties survive `toArray()` and `readRows`.
+  `row.get(column)` reads a value by 1-based column (`row.get(3)` is column C, `null` if empty or
+  out of range), as the Rust, .NET, Go and Java readers do; in `values`, element `i` is column
+  `i + 1`. Plain rows stay arrays and read as fast as before.
 
   ```ts
   const rows = await readRows('orders.xlsx', 'Orders', { withProperties: true })
   const hidden = rows.filter((r) => r.hidden).map((r) => r.rowNumber)
+  const amounts = rows.map((r) => r.get(3))                // column C
   ```
 - **Document properties:** `workbook.properties()` returns the workbook's `DocumentProperties`
   (see [Document properties](#document-properties)): the fields the file sets, with dates as
