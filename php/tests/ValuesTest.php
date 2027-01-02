@@ -176,7 +176,7 @@ final class ValuesTest extends XlsxTestCase
             self::fail('An array in a cell must be rejected.');
         } catch (UnsupportedValueException $e) {
             self::assertStringContainsString('array', $e->getMessage());
-            self::assertStringContainsString('row 1, column 2', $e->getMessage());
+            self::assertStringContainsString('to cell B1:', $e->getMessage());
         }
 
         try {
@@ -246,17 +246,18 @@ final class ValuesTest extends XlsxTestCase
         $bytes = $this->build(static function (Writer $writer): void {
             $bold = $writer->addStyle(Style::create()->bold());
             $sheet = $writer->addWorksheet('Cells');
-            self::assertSame(0, $sheet->row());
+            self::assertSame(0, $sheet->rowCount());
+            self::assertSame(0, $sheet->columnCount());
             $sheet->write('a')->write(1, $bold)->skipCells(2)->write(2.5);
-            self::assertSame(1, $sheet->row());
-            self::assertSame(5, $sheet->column());
+            self::assertSame(1, $sheet->rowCount());
+            self::assertSame(5, $sheet->columnCount());
             $sheet->endRow();
-            self::assertSame(0, $sheet->column());
+            self::assertSame(0, $sheet->columnCount());
             $sheet->endRow();
             $sheet->write(null)->write('b2')->endRow();
             $sheet->skipRows(2);
             $sheet->writeRow(['after']);
-            $sheet->beginRowAt(10)->write('ten');
+            $sheet->beginRowAt(9)->write('ten');
             $sheet->writeRow(['eleven']);
         });
         $sheet = $this->loadSheet($bytes);

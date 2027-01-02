@@ -79,7 +79,7 @@ final class TableWriter
     {
         $sheet = $this->sheet ?? $this->start(null);
         if ($this->headerCount > 0 && $this->autoFilter) {
-            $sheet->autoFilter(1, 1, \max($sheet->row(), 1), $this->headerCount);
+            $sheet->autoFilter(0, 0, \max($sheet->rowCount(), 1) - 1, $this->headerCount - 1);
         }
     }
 

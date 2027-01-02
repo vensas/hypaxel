@@ -55,8 +55,8 @@ final class LayoutTest extends XlsxTestCase
             $sheet->writeRow(['Title']);
             $sheet->writeRow(['id', 'name']);
             $sheet->writeRow([1, 'Ada']);
-            $sheet->mergeCells(1, 1, 1, 4)->mergeCells(5, 2, 8, 3)->autoFilter(2, 1, 3, 2);
-            $writer->addWorksheet('Second')->autoFilter(1, 1, 1, 3);
+            $sheet->mergeCells(0, 0, 0, 3)->mergeCells(4, 1, 7, 2)->autoFilter(1, 0, 2, 1);
+            $writer->addWorksheet('Second')->autoFilter(0, 0, 0, 2);
         });
         $workbook = $this->load($bytes);
         $sheet = $workbook->getSheet(0);
@@ -74,13 +74,18 @@ final class LayoutTest extends XlsxTestCase
         $sheet = Writer::inMemory()->addWorksheet('Ranges');
 
         foreach ([
-            static fn() => $sheet->mergeCells(1, 1, 1, 1),
-            static fn() => $sheet->mergeCells(0, 1, 2, 2),
-            static fn() => $sheet->mergeCells(2, 1, 1, 2),
-            static fn() => $sheet->mergeCells(1, 3, 2, 2),
-            static fn() => $sheet->mergeCells(1, 1, Worksheet::MAX_ROWS + 1, 2),
-            static fn() => $sheet->autoFilter(1, 1, 1, Worksheet::MAX_COLUMNS + 1),
-            static fn() => $sheet->autoFilter(1, 0, 1, 1),
+            static fn() => $sheet->mergeCells(0, 0, 0, 0),
+            static fn() => $sheet->mergeCells(-1, 0, 1, 1),
+            static fn() => $sheet->mergeCells(0, -1, 1, 1),
+            static fn() => $sheet->mergeCells(1, 0, 0, 1),
+            static fn() => $sheet->mergeCells(0, 2, 1, 1),
+            static fn() => $sheet->mergeCells(0, 0, Worksheet::MAX_ROWS, 1),
+            static fn() => $sheet->mergeCells(0, 0, 1, Worksheet::MAX_COLUMNS),
+            static fn() => $sheet->mergeCells(0, 0, \PHP_INT_MAX, 1),
+            static fn() => $sheet->autoFilter(0, 0, 0, Worksheet::MAX_COLUMNS),
+            static fn() => $sheet->autoFilter(0, 0, Worksheet::MAX_ROWS, 0),
+            static fn() => $sheet->autoFilter(0, -1, 0, 0),
+            static fn() => $sheet->autoFilter(\PHP_INT_MIN, 0, 0, 0),
         ] as $attempt) {
             try {
                 $attempt();
@@ -89,6 +94,20 @@ final class LayoutTest extends XlsxTestCase
                 self::assertNotSame('', $e->getMessage());
             }
         }
+    }
+
+    public function testRangesAreZeroBasedUpToTheLastCell(): void
+    {
+        $bytes = $this->build(static function (Writer $writer): void {
+            $sheet = $writer->addWorksheet('Edges');
+            $sheet->mergeCells(0, 0, 0, 1)
+                ->mergeCells(Worksheet::MAX_ROWS - 2, Worksheet::MAX_COLUMNS - 2, Worksheet::MAX_ROWS - 1, Worksheet::MAX_COLUMNS - 1)
+                ->autoFilter(0, Worksheet::MAX_COLUMNS - 1, Worksheet::MAX_ROWS - 1, Worksheet::MAX_COLUMNS - 1);
+        });
+        $xml = $this->part($bytes, 'xl/worksheets/sheet1.xml');
+
+        self::assertStringContainsString('<autoFilter ref="XFD1:XFD1048576"/>', $xml);
+        self::assertStringContainsString('<mergeCell ref="A1:B1"/><mergeCell ref="XFC1048575:XFD1048576"/>', $xml);
     }
 
     public function testAnEmptyWorkbookGetsADefaultWorksheet(): void
@@ -103,7 +122,7 @@ final class LayoutTest extends XlsxTestCase
         $bytes = $this->build(static function (Writer $writer): void {
             $sheet = $writer->addWorksheet('A & "B" <C>', new SheetOptions(freezeRows: 1, columnWidths: [10], tabColor: '#00FF00'));
             $sheet->writeRow(["a\x00b", '<&>', 1.5, true, null, new \DateTimeImmutable('2024-01-01 10:00')]);
-            $sheet->mergeCells(2, 1, 2, 2)->autoFilter(1, 1, 1, 6);
+            $sheet->mergeCells(1, 0, 1, 1)->autoFilter(0, 0, 0, 5);
             $writer->addWorksheet('Empty', new SheetOptions(hidden: true));
         });
         $names = $this->partNames($bytes);
@@ -199,6 +218,25 @@ final class LayoutTest extends XlsxTestCase
         self::assertSame('still open', self::value($workbook->getSheet(0), 'A1'));
     }
 
+    public function testColumnOptionsAreKeyedByZeroBasedIndex(): void
+    {
+        $bytes = $this->build(static function (Writer $writer): void {
+            $writer->addWorksheet('Columns', new SheetOptions(columns: [
+                Worksheet::MAX_COLUMNS - 1 => new \Vensas\Hypaxel\Column(width: 6.0),
+                0 => new \Vensas\Hypaxel\Column(width: 5.0),
+                2 => new \Vensas\Hypaxel\Column(hidden: true),
+            ]))->writeRow(['a']);
+        });
+        $xml = $this->part($bytes, 'xl/worksheets/sheet1.xml');
+
+        self::assertStringContainsString(
+            '<cols><col min="1" max="1" width="5" customWidth="1"/><col min="3" max="3" width="9.140625" hidden="1"/>'
+            . '<col min="16384" max="16384" width="6" customWidth="1"/></cols>',
+            $xml,
+        );
+        self::assertFalse($this->loadSheet($bytes)->getColumnDimension('C')->getVisible());
+    }
+
     public function testInvalidSheetOptionsAreRejected(): void
     {
         foreach ([
@@ -206,9 +244,11 @@ final class LayoutTest extends XlsxTestCase
             new SheetOptions(freezeColumns: Worksheet::MAX_COLUMNS),
             new SheetOptions(freezeColumns: -1),
             /** @phpstan-ignore argument.type */
-            new SheetOptions(columns: [0 => new \Vensas\Hypaxel\Column(width: 1.0)]),
+            new SheetOptions(columns: [-1 => new \Vensas\Hypaxel\Column(width: 1.0)]),
             /** @phpstan-ignore argument.type */
-            new SheetOptions(columns: [16385 => new \Vensas\Hypaxel\Column(width: 1.0)]),
+            new SheetOptions(columns: [16384 => new \Vensas\Hypaxel\Column(width: 1.0)]),
+            /** @phpstan-ignore argument.type */
+            new SheetOptions(columns: ['A' => new \Vensas\Hypaxel\Column(width: 1.0)]),
             /** @phpstan-ignore argument.type */
             new SheetOptions(columns: [1 => 12.5]),
             new SheetOptions(columnWidths: \array_fill(0, 16385, 1.0)),
@@ -235,8 +275,8 @@ final class LayoutTest extends XlsxTestCase
             static fn() => $first->endRow(),
             static fn() => $first->skipCells(),
             static fn() => $first->skipRows(),
-            static fn() => $first->mergeCells(1, 1, 2, 2),
-            static fn() => $first->autoFilter(1, 1, 2, 2),
+            static fn() => $first->mergeCells(0, 0, 1, 1),
+            static fn() => $first->autoFilter(0, 0, 1, 1),
         ] as $attempt) {
             try {
                 $attempt();
@@ -292,38 +332,44 @@ final class LayoutTest extends XlsxTestCase
         $sheet = $writer->addWorksheet('Rows');
         $sheet->skipRows(Worksheet::MAX_ROWS - 1);
         $sheet->writeRow(['last']);
-        self::assertSame(Worksheet::MAX_ROWS, $sheet->row());
+        self::assertSame(Worksheet::MAX_ROWS, $sheet->rowCount());
 
         foreach ([
             static fn() => $sheet->writeRow(['one too many']),
             static fn() => $sheet->write('one too many'),
             static fn() => $sheet->skipCells(),
             static fn() => $sheet->beginRow(),
-            static fn() => $sheet->beginRowAt(Worksheet::MAX_ROWS + 1),
+            static fn() => $sheet->beginRowAt(Worksheet::MAX_ROWS),
         ] as $attempt) {
             try {
                 $attempt();
                 self::fail('Expected a LimitExceededException.');
             } catch (LimitExceededException $e) {
-                self::assertStringContainsString('1048577 is outside 1..1048576', $e->getMessage());
+                self::assertStringContainsString('Row index 1048576 is outside 0..1048575', $e->getMessage());
             }
         }
-        self::assertSame(Worksheet::MAX_ROWS, $sheet->skipRows(5)->endRow()->row());
+        self::assertSame(Worksheet::MAX_ROWS, $sheet->skipRows(5)->endRow()->rowCount());
         self::assertStringContainsString('<row r="1048576"><c r="A1048576" t="inlineStr">', $this->part($writer->finish(), 'xl/worksheets/sheet1.xml'));
     }
 
     public function testRowsMustAscend(): void
     {
         $sheet = Writer::inMemory()->addWorksheet('Rows');
-        $sheet->beginRowAt(5)->write('five');
+        $sheet->beginRowAt(4)->write('five');
 
-        foreach ([5, 4, 0, -1] as $row) {
+        foreach ([4, 3, 0, -1, \PHP_INT_MIN, Worksheet::MAX_ROWS, \PHP_INT_MAX] as $row) {
             try {
                 $sheet->beginRowAt($row);
                 self::fail('Expected an exception.');
             } catch (InvalidArgumentException|LimitExceededException $e) {
                 self::assertNotSame('', $e->getMessage());
             }
+        }
+        try {
+            $sheet->beginRowAt(3);
+            self::fail('Expected an InvalidArgumentException.');
+        } catch (InvalidArgumentException $e) {
+            self::assertSame('Rows must ascend: row index 3 follows row index 4.', $e->getMessage());
         }
         foreach ([-1.0, 409.5, \NAN] as $height) {
             try {
@@ -340,6 +386,54 @@ final class LayoutTest extends XlsxTestCase
             } catch (InvalidArgumentException $e) {
                 self::assertStringContainsString('negative', $e->getMessage());
             }
+        }
+    }
+
+    public function testBeginRowAtTakesZeroBasedIndexes(): void
+    {
+        $writer = Writer::inMemory();
+        $sheet = $writer->addWorksheet('Rows');
+        $sheet->beginRowAt(0)->write('first');
+        self::assertSame(1, $sheet->rowCount());
+        self::assertSame(1, $sheet->columnCount());
+        $sheet->beginRowAt(1)->write('second');
+        $sheet->beginRowAt(Worksheet::MAX_ROWS - 1)->write('last');
+        self::assertSame(Worksheet::MAX_ROWS, $sheet->rowCount());
+        $xml = $this->part($writer->finish(), 'xl/worksheets/sheet1.xml');
+
+        self::assertStringContainsString('<row r="1"><c t="inlineStr"><is><t>first</t></is></c></row><row r="2">', $xml);
+        self::assertStringContainsString('<row r="1048576"><c r="A1048576" t="inlineStr"><is><t>last</t></is></c></row>', $xml);
+    }
+
+    public function testErrorsNamePositionsAsIndexesOrA1References(): void
+    {
+        $sheet = Writer::inMemory()->addWorksheet('Errors');
+        $sheet->writeRow([1]);
+        $sheet->writeRow([1]);
+
+        try {
+            $sheet->writeRow(\array_fill(0, Worksheet::MAX_COLUMNS + 1, 1));
+            self::fail('Expected a LimitExceededException.');
+        } catch (LimitExceededException $e) {
+            self::assertSame('Row index 2 exceeds 16384 columns.', $e->getMessage());
+        }
+        try {
+            $sheet->writeRow(['ok', \str_repeat('a', Worksheet::MAX_CELL_CHARACTERS + 1)]);
+            self::fail('Expected a LimitExceededException.');
+        } catch (LimitExceededException $e) {
+            self::assertSame('Cell B3 has 32768 characters; the limit is 32767.', $e->getMessage());
+        }
+        try {
+            $sheet->writeRow([null, null, new \stdClass()]);
+            self::fail('Expected an UnsupportedValueException.');
+        } catch (\Vensas\Hypaxel\Exception\UnsupportedValueException $e) {
+            self::assertStringContainsString('of type stdClass to cell C3:', $e->getMessage());
+        }
+        try {
+            $sheet->write(new \DateInterval('P1M'));
+            self::fail('Expected an UnsupportedValueException.');
+        } catch (\Vensas\Hypaxel\Exception\UnsupportedValueException $e) {
+            self::assertStringContainsString('The DateInterval in cell A3 has years or months', $e->getMessage());
         }
     }
 

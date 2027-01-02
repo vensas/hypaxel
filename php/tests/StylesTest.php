@@ -187,7 +187,7 @@ final class StylesTest extends XlsxTestCase
             $fill = $writer->addStyle(Style::create()->fill('#FFFF00'));
             $sheet = $writer->addWorksheet('Layout', new SheetOptions(
                 columnWidths: [20, null, 12.5],
-                columns: [2 => new Column(style: $fill), 5 => new Column(width: 30.0, hidden: true), 4 => new Column(width: 400.0)],
+                columns: [1 => new Column(style: $fill), 4 => new Column(width: 30.0, hidden: true), 3 => new Column(width: 400.0)],
             ));
             $sheet->beginRow(30.0, $fill)->write('tall')->endRow();
             $sheet->beginRow(height: 12.5)->write('short');
@@ -231,7 +231,7 @@ final class StylesTest extends XlsxTestCase
         }
 
         $this->expectException(InvalidArgumentException::class);
-        Writer::inMemory()->addWorksheet('T', new SheetOptions(columns: [1 => new Column(style: $foreign)]));
+        Writer::inMemory()->addWorksheet('T', new SheetOptions(columns: [0 => new Column(style: $foreign)]));
     }
 
     public function testInvalidStyleValuesAreRejected(): void

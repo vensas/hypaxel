@@ -24,6 +24,9 @@ use Vensas\Hypaxel\Internal\ZipStream;
  * The worksheet currently being written. Rows go top to bottom and cells left to right; every row
  * is serialized when it is written and compressed as soon as about 64 KiB of XML have accumulated.
  *
+ * Row and column positions are 0-based and ranges inclusive: row 0 is Excel row 1, column 0 is
+ * column A, and the last cell (XFD1048576) is row 1048575, column 16383.
+ *
  * Obtain instances from {@see Writer::addWorksheet()}.
  */
 final class Worksheet
@@ -110,17 +113,18 @@ final class Worksheet
     }
 
     /**
-     * Current (or last written) 1-based row number; 0 before the first row.
+     * Number of rows started so far, skipped rows included: also the 0-based index the next row gets.
      */
-    public function row(): int
+    public function rowCount(): int
     {
         return $this->row;
     }
 
     /**
-     * 1-based column of the last cell written with {@see write()} in the open row; 0 at the start of a row.
+     * Number of cells of the open row so far, skipped cells included: also the 0-based column index
+     * the next {@see write()} uses; 0 at the start of a row.
      */
-    public function column(): int
+    public function columnCount(): int
     {
         return $this->column;
     }
@@ -226,11 +230,14 @@ final class Worksheet
         bool $hidden = false,
         bool $collapsed = false,
     ): self {
-        return $this->beginRowAt($this->row + 1, $height, $style, $outlineLevel, $hidden, $collapsed);
+        return $this->beginRowAt($this->row, $height, $style, $outlineLevel, $hidden, $collapsed);
     }
 
     /**
-     * Starts the row with the given 1-based number, which must be greater than any row written so far.
+     * Starts the row with the given 0-based index (0 is Excel row 1), which must be at least
+     * {@see rowCount()}, i.e. below every row written or skipped so far.
+     *
+     * @param int $row 0-based row index within 0..1048575
      */
     public function beginRowAt(
         int $row,
@@ -241,12 +248,13 @@ final class Worksheet
         bool $collapsed = false,
     ): self {
         $this->assertWritable();
-        if ($row < 1 || $row > self::MAX_ROWS) {
+        if ($row < 0 || $row >= self::MAX_ROWS) {
             throw self::rowOutOfRange($row);
         }
-        if ($row <= $this->row) {
-            throw new InvalidArgumentException(\sprintf('Rows must ascend: row %d follows row %d.', $row, $this->row));
+        if ($row < $this->row) {
+            throw new InvalidArgumentException(\sprintf('Rows must ascend: row index %d follows row index %d.', $row, $this->row - 1));
         }
+        ++$row;
         if ($height !== null && !($height >= 0.0 && $height <= self::MAX_ROW_HEIGHT)) {
             throw new InvalidArgumentException('Row height must be within 0..409 points.');
         }
@@ -333,16 +341,16 @@ final class Worksheet
     }
 
     /**
-     * Merges a range of cells (1-based, inclusive). Merges are kept in memory until the worksheet completes.
+     * Merges a range of cells (0-based and inclusive: `mergeCells(0, 0, 0, 2)` merges A1:C1). Merges
+     * are kept in memory until the worksheet completes.
      */
     public function mergeCells(int $firstRow, int $firstColumn, int $lastRow, int $lastColumn): self
     {
         $this->assertWritable();
-        self::assertRange($firstRow, $firstColumn, $lastRow, $lastColumn);
+        $range = self::range($firstRow, $firstColumn, $lastRow, $lastColumn);
         if ($firstRow === $lastRow && $firstColumn === $lastColumn) {
             throw new InvalidArgumentException('A merged range must span more than one cell.');
         }
-        $range = [$firstRow, $firstColumn, $lastRow, $lastColumn];
         foreach ($this->tables as $table) {
             if (TableDefinition::overlaps($table->range, $range)) {
                 throw new OverlappingRangeException('Merged cells cannot overlap a table.');
@@ -354,13 +362,13 @@ final class Worksheet
     }
 
     /**
-     * Adds filter drop-downs to a range whose first row is the header (1-based, inclusive).
+     * Adds filter drop-downs to a range whose first row is the header (0-based and inclusive:
+     * `autoFilter(0, 0, 9, 3)` covers A1:D10).
      */
     public function autoFilter(int $firstRow, int $firstColumn, int $lastRow, int $lastColumn): self
     {
         $this->assertWritable();
-        self::assertRange($firstRow, $firstColumn, $lastRow, $lastColumn);
-        $range = [$firstRow, $firstColumn, $lastRow, $lastColumn];
+        $range = self::range($firstRow, $firstColumn, $lastRow, $lastColumn);
         foreach ($this->tables as $table) {
             if (TableDefinition::overlaps($table->range, $range)) {
                 throw new OverlappingRangeException('A worksheet auto filter cannot overlap a table (tables have their own filter).');
@@ -509,7 +517,7 @@ final class Worksheet
                     throw new UnsupportedValueException(\sprintf('A row must be an array or iterable, %s given.', \get_debug_type($values)));
                 }
                 if ($row >= self::MAX_ROWS) {
-                    throw self::rowOutOfRange($row + 1);
+                    throw self::rowOutOfRange($row);
                 }
                 $r = $row + 1;
 
@@ -696,10 +704,9 @@ final class Worksheet
         }
 
         throw new UnsupportedValueException(\sprintf(
-            'Cannot write a value of type %s to the cell at row %d, column %d: use a scalar, null, DateTimeInterface, DateInterval, Stringable, an enum, Formula or Styled.',
+            'Cannot write a value of type %s to cell %s: use a scalar, null, DateTimeInterface, DateInterval, Stringable, an enum, Formula or Styled.',
             \get_debug_type($v),
-            $row,
-            $column,
+            Xml::cellRef($row, $column),
         ));
     }
 
@@ -781,9 +788,8 @@ final class Worksheet
     {
         if ($interval->days === false && ($interval->y !== 0 || $interval->m !== 0)) {
             throw new UnsupportedValueException(\sprintf(
-                'The DateInterval at row %d, column %d has years or months and therefore no fixed length; use an interval from DateTime::diff() or write a number of days.',
-                $row,
-                $column,
+                'The DateInterval in cell %s has years or months and therefore no fixed length; use an interval from DateTime::diff() or write a number of days.',
+                Xml::cellRef($row, $column),
             ));
         }
         $days = ($interval->days === false ? $interval->d : $interval->days)
@@ -864,16 +870,16 @@ final class Worksheet
     {
         $columns = [];
         foreach ($o->columns as $index => $column) {
-            if (!\is_int($index) || $index < 1 || $index > self::MAX_COLUMNS || !$column instanceof Column) {
-                throw new InvalidArgumentException('Columns must be Column instances keyed by a column number within 1..16384.');
+            if (!\is_int($index) || $index < 0 || $index >= self::MAX_COLUMNS || !$column instanceof Column) {
+                throw new InvalidArgumentException('Columns must be Column instances keyed by a 0-based column index within 0..16383.');
             }
-            $columns[$index] = [$column->width, $this->styleIndex($column->style), $column->hidden];
+            $columns[$index + 1] = [$column->width, $this->styleIndex($column->style), $column->hidden];
         }
         $index = 0;
         foreach ($o->columnWidths as $width) {
             ++$index;
             if ($index > self::MAX_COLUMNS) {
-                throw new InvalidArgumentException('Column index must be within 1..16384.');
+                throw new InvalidArgumentException('Column widths can be given for at most 16384 columns.');
             }
             if ($width !== null) {
                 $columns[$index] = [(float) $width, $columns[$index][1] ?? 0, $columns[$index][2] ?? false];
@@ -924,7 +930,7 @@ final class Worksheet
     private function nextRow(): int
     {
         if ($this->row >= self::MAX_ROWS) {
-            throw self::rowOutOfRange($this->row + 1);
+            throw self::rowOutOfRange($this->row);
         }
 
         return $this->row + 1;
@@ -953,25 +959,38 @@ final class Worksheet
     {
         $length = Xml::utf16Length($text);
         if ($length > self::MAX_CELL_CHARACTERS) {
-            throw new LimitExceededException(\sprintf('The cell at row %d, column %d has %d characters; the limit is 32767.', $row, $column, $length));
+            throw new LimitExceededException(\sprintf('Cell %s has %d characters; the limit is 32767.', Xml::cellRef($row, $column), $length));
         }
     }
 
-    private static function assertRange(int $firstRow, int $firstColumn, int $lastRow, int $lastColumn): void
+    /**
+     * Validates a 0-based inclusive range and returns it 1-based, as the file stores it.
+     *
+     * @return array{int, int, int, int}
+     */
+    private static function range(int $firstRow, int $firstColumn, int $lastRow, int $lastColumn): array
     {
-        if ($firstRow < 1 || $lastRow < $firstRow || $lastRow > self::MAX_ROWS
-            || $firstColumn < 1 || $lastColumn < $firstColumn || $lastColumn > self::MAX_COLUMNS) {
+        if ($firstRow < 0 || $lastRow < $firstRow || $lastRow >= self::MAX_ROWS
+            || $firstColumn < 0 || $lastColumn < $firstColumn || $lastColumn >= self::MAX_COLUMNS) {
             throw new InvalidArgumentException('Invalid cell range.');
         }
+
+        return [$firstRow + 1, $firstColumn + 1, $lastRow + 1, $lastColumn + 1];
     }
 
-    private static function rowOutOfRange(int $row): LimitExceededException
+    /**
+     * @param int $index 0-based row index
+     */
+    private static function rowOutOfRange(int $index): LimitExceededException
     {
-        return new LimitExceededException(\sprintf('Row %d is outside 1..1048576.', $row));
+        return new LimitExceededException(\sprintf('Row index %d is outside 0..1048575.', $index));
     }
 
+    /**
+     * @param int $row 1-based row, as stored
+     */
     private static function tooManyColumns(int $row): LimitExceededException
     {
-        return new LimitExceededException(\sprintf('Row %d exceeds 16384 columns.', $row));
+        return new LimitExceededException(\sprintf('Row index %d exceeds 16384 columns.', $row - 1));
     }
 }

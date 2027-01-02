@@ -20,7 +20,7 @@ final readonly class TableDefinition
 
     public string $name;
 
-    /** @var array{int, int, int, int} first row, first column, last row, last column */
+    /** @var array{int, int, int, int} first row, first column, last row, last column, 1-based */
     public array $range;
 
     /** @var list<string> */
@@ -33,7 +33,8 @@ final readonly class TableDefinition
     {
         $this->name = $name;
         $this->columns = $columns;
-        $this->range = [$table->firstRow, $table->firstColumn, $table->lastRow, $table->lastColumn];
+        // The table's corners are 0-based; the range is stored 1-based, as the file writes it.
+        $this->range = [$table->firstRow + 1, $table->firstColumn + 1, $table->lastRow + 1, $table->lastColumn + 1];
     }
 
     /**
@@ -42,8 +43,8 @@ final readonly class TableDefinition
     public static function create(Table $table, int $id): self
     {
         $t = $table;
-        if ($t->firstRow < 1 || $t->lastRow < $t->firstRow || $t->lastRow > Worksheet::MAX_ROWS
-            || $t->firstColumn < 1 || $t->lastColumn < $t->firstColumn || $t->lastColumn > Worksheet::MAX_COLUMNS) {
+        if ($t->firstRow < 0 || $t->lastRow < $t->firstRow || $t->lastRow >= Worksheet::MAX_ROWS
+            || $t->firstColumn < 0 || $t->lastColumn < $t->firstColumn || $t->lastColumn >= Worksheet::MAX_COLUMNS) {
             throw new InvalidArgumentException('Invalid cell range.');
         }
         if ($t->headerRow && $t->lastRow === $t->firstRow) {
