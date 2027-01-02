@@ -18,6 +18,20 @@ Python, Node.js, .NET, Java, Go and PHP).
   reads all three kinds from any producer; missing parts and empty elements read as `None`.
   `PropertyDate` is a UTC time to the second, with `chrono` conversions behind the `chrono`
   feature. Output validates against the Open XML SDK and is read back by LibreOffice and openpyxl.
+- **Python: document properties** ([#13](https://github.com/vensas/hypaxel/issues/13),
+  [#57](https://github.com/vensas/hypaxel/issues/57)). `Writer.set_properties(**properties)`
+  takes `title`, `subject`, `author`, `keywords`, `description`, `category`, `status`,
+  `last_modified_by`, `company`, `manager`, `application`, `created` and `modified` (datetime or
+  date, converted to UTC) and `custom`, a dict of str, int, float, bool or datetime values.
+  `Reader.properties` returns a dict with the same keys (`None` for what is not set, aware UTC
+  datetimes), so `w.set_properties(**r.properties)` copies them. Without properties the output is
+  unchanged. openpyxl reads the written properties back.
+- **Python: rows that carry their properties** ([#23](https://github.com/vensas/hypaxel/issues/23),
+  [#53](https://github.com/vensas/hypaxel/issues/53)). `iter_rows`, `read_rows` and `Reader.rows`
+  take `with_properties=True` to yield `Row` objects with `values`, `row_number`,
+  `outline_level`, `hidden`, `collapsed` and `height`, which stay with each row after it is
+  collected; `len()`, indexing and iteration work on the values. Plain rows stay lists, with no
+  change in speed (0.115 s against 0.118 s for 100k rows, best of 7, same machine).
 - **PHP: document properties** ([#13](https://github.com/vensas/hypaxel/issues/13),
   [#65](https://github.com/vensas/hypaxel/issues/65)). `Writer::setProperties(DocumentProperties)`
   writes the core properties (title, subject, author, keywords, description, category, status,

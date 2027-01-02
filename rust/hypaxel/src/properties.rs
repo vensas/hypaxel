@@ -210,6 +210,7 @@ mod chrono_support {
 
 /// The value of a custom document property.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum CustomValue {
     Text(String),
     /// Written as a double (`vt:r8`). Integer types in files are read as numbers too.
@@ -274,6 +275,7 @@ impl From<PropertyDate> for CustomValue {
 ///     .custom("Revision", 3);
 /// ```
 #[derive(Debug, Clone, Default, PartialEq)]
+#[non_exhaustive]
 pub struct DocumentProperties {
     /// `dc:title`
     pub title: Option<String>,
