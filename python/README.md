@@ -126,6 +126,25 @@ with hypaxel.open_workbook(upload_bytes) as wb:             # path, bytes or bin
       for row in rows:
           level, hidden = rows.outline_level, rows.hidden
   ```
+- **Rows with their properties:** pass `with_properties=True` to `iter_rows`, `read_rows` or
+  `wb.rows()` to get each row as a `Row` that keeps its `row_number`, `outline_level`, `hidden`,
+  `collapsed` and `height` next to its `values`, so the properties survive `list(...)`.
+  `row.get(column)` reads a value by 1-based column (`row.get(3)` is column C, `None` if empty or
+  out of range), as the Rust, .NET, Go and Java readers do. `len(row)`, `row[i]` and iteration
+  work on the values list, where `row[i]` is column `i + 1`. Plain rows stay lists and read as
+  fast as before.
+
+  ```python
+  rows = hypaxel.read_rows("orders.xlsx", "Orders", with_properties=True)
+  hidden = [r.row_number for r in rows if r.hidden]
+  amounts = [r.get(3) for r in rows]                     # column C
+  ```
+- **Document properties:** `wb.properties` returns a dict with `title`, `subject`, `author`,
+  `keywords`, `description`, `category`, `status`, `last_modified_by`, `company`, `manager`,
+  `application`, `created` and `modified` (aware UTC `datetime`), `None` for what the file does not
+  set, and `custom`, a dict of the custom properties in file order (text, `float`, `bool` or
+  `datetime`; other types are left out). See [Document properties](#document-properties) for
+  writing them.
 - **Records:** `iter_records` / `read_records` use a header row (`header_row=1`). Empty header
   cells become `column_<n>`, repeated names get the first free suffix of `_2`, `_3`, ... and rows without values are
   skipped.
@@ -142,6 +161,34 @@ with hypaxel.open_workbook(upload_bytes) as wb:             # path, bytes or bin
 - **Errors:** `FileNotFoundError` for missing files and `XlsxError` for everything else. Messages
   name the problem, e.g. a legacy `.xls` or encrypted workbook, a sheet that does not exist (with
   the sheets that do), or a damaged part.
+
+## Document properties
+
+```python
+import datetime as dt
+
+w = hypaxel.Writer("orders.xlsx")
+w.set_properties(
+    title="Orders 2024",
+    author="Reporting service",
+    company="Example GmbH",
+    created=dt.datetime(2024, 5, 1, 12, 0, tzinfo=dt.timezone.utc),
+    custom={"Classification": "Internal", "Revision": 3, "Approved": True},
+)
+...
+w.finish()
+
+props = hypaxel.open_workbook("orders.xlsx").properties  # same keys; w.set_properties(**props) writes them back
+```
+
+`set_properties` takes the keys `Reader.properties` returns. Only what is set is written: without
+properties the file has no properties parts and is byte-for-byte what it was before, and the
+writer never stamps the current time, so a fixed `created` date gives identical files. Naive
+datetimes are taken as UTC and `date` values as midnight UTC; seconds are kept, fractions
+dropped. Custom values are `str`, `int` or `float` (stored as a number and read back as `float`),
+`bool` and `datetime`/`date`; names are unique ignoring case. A later call replaces the earlier
+one. Control characters XML cannot hold, empty or over-long (more than 255 characters) custom
+names and numbers that are not finite raise `XlsxError`; wrong types raise `TypeError`.
 
 ## Records and DataFrames
 

@@ -176,6 +176,44 @@ The range may include rows you have not written yet.
 line); the workbook must define it, as a template does, or Excel shows the table unformatted.
 `TableStyle.FromName(name)` maps a name to a built-in style when it is one and to a custom style otherwise.
 
+## Document properties
+
+```csharp
+writer.SetProperties(new DocumentProperties
+    {
+        Title = "Orders 2024",
+        Author = "Reporting service",
+        Company = "Example GmbH",
+        Created = new DateTimeOffset(2024, 5, 1, 12, 0, 0, TimeSpan.Zero),
+    }
+    .SetCustom("Classification", "Internal")   // text, numbers, booleans and DateTimeOffset
+    .SetCustom("Revision", 3));
+
+using var reader = XlsxReader.Open("orders.xlsx");
+var properties = reader.GetProperties();
+Console.WriteLine($"{properties.Title} by {properties.Author}, revision {properties.GetCustom("revision")}");
+```
+
+- `DocumentProperties` holds the core properties (`Title`, `Subject`, `Author`, `Keywords`,
+  `Description`, `Category`, `Status`, `LastModifiedBy`, `Created`, `Modified`), the extended
+  properties `Company`, `Manager` and `Application`, and the `Custom` properties in file order. A
+  custom value is a `string`, `double` (stored as `vt:r8`), `bool` or `DateTimeOffset`. Custom
+  property names are unique ignoring case; `SetCustom(name, value)` replaces the value of an
+  existing name, `GetCustom(name)` looks one up and `RemoveCustom(name)` removes it.
+- The writer only writes what is set: without properties the package has no `docProps` parts and
+  the output is byte-for-byte what it was before. It never stamps the current time, so the same
+  properties (including a fixed `Created` date) always give the same file. Dates are written in UTC,
+  without fractions of a second. `SetProperties` can be called at any time before completing; a
+  later call replaces the earlier properties, and the writer keeps a copy, so changing the object
+  afterwards has no effect. It throws `ArgumentException` for control characters that XML cannot
+  hold, empty, over-long (more than 255 characters) or repeated custom names, and numbers that are
+  not finite.
+- `reader.GetProperties()` reads the property parts on each call; reading rows does not touch them.
+  Missing parts and empty elements (LibreOffice writes empty ones) read as null. Dates come back in
+  UTC; a custom date that cannot be parsed reads as text, integer types read as `double`, and custom
+  values of other types (vectors, blobs) are left out. The parts may hold at most 16 MiB of text and
+  10,000 custom properties; a damaged property part throws `XlsxReadException` naming the part.
+
 ## Row grouping
 
 Rows can be grouped into collapsible outline levels. Declare the deepest level when you add the
@@ -337,6 +375,7 @@ Not read (yet): formula text, styles beyond date detection, comments, hyperlinks
 | Styles | font (name, size, bold, italic, underline, strike, color), solid fill, borders (13 line styles), alignment, number formats |
 | Worksheet | multiple sheets, column widths/styles/hidden, auto-fit columns, row height/style/hidden, row outline levels, frozen rows/columns, gridlines, tab color, hidden sheets |
 | Ranges | merged cells, auto filter, Excel tables (built-in styles) |
+| Document | core, extended and custom document properties (`SetProperties`, `GetProperties`) |
 | Strings | inline (default) or shared string table. Full XML escaping, control characters as `_xHHHH_`, lone surrogates replaced |
 | I/O | any writable `Stream` (seekable or not), file path helper, async and sync APIs |
 
@@ -593,7 +632,7 @@ new XlsxWriterOptions
 ## Roadmap
 
 1. **Create Excel files** (this milestone)
-2. Hyperlinks, data validation, conditional formatting, images, document properties
+2. Hyperlinks, data validation, conditional formatting, images, ~~document properties~~ (available)
 3. Source generator for object mapping (AOT/trimming-friendly)
 4. ~~Streaming reader (`XlsxReader`) with low-allocation row enumeration~~ (available)
 5. Read-modify-write for templates

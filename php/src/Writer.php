@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Vensas\Hypaxel;
 
 use Vensas\Hypaxel\Exception\DuplicateSheetNameException;
+use Vensas\Hypaxel\Exception\InvalidArgumentException;
 use Vensas\Hypaxel\Exception\InvalidSheetNameException;
 use Vensas\Hypaxel\Exception\IoException;
 use Vensas\Hypaxel\Exception\WriterStateException;
 use Vensas\Hypaxel\Internal\Parts;
+use Vensas\Hypaxel\Internal\PropertyParts;
 use Vensas\Hypaxel\Internal\SheetInfo;
 use Vensas\Hypaxel\Internal\TableWriter;
 use Vensas\Hypaxel\Internal\Workbook;
@@ -102,6 +104,24 @@ final class Writer
     public function addStyle(Style $style): StyleId
     {
         return new StyleId($this->workbook->styles->add($style));
+    }
+
+    /**
+     * Sets the document properties written when the workbook is finished: title, author, company,
+     * custom properties and so on. Can be called at any time before {@see finish()}; a later call
+     * replaces the earlier properties. Only the properties parts in use are written, and none
+     * without properties. The values are checked and copied now.
+     *
+     * @throws InvalidArgumentException if text holds a control character XML cannot store or is
+     *                                  not valid UTF-8, a custom property name is empty, longer than
+     *                                  255 characters or repeated (ignoring case), a custom value has
+     *                                  another type, a number is not finite, or a date lies outside
+     *                                  the years 1 to 9999
+     */
+    public function setProperties(DocumentProperties $properties): void
+    {
+        $this->assertOpen();
+        $this->workbook->propertyParts = PropertyParts::render($properties);
     }
 
     /**
@@ -236,8 +256,12 @@ final class Writer
         $this->writePart('xl/styles.xml', $workbook->styles->toXml());
         $this->writePart('xl/workbook.xml', Parts::workbook($workbook->sheets, $workbook->usesFormulas, $workbook->options->date1904));
         $this->writePart('xl/_rels/workbook.xml.rels', Parts::workbookRels($sheetCount, $shared));
-        $this->writePart('[Content_Types].xml', Parts::contentTypes($sheetCount, $workbook->tableCount, $shared));
-        $this->writePart('_rels/.rels', Parts::rootRels());
+        foreach ($workbook->propertyParts as $name => $xml) {
+            $this->writePart($name, $xml);
+        }
+        $propertyParts = \array_keys($workbook->propertyParts);
+        $this->writePart('[Content_Types].xml', Parts::contentTypes($sheetCount, $workbook->tableCount, $shared, $propertyParts));
+        $this->writePart('_rels/.rels', Parts::rootRels($propertyParts));
         $this->zip->finish();
         $this->sink->close();
 

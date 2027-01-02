@@ -1,5 +1,6 @@
 package de.vensas.hypaxel.internal;
 
+import de.vensas.hypaxel.DocumentProperties;
 import de.vensas.hypaxel.ExcelTable;
 import de.vensas.hypaxel.MergedRange;
 import de.vensas.hypaxel.SheetInfo;
@@ -210,6 +211,50 @@ public final class WorkbookPackage {
         }
         tables.sort(Comparator.comparingInt(ExcelTable::firstRow).thenComparingInt(ExcelTable::firstColumn));
         return Collections.unmodifiableList(tables);
+    }
+
+    /**
+     * Reads the core, extended and custom document properties from the parts that the package
+     * relationships name, or from {@code docProps/core.xml}, {@code app.xml} and {@code custom.xml}
+     * without such a relationship. Missing parts are skipped.
+     */
+    public DocumentProperties readProperties() throws IOException {
+        List<Relationship> rels = relationships(archive, "_rels/.rels", maxToken);
+        String[] parts = {
+            propertyPart(rels, "docProps/core.xml", "core-properties"),
+            propertyPart(rels, "docProps/app.xml", "extended-properties", "extendedProperties"),
+            propertyPart(rels, "docProps/custom.xml", "custom-properties", "customProperties"),
+        };
+        PropertyParser parser = new PropertyParser();
+        for (int i = 0; i < parts.length; i++) {
+            if (archive.find(parts[i]) == null) {
+                continue;
+            }
+            XmlReader xml = open(archive, parts[i], maxToken);
+            try {
+                switch (i) {
+                    case 0 -> parser.parseCore(xml);
+                    case 1 -> parser.parseExtended(xml);
+                    default -> parser.parseCustom(xml);
+                }
+            } finally {
+                xml.close();
+            }
+        }
+        return parser.build();
+    }
+
+    private static String propertyPart(List<Relationship> rels, String fallback, String... kinds) {
+        if (rels != null) {
+            for (Relationship r : rels) {
+                for (String kind : kinds) {
+                    if (r.is(kind)) {
+                        return r.target;
+                    }
+                }
+            }
+        }
+        return fallback;
     }
 
     private static XmlReader open(ZipArchive archive, String part, int maxToken) throws IOException {

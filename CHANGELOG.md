@@ -7,6 +7,80 @@ Python, Node.js, .NET, Java, Go and PHP).
 
 ### Added
 
+- **Rust: document properties** ([#13](https://github.com/vensas/hypaxel/issues/13),
+  [#55](https://github.com/vensas/hypaxel/issues/55), [#56](https://github.com/vensas/hypaxel/issues/56)).
+  `XlsxWriter::set_properties(&DocumentProperties)` writes the core properties (title, subject,
+  author, keywords, description, category, status, last modified by, created, modified), the
+  extended properties company, manager and application, and custom properties of type text,
+  number, boolean and date (`CustomValue`) to `docProps/core.xml`, `app.xml` and `custom.xml`.
+  Only the parts in use are written; without properties the output is unchanged, and no current
+  time is stamped, so a fixed creation date gives byte-identical files. `XlsxReader::properties()`
+  reads all three kinds from any producer; missing parts and empty elements read as `None`.
+  `PropertyDate` is a UTC time to the second, with `chrono` conversions behind the `chrono`
+  feature. Output validates against the Open XML SDK and is read back by LibreOffice and openpyxl.
+- **.NET: document properties** ([#13](https://github.com/vensas/hypaxel/issues/13),
+  [#59](https://github.com/vensas/hypaxel/issues/59), [#60](https://github.com/vensas/hypaxel/issues/60)).
+  `XlsxWriter.SetProperties(DocumentProperties)` writes the core properties (`Title`, `Subject`,
+  `Author`, `Keywords`, `Description`, `Category`, `Status`, `LastModifiedBy`, `Created`,
+  `Modified`), the extended properties `Company`, `Manager` and `Application`, and custom
+  properties (`CustomProperty` with a `string`, `double`, `bool` or `DateTimeOffset` value; see
+  `SetCustom`, `GetCustom`, `RemoveCustom`) in the same bytes as the Rust core.
+  `XlsxReader.GetProperties()` reads them from any producer, including Strict Open XML. Without
+  properties the output is unchanged. The output passes the Open XML SDK validator.
+- **Go: document properties** ([#13](https://github.com/vensas/hypaxel/issues/13),
+  [#61](https://github.com/vensas/hypaxel/issues/61), [#62](https://github.com/vensas/hypaxel/issues/62)).
+  `Writer.SetProperties(DocumentProperties)` writes the core, extended and custom properties
+  (`CustomProperty` with a string, number, bool or `time.Time` value); an empty string or zero time
+  means not set, and `SetCustom` and `CustomValue` match names ignoring case.
+  `Reader.Properties()` reads them from any producer. Without properties the output is unchanged.
+  excelize reads the written properties back.
+- **Java: document properties** ([#13](https://github.com/vensas/hypaxel/issues/13),
+  [#63](https://github.com/vensas/hypaxel/issues/63), [#64](https://github.com/vensas/hypaxel/issues/64)).
+  `XlsxWriter.setProperties(DocumentProperties)` writes the core, extended and custom properties
+  (text, number, boolean, `Instant`); `DocumentProperties` is immutable, with a builder.
+  `XlsxReader.properties()` reads them from any producer, including Strict Open XML. Without
+  properties the output is unchanged. Apache POI reads the written properties back.
+- **Python: document properties** ([#13](https://github.com/vensas/hypaxel/issues/13),
+  [#57](https://github.com/vensas/hypaxel/issues/57)). `Writer.set_properties(**properties)`
+  takes `title`, `subject`, `author`, `keywords`, `description`, `category`, `status`,
+  `last_modified_by`, `company`, `manager`, `application`, `created` and `modified` (datetime or
+  date, converted to UTC) and `custom`, a dict of str, int, float, bool or datetime values.
+  `Reader.properties` returns a dict with the same keys (`None` for what is not set, aware UTC
+  datetimes), so `w.set_properties(**r.properties)` copies them. Without properties the output is
+  unchanged. openpyxl reads the written properties back.
+- **Python: rows that carry their properties** ([#23](https://github.com/vensas/hypaxel/issues/23),
+  [#53](https://github.com/vensas/hypaxel/issues/53)). `iter_rows`, `read_rows` and `Reader.rows`
+  take `with_properties=True` to yield `Row` objects with `values`, `row_number`,
+  `outline_level`, `hidden`, `collapsed` and `height`, which stay with each row after it is
+  collected; `len()`, indexing and iteration work on the values. Plain rows stay lists, with no
+  change in speed (0.115 s against 0.118 s for 100k rows, best of 7, same machine).
+- **Node.js and browsers: document properties** ([#13](https://github.com/vensas/hypaxel/issues/13),
+  [#58](https://github.com/vensas/hypaxel/issues/58)). `Writer.setProperties(properties)` takes a
+  `DocumentProperties` object (`title`, `subject`, `author`, `keywords`, `description`, `category`,
+  `status`, `lastModifiedBy`, `company`, `manager`, `application`, `created` and `modified` as
+  `Date`, and `custom`, an object of strings, numbers, booleans and `Date`s), and
+  `Workbook.properties()` returns the same shape, on the native engine and on WebAssembly. Without
+  properties the output is unchanged. ExcelJS reads the written properties back.
+- **Node.js and browsers: rows that carry their properties**
+  ([#23](https://github.com/vensas/hypaxel/issues/23), [#54](https://github.com/vensas/hypaxel/issues/54)).
+  `readRows`, `iterRows` and `Workbook.rows` take `withProperties: true` to yield frozen `ReadRow`
+  objects (`values`, `rowNumber`, `outlineLevel`, `hidden`, `collapsed`, `height`) that keep their
+  properties after `toArray()`; `SheetRows` is generic over the row type. Plain rows stay arrays,
+  with no measurable change in speed.
+- **Python, Node.js and browsers: 1-based column access when reading**
+  ([#114](https://github.com/vensas/hypaxel/issues/114)). Rows with their properties read a value
+  by 1-based column, as the Rust, .NET, Go and Java readers do, so the same column number reads
+  the same cell in every language: Python `Row.get(column)` (`None` if empty or out of range),
+  Node.js `ReadRow.get(column)` (`null`). `row[i]` and `values[i]` stay list indexes, column
+  `i + 1`.
+- **PHP: document properties** ([#13](https://github.com/vensas/hypaxel/issues/13),
+  [#65](https://github.com/vensas/hypaxel/issues/65)). `Writer::setProperties(DocumentProperties)`
+  writes the core properties (title, subject, author, keywords, description, category, status,
+  last modified by, created, modified), the extended properties company, manager and application,
+  and custom properties of type text, number, boolean and date, in the same bytes as the Rust
+  core. `DocumentProperties` is immutable, with `withCustom()` and `customValue()`. Only the parts
+  in use are written: a workbook without properties is unchanged, and the current time is never
+  stamped. Invalid text, names, numbers and dates throw `InvalidArgumentException` when set.
 - **Node.js and browsers: merged ranges on read** ([#85](https://github.com/vensas/hypaxel/issues/85)).
   `Workbook.mergedRanges(sheet)` (name or 0-based index, the first sheet by default) returns a
   sheet's merged ranges as frozen `MergedRange` objects (`firstRow`, `firstColumn`, `lastRow`,

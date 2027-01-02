@@ -350,9 +350,24 @@ impl Reader {
         Ok(ranges.iter().map(|m| (m.first_row(), m.first_column(), m.last_row(), m.last_column())).collect())
     }
 
+    /// The workbook's document properties as a dict with the keys :meth:`Writer.set_properties`
+    /// takes: text properties, ``created`` and ``modified`` as UTC datetimes, ``None`` for what the
+    /// file does not set, and ``custom`` as a dict in file order (numbers as float). Read on each
+    /// access; a workbook without properties gives ``None`` everywhere and an empty ``custom``.
+    #[getter]
+    fn properties<'py>(&mut self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
+        let reader = self.reader()?;
+        let properties = py.detach(|| reader.properties()).map_err(read_err)?;
+        crate::properties::to_dict(py, properties)
+    }
+
     /// Iterates over the rows of a sheet (name or 0-based index) as lists.
-    #[pyo3(signature = (sheet = None, *, skip_empty = false))]
-    fn rows(&mut self, py: Python<'_>, sheet: Option<&Bound<'_, PyAny>>, skip_empty: bool) -> PyResult<RowIterator> {
+    ///
+    /// With ``with_properties=True`` each row is a :class:`Row` that carries its number, outline
+    /// level, hidden and collapsed flags and height along with its values, so collected rows keep
+    /// them.
+    #[pyo3(signature = (sheet = None, *, skip_empty = false, with_properties = false))]
+    fn rows(&mut self, py: Python<'_>, sheet: Option<&Bound<'_, PyAny>>, skip_empty: bool, with_properties: bool) -> PyResult<RowIterator> {
         let index = self.sheet_or_first(sheet)?;
         let handle = self.origin.as_ref().ok_or_else(|| PyValueError::new_err("the reader is closed"))?.open();
         let reader = self.reader()?;
@@ -360,6 +375,7 @@ impl Reader {
         Ok(RowIterator {
             rows,
             skip_empty,
+            with_properties,
             emitted: 0,
             pending: None,
             current: RowProps::default(),
@@ -406,12 +422,76 @@ struct RowProps {
 pub(crate) struct RowIterator {
     rows: Rows<Source>,
     skip_empty: bool,
+    with_properties: bool,
     emitted: u32,
     pending: Option<(u32, Py<PyList>, RowProps)>,
     current: RowProps,
     /// Recently converted shared strings, by table index modulo the slot count.
     strings: Vec<Option<(usize, Py<PyString>)>>,
     done: bool,
+}
+
+/// A row with its properties, returned by :meth:`Reader.rows` and :func:`hypaxel.iter_rows` with
+/// ``with_properties=True``. :meth:`get` reads a value by 1-based column (``row.get(3)`` is column
+/// C), as the readers in the other languages do. ``values`` is the list of cell values, so
+/// ``row.values[i]`` and ``row[i]`` are column ``i + 1``; the row also supports ``len()`` and
+/// iteration over its values.
+#[pyclass(module = "hypaxel", frozen)]
+pub(crate) struct Row {
+    /// The cell values.
+    #[pyo3(get)]
+    values: Py<PyList>,
+    /// 1-based row number.
+    #[pyo3(get)]
+    row_number: u32,
+    /// Outline (grouping) level, 0-7.
+    #[pyo3(get)]
+    outline_level: u8,
+    #[pyo3(get)]
+    hidden: bool,
+    /// True for the summary row of a collapsed group.
+    #[pyo3(get)]
+    collapsed: bool,
+    /// Height in points, or None if the row stores none.
+    #[pyo3(get)]
+    height: Option<f64>,
+}
+
+#[pymethods]
+impl Row {
+    fn __len__(&self, py: Python<'_>) -> usize {
+        self.values.bind(py).len()
+    }
+
+    /// The value in a 1-based column (1 = A), or None if the cell is empty or the column is below
+    /// 1 or beyond the last value.
+    fn get<'py>(&self, py: Python<'py>, column: i64) -> PyResult<Bound<'py, PyAny>> {
+        let values = self.values.bind(py);
+        match usize::try_from(column) {
+            Ok(c) if c >= 1 && c <= values.len() => values.get_item(c - 1),
+            _ => Ok(py.None().into_bound(py)),
+        }
+    }
+
+    fn __getitem__<'py>(&self, py: Python<'py>, index: &Bound<'py, PyAny>) -> PyResult<Bound<'py, PyAny>> {
+        self.values.bind(py).as_any().get_item(index)
+    }
+
+    fn __iter__<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyAny>> {
+        self.values.bind(py).as_any().try_iter().map(Bound::into_any)
+    }
+
+    fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
+        Ok(format!(
+            "Row(row_number={}, values={}, outline_level={}, hidden={}, collapsed={}, height={})",
+            self.row_number,
+            self.values.bind(py).repr()?,
+            self.outline_level,
+            if self.hidden { "True" } else { "False" },
+            if self.collapsed { "True" } else { "False" },
+            self.height.map_or("None".to_string(), |h| format!("{h:?}")),
+        ))
+    }
 }
 
 fn datetime_to_py<'py>(py: Python<'py>, d: ExcelDateTime) -> PyResult<Option<Bound<'py, PyAny>>> {
@@ -494,13 +574,9 @@ fn convert_row<'py>(
     Ok(list)
 }
 
-#[pymethods]
 impl RowIterator {
-    fn __iter__(slf: PyRef<'_, Self>) -> PyRef<'_, Self> {
-        slf
-    }
-
-    fn __next__(&mut self, py: Python<'_>) -> PyResult<Option<Py<PyList>>> {
+    /// The next row's values; updates the number and properties of the row returned last.
+    fn next_values(&mut self, py: Python<'_>) -> PyResult<Option<Py<PyList>>> {
         if let Some((number, _, props)) = &self.pending {
             let (number, props) = (*number, *props);
             if self.skip_empty || self.emitted + 1 >= number {
@@ -530,7 +606,31 @@ impl RowIterator {
             RowProps { outline_level: row.outline_level(), hidden: row.is_hidden(), collapsed: row.is_collapsed(), height: row.height() };
         let list = convert_row(py, &row, &mut self.strings)?.unbind();
         self.pending = Some((number, list, props));
-        self.__next__(py)
+        self.next_values(py)
+    }
+}
+
+#[pymethods]
+impl RowIterator {
+    fn __iter__(slf: PyRef<'_, Self>) -> PyRef<'_, Self> {
+        slf
+    }
+
+    fn __next__(&mut self, py: Python<'_>) -> PyResult<Option<Py<PyAny>>> {
+        let Some(values) = self.next_values(py)? else { return Ok(None) };
+        if !self.with_properties {
+            return Ok(Some(values.into_any()));
+        }
+        let p = self.current;
+        let row = Row {
+            values,
+            row_number: self.emitted,
+            outline_level: p.outline_level,
+            hidden: p.hidden,
+            collapsed: p.collapsed,
+            height: p.height,
+        };
+        Ok(Some(Py::new(py, row)?.into_any()))
     }
 
     /// 1-based number of the row returned last (0 before the first row).

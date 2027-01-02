@@ -279,6 +279,62 @@ public sealed class XlsxReader : IDisposable
         return MergedRangeReader.Read(xml, _options.MaxMergedRanges);
     }
 
+    /// <summary>
+    /// The document properties: the core properties (title, author, dates, ...), the extended properties
+    /// <c>Company</c>, <c>Manager</c> and <c>Application</c>, and the custom properties.
+    /// </summary>
+    /// <remarks>
+    /// The property parts are found through the package relationships (falling back to <c>docProps/core.xml</c>,
+    /// <c>docProps/app.xml</c> and <c>docProps/custom.xml</c>) and read on each call; reading rows does not touch them.
+    /// Missing parts, and elements that are empty or only white space (LibreOffice writes empty ones), read as null.
+    /// Dates are returned in UTC without fractions of a second; a core date that cannot be parsed reads as null, and a
+    /// custom date that cannot be parsed reads as text. Integer custom values read as <see cref="double"/>, and custom
+    /// values of other types, such as vectors and blobs, are left out. The parts may hold at most 16 MiB of text and
+    /// 10,000 custom properties together. A property part that exists but is damaged throws an
+    /// <see cref="XlsxReadException"/> naming the part.
+    /// </remarks>
+    /// <exception cref="XlsxReadException">A property part is damaged, or the properties exceed a limit.</exception>
+    public DocumentProperties GetProperties()
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var rels = ReadRelationships("_rels/.rels") ?? [];
+        string Find(string fallback, params string[] kinds) =>
+            rels.Find(r => Array.Exists(kinds, r.Is))?.Target ?? fallback;
+
+        var parts = new[]
+        {
+            Find("docProps/core.xml", "core-properties"),
+            Find("docProps/app.xml", "extended-properties", "extendedProperties"),
+            Find("docProps/custom.xml", "custom-properties", "customProperties"),
+        };
+        var properties = new DocumentProperties();
+        var buffer = new CharBuffer();
+        var budget = PropertiesReader.MaxPropertyBytes;
+        for (var i = 0; i < parts.Length; i++)
+        {
+            if (_directory.Find(parts[i]) is null)
+            {
+                continue;
+            }
+
+            using var xml = OpenXml(parts[i]);
+            switch (i)
+            {
+                case 0:
+                    PropertiesReader.ParseCore(xml, properties, buffer, ref budget);
+                    break;
+                case 1:
+                    PropertiesReader.ParseExtended(xml, properties, buffer, ref budget);
+                    break;
+                default:
+                    PropertiesReader.ParseCustom(xml, properties, buffer, ref budget);
+                    break;
+            }
+        }
+
+        return properties;
+    }
+
     /// <summary>Number of entries in the shared string table (loaded with the first worksheet).</summary>
     public int SharedStringCount => LoadSharedStrings().Length;
 

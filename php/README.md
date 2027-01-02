@@ -18,6 +18,8 @@ query is still running.
   formulas, enums, `Stringable`. `null` is an empty cell.
 - **Styles and layout:** fonts, fills, borders, alignment, number formats, column widths, row
   heights, merged cells, frozen panes, auto filters, hidden sheets, tab colors.
+- **Document properties:** title, author, company, custom properties and the rest of what file
+  managers and SharePoint show, without stamping the current time.
 - **Valid output:** every feature is read back with PhpSpreadsheet and OpenSpout in the test
   suite.
 - **No extensions to build:** needs PHP 8.3+ (64-bit) and the bundled `zlib` extension. No runtime
@@ -195,6 +197,7 @@ Worksheets are written one at a time: adding a worksheet completes the previous 
 | Method | Purpose |
 | --- | --- |
 | `addStyle(Style $style): StyleId` | Registers a format. Identical styles share a handle |
+| `setProperties(DocumentProperties $properties)` | Title, author, custom properties, ..., see [Document properties](#document-properties) |
 | `addWorksheet($name, ?SheetOptions $options): Worksheet` | Starts the next worksheet |
 | `writeWorksheet($name, $data, columns:, header:, autoFilter:): int` | A worksheet from rows or records, with header row |
 | `finish(): string` | Completes the workbook; returns the remaining bytes of an in-memory writer |
@@ -331,6 +334,37 @@ streaming continues; rows after the sample are not measured. Text (its longest l
 booleans and dates are measured with their number format, font size and boldness; formulas and
 empty cells are not. Columns with an explicit width keep it. With `autoFit` off, nothing is held
 back.
+
+## Document properties
+
+```php
+use Vensas\Hypaxel\DocumentProperties;
+
+$writer->setProperties(new DocumentProperties(
+    title: 'Orders 2024',
+    author: 'Reporting service',
+    company: 'Example GmbH',
+    created: new DateTimeImmutable('2024-05-01T12:00:00Z'),
+    custom: ['Classification' => 'Internal', 'Revision' => 3], // text, numbers, booleans and dates
+));
+```
+
+- `DocumentProperties` holds the core properties (`title`, `subject`, `author`, `keywords`,
+  `description`, `category`, `status`, `lastModifiedBy`, `created`, `modified`), the extended
+  properties `company`, `manager` and `application`, and `custom` properties by name, in file
+  order: `string`, `int` or `float` (written as a double), `bool` or `DateTimeInterface`. Custom
+  property names are unique ignoring case; `withCustom($name, $value)` returns a copy that adds
+  the property or replaces the value of an existing name, and `customValue($name)` looks one up.
+- The writer only writes what is set: without properties the package has no `docProps` parts and
+  the output is byte-for-byte what it was before. It never stamps the current time, so the same
+  properties (including a fixed `created` date) always give the same file. Dates are written in
+  UTC to the second, whatever their time zone.
+- `setProperties()` can be called at any time before `finish()`; a later call replaces the
+  earlier properties. It checks and copies the values when called and throws an
+  `InvalidArgumentException` for text that is not valid UTF-8 or holds control characters XML
+  cannot store, empty, over-long (more than 255 characters) or repeated custom names, custom
+  values of another type, numbers that are not finite, and dates outside the years 1 to 9999.
+- The test suite reads the properties back with PhpSpreadsheet. PHP has no reader yet.
 
 ## Options
 

@@ -7,8 +7,10 @@
 
 use std::fmt;
 
+mod properties;
 mod read;
 
+pub use properties::{CustomEntry, PropertiesConfig};
 pub use read::{BATCH_BYTES, ReadConfig, RowStream, SheetEntry, TableEntry, Workbook};
 
 use chrono::DateTime;
@@ -465,6 +467,15 @@ impl Engine {
     /// which keeps its capacity for the next chunk.
     pub fn output(&mut self) -> Result<&mut Vec<u8>> {
         Ok(self.inner()?.get_mut())
+    }
+
+    /// Sets the document properties written by [`finish`](Self::finish); replaces earlier ones.
+    pub fn set_properties(&mut self, properties: PropertiesConfig) -> Result<()> {
+        let properties = properties.into_core()?;
+        self.inner()?.set_properties(&properties).map_err(|e| match e {
+            hypaxel::Error::InvalidArgument(m) => invalid(m),
+            e => core(e),
+        })
     }
 
     /// Completes the workbook and returns the remaining bytes.

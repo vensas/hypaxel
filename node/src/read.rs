@@ -10,7 +10,7 @@ use napi::bindgen_prelude::*;
 use napi::{Task, ValueType, sys};
 use napi_derive::napi;
 
-use crate::to_napi;
+use crate::{NativeProperties, to_napi};
 
 #[napi(object)]
 #[derive(Default)]
@@ -126,6 +126,12 @@ impl NativeWorkbook {
                 totals_row: t.totals_row,
             })
             .collect())
+    }
+
+    /// The workbook's document properties, read on each call.
+    #[napi]
+    pub fn properties(&self) -> Result<NativeProperties> {
+        Ok(self.inner()?.properties().map_err(to_napi)?.into())
     }
 
     /// The merged ranges of the sheet at a 0-based index, four numbers per range.

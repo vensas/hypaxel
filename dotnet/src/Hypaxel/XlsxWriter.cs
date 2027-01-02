@@ -33,6 +33,7 @@ public sealed partial class XlsxWriter : IAsyncDisposable, IDisposable
     private readonly HashSet<string> _tableNames = new(StringComparer.OrdinalIgnoreCase);
     private Stream? _entryStream;
     private Worksheet? _current;
+    private DocumentProperties? _properties;
     private bool _completed;
     private bool _disposed;
 
@@ -111,6 +112,27 @@ public sealed partial class XlsxWriter : IAsyncDisposable, IDisposable
         _sheets.Add(sheet);
         _current = sheet;
         return sheet;
+    }
+
+    /// <summary>
+    /// Sets the document properties (title, author, company, custom properties, ...) written when the workbook is
+    /// completed. Can be called at any time before completing; a later call replaces the earlier properties.
+    /// </summary>
+    /// <remarks>
+    /// The writer keeps a copy, so later changes to <paramref name="properties"/> are not written. Only the parts in
+    /// use are written, and empty properties write nothing, so the output is the same as without this call.
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="properties"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// A text contains a control character that XML cannot hold, a custom property name is empty, longer than 255
+    /// characters or repeated (ignoring case), or a custom number is not finite.
+    /// </exception>
+    public void SetProperties(DocumentProperties properties)
+    {
+        EnsureNotCompleted();
+        ArgumentNullException.ThrowIfNull(properties);
+        properties.Validate();
+        _properties = properties.IsEmpty ? null : properties.Clone();
     }
 
     /// <summary>Finishes the workbook and flushes everything to the destination stream.</summary>
@@ -270,12 +292,33 @@ public sealed partial class XlsxWriter : IAsyncDisposable, IDisposable
         WorkbookParts.WriteWorkbookRelationships(_xml, _sheets.Count, hasSharedStrings);
         CloseEntry();
 
+        if (_properties is { HasCore: true })
+        {
+            OpenEntry("docProps/core.xml");
+            _properties.WriteCore(_xml);
+            CloseEntry();
+        }
+
+        if (_properties is { HasExtended: true })
+        {
+            OpenEntry("docProps/app.xml");
+            _properties.WriteExtended(_xml);
+            CloseEntry();
+        }
+
+        if (_properties is { Custom.Count: > 0 })
+        {
+            OpenEntry("docProps/custom.xml");
+            _properties.WriteCustom(_xml);
+            CloseEntry();
+        }
+
         OpenEntry("[Content_Types].xml");
-        WorkbookParts.WriteContentTypes(_xml, _sheets.Count, TableCount, hasSharedStrings);
+        WorkbookParts.WriteContentTypes(_xml, _sheets.Count, TableCount, hasSharedStrings, _properties);
         CloseEntry();
 
         OpenEntry("_rels/.rels");
-        WorkbookParts.WriteRootRelationships(_xml);
+        WorkbookParts.WriteRootRelationships(_xml, _properties);
         CloseEntry();
 
         // Writes the zip central directory into the output buffer.

@@ -247,6 +247,26 @@ public final class XlsxReader implements Closeable {
         return workbook.readMergedRanges(index, options.maxMergedRanges());
     }
 
+    /**
+     * Returns the workbook's core, extended and custom document properties.
+     *
+     * <p>The property parts are read on each call; opening the reader and reading rows do not touch
+     * them. A workbook without them, or without some of them, gives unset (null) fields rather than
+     * an error, and so do empty elements, which LibreOffice writes for fields that are not set.
+     * Dates are read as UTC; a date that cannot be parsed is left out (a custom date property is
+     * returned as text instead). Custom values of types other than text, numbers, booleans and
+     * dates, such as vectors and blobs, are left out, and integer types are read as numbers
+     * ({@link Double}). The parts may hold at most 16 MiB of text and 10,000 custom properties.
+     *
+     * @throws XlsxException {@link XlsxException.Kind#MALFORMED}, with {@link XlsxException#part()}
+     *     naming it, if a property part exists but is damaged; {@link XlsxException.Kind#LIMIT_EXCEEDED}
+     *     if a limit is exceeded; {@link XlsxException.Kind#INVALID_STATE} if the reader is closed
+     */
+    public DocumentProperties properties() throws IOException {
+        ensureOpen();
+        return workbook.readProperties();
+    }
+
     /** Opens the sheet at a 0-based position in {@link #sheets()} for reading. */
     public SheetReader worksheet(int index) throws IOException {
         checkIndex(index);

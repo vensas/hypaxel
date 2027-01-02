@@ -356,6 +356,13 @@ impl Workbook {
         Ok(tables.into_iter().map(TableEntry::from).collect())
     }
 
+    /// The workbook's document properties. The property parts are read on each call.
+    pub fn properties(&self) -> Result<crate::PropertiesConfig> {
+        let mut reader = self.reader.lock().map_err(|_| failed("the workbook is unusable after an earlier failure"))?;
+        let properties = reader.properties().map_err(read_error)?;
+        Ok(crate::PropertiesConfig::from_core(properties))
+    }
+
     /// The merged ranges of the sheet at a 0-based index, four numbers per range (first row, first
     /// column, last row, last column), from top to bottom, then left to right. Each call reads the
     /// sheet once more, skipping the cell data.
@@ -789,7 +796,7 @@ mod tests {
         let out = batch(bytes);
         let mut c = Cursor { data: &out, pos: 0 };
         assert_eq!((c.u8(), c.u8(), c.u8(), c.u32()), (TAG_LAYOUT, 1, 2, 1));
-        assert_eq!((c.u32(), c.u32(), c.f64(), c.u8()), (1, 1, 12.5, 0));
+        assert_eq!((c.u32(), c.u32(), c.f64(), c.u8()), (1, 1, 12.5, COLUMN_VISIBLE));
         assert_eq!((c.u8(), c.u32(), c.u32()), (TAG_ROW, 1, 1));
         assert_eq!((c.u8(), c.str()), (TAG_STRING, "Name".to_string()));
         assert_eq!((c.u8(), c.u8(), c.f64()), (TAG_ROW_PROPS, 2 | PROP_HIDDEN | PROP_COLLAPSED | PROP_HEIGHT, 20.5));

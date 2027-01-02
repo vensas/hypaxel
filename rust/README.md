@@ -151,6 +151,7 @@ fn main() -> hypaxel::Result<()> {
   `outline_summary_above()` and
   `row_outline_levels()`. These precede the rows in the file, so they are available before the
   first `next_row()`.
+- **Document properties:** `reader.properties()?`; see [Document properties](#document-properties).
 - **Rows without values** (a spacer row with a height, an empty hidden row) are skipped by
   default. Open the workbook with `ReadOptions::new().include_empty_rows(true)` to get every row
   the file stores; such a row has no cells (`row.is_empty()`) but its number and properties.
@@ -271,6 +272,44 @@ sheet.add_table(&Table::new(1, 1, last, 2).name("Regions").columns(["Region", "R
   unique in the workbook. Tables cannot overlap each other, merged cells or the worksheet auto
   filter. The range may include rows written later.
 
+## Document properties
+
+```rust
+use hypaxel::{DocumentProperties, PropertyDate, XlsxReader};
+
+writer.set_properties(
+    &DocumentProperties::new()
+        .title("Orders 2024")
+        .author("Reporting service")
+        .company("Example GmbH")
+        .created(PropertyDate::from_ymd_hms(2024, 5, 1, 12, 0, 0).unwrap())
+        .custom("Classification", "Internal") // text, numbers, booleans and PropertyDate
+        .custom("Revision", 3),
+)?;
+
+let properties = XlsxReader::open("orders.xlsx")?.properties()?;
+println!("{:?} by {:?}", properties.title, properties.author);
+```
+
+- `DocumentProperties` holds the core properties (`title`, `subject`, `author`, `keywords`,
+  `description`, `category`, `status`, `last_modified_by`, `created`, `modified`), the extended
+  properties `company`, `manager` and `application`, and `custom` properties of type
+  `CustomValue::Text`, `Number`, `Bool` or `Date`. Custom property names are unique ignoring case;
+  `custom(name, value)` replaces the value of an existing name and `get_custom(name)` looks one up.
+- The writer only writes what is set: without properties the package has no `docProps` parts and
+  the output is byte-for-byte what it was before. It never stamps the current time, so the same
+  properties (including a fixed `created` date) always give the same file. `set_properties` can
+  be called at any time before `finish`; it rejects control characters that XML cannot hold,
+  empty, over-long (more than 255 characters) or repeated custom names, and numbers that are not
+  finite, with `Error::InvalidArgument`.
+- `PropertyDate` is a UTC time to the second (years 1–9999): `from_ymd_hms`,
+  `from_unix_seconds`, `parse` (W3CDTF, offsets are converted to UTC), and with the `chrono`
+  feature `TryFrom<DateTime<Tz>>` and `Into<DateTime<Utc>>`.
+- `reader.properties()` reads the property parts on each call. Missing parts and empty elements
+  (LibreOffice writes empty ones) read as `None`; custom values of other types (vectors, blobs)
+  are left out, integer types read as numbers, and a custom date that cannot be parsed reads as
+  text. A damaged property part gives `Error::Malformed` naming the part.
+
 ## Async writing (`tokio` feature)
 
 Every flushing method has an `_async` twin for `tokio::io::AsyncWrite` destinations:
@@ -288,6 +327,7 @@ Every flushing method has an `_async` twin for `tokio::io::AsyncWrite` destinati
 | Ranges | merged cells, auto filter, Excel tables (built-in styles) |
 | Strings | inline (default) or shared string table. Full XML escaping, control characters as `_xHHHH_` |
 | Rows | tuples (up to 16 elements), arrays, `Vec`, slices, serde records, async streams |
+| Document | core, extended and custom document properties (`set_properties`) |
 | I/O | any `io::Write` or tokio `AsyncWrite`. No `Seek` needed. ZIP64 |
 
 ## Performance

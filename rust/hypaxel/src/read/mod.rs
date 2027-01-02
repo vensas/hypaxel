@@ -1,6 +1,7 @@
 //! Streaming XLSX reader.
 
 mod merge;
+mod properties;
 mod sheet;
 mod sst;
 mod styles;
@@ -429,6 +430,42 @@ impl<R: Read + Seek> XlsxReader<R> {
         let (part, entry) = worksheet_part(&self.meta, index)?;
         let mut xml = XmlReader::new(Directory::open(entry, &mut self.source)?, part).with_max_token(self.meta.options.max_token_bytes);
         merge::parse(&mut xml, self.meta.options.max_merged_ranges)
+    }
+
+    /// The workbook's core, extended and custom document properties.
+    ///
+    /// The property parts are read on each call; opening the reader and reading rows do not touch
+    /// them. A workbook without them, or without some of them, gives empty fields rather than an
+    /// error. Dates are read as UTC; a date that cannot be parsed is left out (a custom date
+    /// property is returned as text instead). Custom values of types other than text, numbers,
+    /// booleans and dates, such as vectors and blobs, are left out. A property part that exists but
+    /// is malformed fails with [`Error::Malformed`] naming the part.
+    pub fn properties(&mut self) -> Result<crate::DocumentProperties> {
+        let rels = Package { dir: &self.meta.dir, source: &mut self.source, max_token: self.meta.options.max_token_bytes }
+            .relationships("_rels/.rels")?
+            .unwrap_or_default();
+        let find = |kinds: &[&str], default: &str| {
+            rels.iter().find(|r| kinds.iter().any(|k| r.is(k))).map_or_else(|| default.to_string(), |r| r.target.clone())
+        };
+        let core = find(&["core-properties"], "docProps/core.xml");
+        let extended = find(&["extended-properties", "extendedProperties"], "docProps/app.xml");
+        let custom = find(&["custom-properties", "customProperties"], "docProps/custom.xml");
+
+        let mut props = crate::DocumentProperties::default();
+        let mut budget = properties::MAX_PROPERTY_BYTES;
+        for (i, part) in [core, extended, custom].iter().enumerate() {
+            if self.meta.dir.find(part).is_none() {
+                continue;
+            }
+            let mut package = Package { dir: &self.meta.dir, source: &mut self.source, max_token: self.meta.options.max_token_bytes };
+            let mut xml = package.xml(part)?;
+            match i {
+                0 => properties::parse_core(&mut xml, &mut props, &mut budget)?,
+                1 => properties::parse_extended(&mut xml, &mut props, &mut budget)?,
+                _ => properties::parse_custom(&mut xml, &mut props, &mut budget)?,
+            }
+        }
+        Ok(props)
     }
 
     /// A reader for another handle to the same workbook (e.g. a second `File`), sharing the

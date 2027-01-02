@@ -28,7 +28,7 @@ import itertools
 import operator
 import os
 from collections.abc import AsyncIterable, Callable, Iterable, Iterator, Mapping, Sequence
-from typing import IO, Any, AsyncIterator, Optional, Union
+from typing import IO, Any, AsyncIterator, Literal, Optional, Union, overload
 
 from ._hypaxel import (
     CONTENT_TYPE,
@@ -37,6 +37,7 @@ from ._hypaxel import (
     ColumnWidth,
     Formula,
     Reader,
+    Row,
     RowIterator,
     Style,
     Styled,
@@ -53,6 +54,7 @@ __all__ = [
     "ColumnWidth",
     "Formula",
     "Reader",
+    "Row",
     "RowIterator",
     "Style",
     "Styled",
@@ -521,7 +523,17 @@ def open_workbook(
     )
 
 
-def iter_rows(source: Source, sheet: SheetRef = 0, *, skip_empty: bool = False, **options: Any) -> Iterator[list[Any]]:
+@overload
+def iter_rows(
+    source: Source, sheet: SheetRef = 0, *, skip_empty: bool = False, with_properties: Literal[False] = False, **options: Any
+) -> Iterator[list[Any]]: ...
+@overload
+def iter_rows(
+    source: Source, sheet: SheetRef = 0, *, skip_empty: bool = False, with_properties: Literal[True], **options: Any
+) -> Iterator[Row]: ...
+def iter_rows(
+    source: Source, sheet: SheetRef = 0, *, skip_empty: bool = False, with_properties: bool = False, **options: Any
+) -> Iterator[Any]:
     """Yields the rows of a sheet (name or 0-based index) as lists.
 
     ``row[i]`` is the value in column ``i + 1``; rows end at their last non-empty cell. Values are
@@ -529,14 +541,28 @@ def iter_rows(source: Source, sheet: SheetRef = 0, *, skip_empty: bool = False, 
     ``datetime.time``, ``datetime.timedelta`` (``[h]:mm`` durations), error strings such as
     ``"#N/A"`` and ``None``. Formulas yield their cached result. Missing rows are yielded as ``[]``
     so that ``enumerate(rows, 1)`` gives Excel row numbers, unless ``skip_empty`` is set.
+
+    With ``with_properties=True`` each row is a :class:`Row` instead: its ``values`` plus
+    ``row_number``, ``outline_level``, ``hidden``, ``collapsed`` and ``height``, which stay with the
+    row after it is collected. ``len()``, indexing and iteration work on its values.
     """
     with Reader(source, **options) as reader:
-        yield from reader.rows(sheet, skip_empty=skip_empty)
+        yield from reader.rows(sheet, skip_empty=skip_empty, with_properties=with_properties)
 
 
-def read_rows(source: Source, sheet: SheetRef = 0, *, skip_empty: bool = False, **options: Any) -> list[list[Any]]:
+@overload
+def read_rows(
+    source: Source, sheet: SheetRef = 0, *, skip_empty: bool = False, with_properties: Literal[False] = False, **options: Any
+) -> list[list[Any]]: ...
+@overload
+def read_rows(
+    source: Source, sheet: SheetRef = 0, *, skip_empty: bool = False, with_properties: Literal[True], **options: Any
+) -> list[Row]: ...
+def read_rows(
+    source: Source, sheet: SheetRef = 0, *, skip_empty: bool = False, with_properties: bool = False, **options: Any
+) -> list[Any]:
     """Reads all rows of a sheet into a list. See :func:`iter_rows`."""
-    return list(iter_rows(source, sheet, skip_empty=skip_empty, **options))
+    return list(iter_rows(source, sheet, skip_empty=skip_empty, with_properties=with_properties, **options))
 
 
 def _header_names(row: Sequence[Any]) -> list[str]:

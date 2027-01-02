@@ -64,6 +64,7 @@ mod error;
 mod fit;
 mod options;
 mod parts;
+mod properties;
 mod read;
 #[cfg(feature = "serde")]
 mod record_io;
@@ -79,6 +80,7 @@ pub use cell::{Blank, Formula, IntoCell, IntoRow, Styled};
 pub use engine::{CellWriter, MAX_COLUMNS, MAX_ROWS, cell_ref, column_name};
 pub use error::{Error, Result};
 pub use options::{AutoFit, Column, Options, RowOptions, SheetOptions, StringStorage};
+pub use properties::{CustomValue, DocumentProperties, PropertyDate};
 pub use read::{
     Cell, ColumnWidth, DateKind, ExcelDateTime, MergedRange, ReadOptions, Row, Rows, SheetInfo, SheetKind, SheetLayout, Value, Visibility,
     XlsxReader,

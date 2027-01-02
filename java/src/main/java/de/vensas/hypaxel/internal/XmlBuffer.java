@@ -1,6 +1,8 @@
 package de.vensas.hypaxel.internal;
 
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.Arrays;
 
 /**
@@ -13,6 +15,9 @@ public final class XmlBuffer {
     private static final byte[] LT = ascii("&lt;");
     private static final byte[] GT = ascii("&gt;");
     private static final byte[] QUOT = ascii("&quot;");
+    private static final byte[] TAB_REF = ascii("&#9;");
+    private static final byte[] LF_REF = ascii("&#10;");
+    private static final byte[] CR_REF = ascii("&#13;");
     private static final byte[] ESCAPED_UNDERSCORE = ascii("_x005F_");
     private static final byte[] NONCHARACTER_FFFE = ascii("_xFFFE_");
     private static final byte[] NONCHARACTER_FFFF = ascii("_xFFFF_");
@@ -375,6 +380,86 @@ public final class XmlBuffer {
                 pos = p + 7;
             }
         }
+    }
+
+    /**
+     * Appends document property text escaped for element content or a double-quoted attribute
+     * value. Unlike {@link #putText(String)} it does not use Excel's {@code _xHHHH_} escapes, which
+     * property text is not subject to: only XML specials are escaped, and tab, line feed and
+     * carriage return become character references so that they survive in attribute values. The
+     * caller has rejected the characters XML cannot hold; unpaired surrogates become U+FFFD.
+     */
+    public XmlBuffer putPropertyText(String text) {
+        int length = text.length();
+        reserveText(length * 2);
+        int i = 0;
+        while (i < length) {
+            char c = text.charAt(i);
+            switch (c) {
+                case '&' -> raw(AMP);
+                case '<' -> raw(LT);
+                case '>' -> raw(GT);
+                case '"' -> raw(QUOT);
+                case '\t' -> raw(TAB_REF);
+                case '\n' -> raw(LF_REF);
+                case '\r' -> raw(CR_REF);
+                default -> {
+                    int codePoint = c;
+                    if (Character.isHighSurrogate(c) && i + 1 < length && Character.isLowSurrogate(text.charAt(i + 1))) {
+                        codePoint = Character.toCodePoint(c, text.charAt(++i));
+                    } else if (Character.isSurrogate(c)) {
+                        codePoint = 0xFFFD;
+                    }
+                    putCodePoint(codePoint);
+                }
+            }
+            i++;
+        }
+        return this;
+    }
+
+    private void putCodePoint(int codePoint) {
+        if (codePoint < 0x80) {
+            buf[pos++] = (byte) codePoint;
+        } else if (codePoint < 0x800) {
+            buf[pos++] = (byte) (0xC0 | codePoint >> 6);
+            buf[pos++] = (byte) (0x80 | codePoint & 0x3F);
+        } else if (codePoint < 0x10000) {
+            buf[pos++] = (byte) (0xE0 | codePoint >> 12);
+            buf[pos++] = (byte) (0x80 | codePoint >> 6 & 0x3F);
+            buf[pos++] = (byte) (0x80 | codePoint & 0x3F);
+        } else {
+            buf[pos++] = (byte) (0xF0 | codePoint >> 18);
+            buf[pos++] = (byte) (0x80 | codePoint >> 12 & 0x3F);
+            buf[pos++] = (byte) (0x80 | codePoint >> 6 & 0x3F);
+            buf[pos++] = (byte) (0x80 | codePoint & 0x3F);
+        }
+    }
+
+    /** Appends a UTC time as {@code 2024-05-01T12:30:00Z}; years must lie in 1 to 9999. */
+    public XmlBuffer putPropertyDate(long epochSecond) {
+        LocalDateTime t = LocalDateTime.ofEpochSecond(epochSecond, 0, ZoneOffset.UTC);
+        ensure(20);
+        int year = t.getYear();
+        putTwoDigits(year / 100);
+        putTwoDigits(year % 100);
+        buf[pos++] = '-';
+        putTwoDigits(t.getMonthValue());
+        buf[pos++] = '-';
+        putTwoDigits(t.getDayOfMonth());
+        buf[pos++] = 'T';
+        putTwoDigits(t.getHour());
+        buf[pos++] = ':';
+        putTwoDigits(t.getMinute());
+        buf[pos++] = ':';
+        putTwoDigits(t.getSecond());
+        buf[pos++] = 'Z';
+        return this;
+    }
+
+    private void putTwoDigits(int value) {
+        buf[pos++] = DIGIT_TENS[value];
+        buf[pos++] = DIGIT_ONES[value];
     }
 
     private static boolean looksLikeExcelEscape(String text, int index) {

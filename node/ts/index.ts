@@ -23,7 +23,9 @@ import {
   type ReadRecord,
   type ReadValue,
   type RecordsOptions,
+  type ReadRow,
   type RowsOptions,
+  type RowsWithPropertiesOptions,
   type SheetRef,
   Workbook,
   bytesOf,
@@ -47,6 +49,8 @@ export {
   type BorderStyle,
   type CellValue,
   type ColumnSpec,
+  type CustomPropertyValue,
+  type DocumentProperties,
   type ExportOptions,
   type PlainValue,
   type RecordLike,
@@ -68,10 +72,12 @@ export {
   type MergedRange,
   type ReadOptions,
   type ReadRecord,
+  type ReadRow,
   type ReadTable,
   type ReadValue,
   type RecordsOptions,
   type RowsOptions,
+  type RowsWithPropertiesOptions,
   type SheetInfo,
   type SheetRef,
 } from './read'
@@ -187,21 +193,30 @@ export async function openWorkbook(source: WorkbookSource, options: ReadOptions 
 /**
  * Yields the rows of a sheet (name or 0-based index, default the first) as arrays: element `i`
  * is the value in column `i + 1`. Missing rows are yielded as `[]` unless `skipEmpty` is set.
+ * With `withProperties: true` each row is a {@link ReadRow} that keeps its number and properties.
  * Rows are parsed on the libuv thread pool, so the event loop stays free.
  */
+export function iterRows(
+  source: WorkbookSource,
+  sheet: SheetRef,
+  options: ReadOptions & RowsWithPropertiesOptions,
+): AsyncGenerator<ReadRow, void, undefined>
+export function iterRows(source: WorkbookSource, sheet?: SheetRef, options?: ReadOptions & RowsOptions): AsyncGenerator<ReadValue[], void, undefined>
 export async function* iterRows(
   source: WorkbookSource,
   sheet: SheetRef = 0,
   options: ReadOptions & RowsOptions = {},
-): AsyncGenerator<ReadValue[], void, undefined> {
-  yield* iterRowsOf(await openWorkbook(source, options), sheet, options)
+): AsyncGenerator<ReadValue[] | ReadRow, void, undefined> {
+  yield* iterRowsOf<ReadValue[] | ReadRow>(await openWorkbook(source, options), sheet, options)
 }
 
 /** Reads all rows of a sheet into an array. See {@link iterRows}. */
-export async function readRows(source: WorkbookSource, sheet: SheetRef = 0, options: ReadOptions & RowsOptions = {}): Promise<ReadValue[][]> {
-  const rows: ReadValue[][] = []
+export function readRows(source: WorkbookSource, sheet: SheetRef, options: ReadOptions & RowsWithPropertiesOptions): Promise<ReadRow[]>
+export function readRows(source: WorkbookSource, sheet?: SheetRef, options?: ReadOptions & RowsOptions): Promise<ReadValue[][]>
+export async function readRows(source: WorkbookSource, sheet: SheetRef = 0, options: ReadOptions & RowsOptions = {}): Promise<ReadValue[][] | ReadRow[]> {
+  const rows: (ReadValue[] | ReadRow)[] = []
   for await (const row of iterRows(source, sheet, options)) rows.push(row)
-  return rows
+  return rows as ReadValue[][] | ReadRow[]
 }
 
 /**

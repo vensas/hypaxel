@@ -24,6 +24,8 @@ string table plus one row.
   `@ExcelColumn` for headers, order, number formats and widths.
 - **Styles and layout:** fonts, fills, borders, alignment, number formats, merged cells, frozen
   panes, auto filters, Excel tables, auto-fit columns, row grouping, hidden sheets, tab colors.
+- **Document properties:** title, author, company, custom properties and the other core, extended
+  and custom properties, written and read back (see [Document properties](#document-properties)).
 
 Hypaxel for Java is a native port of the [`hypaxel` Rust crate](../rust/README.md). The
 [.NET](../dotnet/README.md), [Python](../python/README.md) and [Node.js](../node/README.md)
@@ -183,6 +185,7 @@ chart sheet has none. `maxMergedRanges` bounds the ranges of one sheet.
 | `sharedStringCount()` | Entries in the shared string table (loads it) |
 | `tables(name)`, `tables(index)` | The sheet's Excel tables as `ExcelTable`: name, range, columns, style, options and `totalsRow()`; read on each call, ordered by position |
 | `mergedRanges(name)`, `mergedRanges(index)` | The sheet's merged ranges as `MergedRange`, ordered by position; read on each call |
+| `properties()` | The workbook's `DocumentProperties`; read on each call (see [Document properties](#document-properties)) |
 
 **`SheetReader`**
 
@@ -365,6 +368,7 @@ to bottom and cells left to right.
 | `addStyle(Style)` | Registers a cell format; identical styles share a `StyleId` |
 | `addWorksheet(name, SheetOptions?)` | Starts the next worksheet |
 | `writeWorksheet(name, type, items)` | Worksheet from objects with header, frozen row, filter and widths |
+| `setProperties(DocumentProperties)` | Title, author, company, custom properties, ..., see [Document properties](#document-properties) |
 | `flush()` | Sends buffered output to the destination now |
 | `finish()` | Completes the workbook and leaves the destination open |
 | `abort()` | Stops without completing the workbook |
@@ -455,6 +459,46 @@ style the workbook defines (for example in a template); the name is written verb
 1 to 255 characters without control characters. Tables cannot overlap each other, merged
 cells or the worksheet auto filter; violations throw an `XlsxException`. The range may include rows
 you have not written yet.
+
+## Document properties
+
+```java
+writer.setProperties(DocumentProperties.builder()
+        .title("Orders 2024")
+        .author("Reporting service")
+        .company("Example GmbH")
+        .created(Instant.parse("2024-05-01T12:00:00Z"))
+        .custom("Classification", "Internal")   // String, number, boolean or Instant
+        .custom("Revision", 3)
+        .build());
+
+try (XlsxReader reader = XlsxReader.open(Path.of("orders.xlsx"))) {
+    DocumentProperties properties = reader.properties();
+    System.out.println(properties.title() + " by " + properties.author());
+    Object revision = properties.custom("revision");    // 3.0, looked up ignoring case
+}
+```
+
+- `DocumentProperties` is immutable. It holds the core properties (`title`, `subject`, `author`,
+  `keywords`, `description`, `category`, `status`, `lastModifiedBy`, `created`, `modified`), the
+  extended properties `company`, `manager` and `application`, and `custom()` properties in file
+  order as a `Map<String, Object>` of `String`, `Double`, `Boolean` or `Instant` values. Unset
+  fields are null. Custom property names are unique ignoring case: `Builder.custom(name, value)`
+  replaces the value of an existing name, `removeCustom(name)` removes one and `custom(name)` looks
+  one up. Dates are `Instant`s in UTC; fractions of a second are dropped.
+- The writer only writes what is set: without properties the package has no `docProps` parts and
+  the output is byte-for-byte what it was before. It never stamps the current time, so the same
+  properties (including a fixed `created` date) always give the same file. `setProperties` can be
+  called at any time before the workbook is finished, and a later call replaces the earlier
+  properties. It rejects control characters that XML cannot hold, empty, over-long (more than 255
+  characters) or repeated custom names, numbers that are not finite and dates outside the years 1
+  to 9999 with `XlsxException` of kind `INVALID_ARGUMENT`.
+- `reader.properties()` reads the property parts on each call, following the package
+  relationships (Transitional and Strict). Missing parts and empty elements (LibreOffice writes
+  empty ones) read as null; custom values of other types (vectors, blobs) are left out, integer
+  types read as `Double`, and a custom date that cannot be parsed reads as text. Dates with an
+  offset are converted to UTC. The parts may hold at most 16 MiB of text and 10,000 custom
+  properties (`LIMIT_EXCEEDED`); a damaged property part gives `MALFORMED` naming the part.
 
 ## Row grouping
 

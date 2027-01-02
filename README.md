@@ -172,6 +172,9 @@ Shared by all seven implementations (milestone 1: creating Excel files).
 - **Styles:** fonts, fills, borders, alignment and number formats. Styles are de-duplicated
 - **Worksheets:** multiple sheets, column widths, auto-fit columns, row heights, row grouping (outline levels), frozen panes, merged cells, auto filter, Excel tables, hidden sheets, tab colors
 - **Strings:** inline (default, constant memory) or a shared string table
+- **Document properties:** title, author, company and the other core and extended properties, plus custom
+  properties (text, numbers, booleans, dates); only what is set is written, and the current time is never
+  stamped, so the same input gives the same file
 - **Compact output:** cell references are only written after gaps
 - **Valid output:** checked against the Office Open XML schema validator and read back by independent readers
   (Open XML SDK, calamine, openpyxl, excelize, LibreOffice)
@@ -182,8 +185,11 @@ tables, row outline levels, hidden and collapsed rows, row heights, column width
 settings, so a file written with Hypaxel can be checked with Hypaxel alone; merged ranges (.NET:
 `XlsxReader.GetMergedRanges`, Rust: `XlsxReader::merged_ranges`, Python: `Reader.merged_ranges`,
 Node.js and browsers: `Workbook.mergedRanges`, Go: `Reader.MergedRanges`, Java:
-`XlsxReader.mergedRanges`); files from Excel, LibreOffice and other producers, including Strict Open XML; clear errors for legacy
-`.xls`, encrypted and damaged files; limits for untrusted input.
+`XlsxReader.mergedRanges`); document properties (core, extended and custom); files from Excel, LibreOffice and other producers, including Strict Open XML; clear errors for legacy
+`.xls`, encrypted and damaged files; limits for untrusted input. Rows and columns are 1-based (A1 is
+row 1, column 1), as in the writers; Python's and Node.js's rows are lists, so `row[i]` holds
+column `i + 1`. In Python and Node.js, rows can carry their number, outline level, hidden and collapsed flags and
+height (`with_properties=True`, `withProperties: true`).
 
 ## Repository layout
 
@@ -199,13 +205,14 @@ benchmarks/ highlights.json and the format of each implementation's benchmarks/r
 scripts/   check_benchmarks.py (checks the benchmark JSON against the README tables) and release helpers
 docs/      release and PHP publishing guides, README banner
 testdata/  workbooks saved by Excel and LibreOffice, read by every reader's tests
-.github/   CI: one workflow per implementation, each triggered only by changes to its own code
+.github/   CI: one workflow per implementation, each triggered only by changes to its own code, plus
+           benchmark checks, the CLA and notify-site.yml (tells the product site about releases and docs changes)
 ```
 
 ## Roadmap
 
 1. ✅ **Create Excel files** (this milestone)
-2. Hyperlinks, data validation, conditional formatting, images, document properties
+2. Hyperlinks, data validation, conditional formatting, images (✅ document properties, 0.6.0)
 3. .NET: a source generator for object mapping (AOT-friendly). Python: an Arrow-native DataFrame path
 4. ✅ Streaming readers for .NET, Rust, Python, Node.js (and browsers), Go and Java; PHP when there is demand
 5. Read-modify-write for templates

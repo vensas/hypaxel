@@ -581,3 +581,45 @@ def test_merged_ranges_are_normalised_skipped_and_limited():
         with pytest.raises(XlsxError, match="merged range"):
             wb.merged_ranges()
         assert list(wb.rows()) == [[1]]
+
+
+def _grouped_workbook() -> bytes:
+    w = Writer()
+    ws = w.add_worksheet("Groups", row_outline_levels=1)
+    ws.write_row(["Region", "Revenue"])
+    ws.write_row(["Store A", 120], outline_level=1, hidden=True, height=20.5)
+    ws.write_row(["Total", 120], collapsed=True)
+    ws.skip_rows(1)
+    ws.write_row(["after gap"])
+    return w.finish()
+
+
+def test_rows_with_properties_keep_them_after_collecting():
+    rows = hypaxel.read_rows(_grouped_workbook(), with_properties=True)
+    assert [type(r) for r in rows] == [hypaxel.Row] * 5
+    assert [r.row_number for r in rows] == [1, 2, 3, 4, 5]
+    assert [r.values for r in rows] == [["Region", "Revenue"], ["Store A", 120], ["Total", 120], [], ["after gap"]]
+    assert [(r.outline_level, r.hidden, r.collapsed, r.height) for r in rows] == [
+        (0, False, False, None),
+        (1, True, False, 20.5),
+        (0, False, True, None),
+        (0, False, False, None),
+        (0, False, False, None),
+    ]
+    second = rows[1]
+    assert len(second) == 2 and second[0] == "Store A" and second[-1] == 120 and list(second) == ["Store A", 120]
+    assert second[0:1] == ["Store A"]
+    assert (second.get(1), second.get(2)) == ("Store A", 120), "get() takes 1-based columns"
+    assert [second.get(c) for c in (0, -1, 3, 16384)] == [None] * 4
+    assert rows[3].get(1) is None
+    assert repr(second) == "Row(row_number=2, values=['Store A', 120], outline_level=1, hidden=True, collapsed=False, height=20.5)"
+
+
+def test_rows_with_properties_skip_empty_and_reader_rows():
+    rows = hypaxel.read_rows(_grouped_workbook(), skip_empty=True, with_properties=True)
+    assert [r.row_number for r in rows] == [1, 2, 3, 5]
+    with hypaxel.open_workbook(_grouped_workbook()) as wb:
+        it = wb.rows("Groups", with_properties=True)
+        first = next(it)
+        assert (first.row_number, it.row_number) == (1, 1)
+    assert hypaxel.read_rows(_grouped_workbook())[1] == ["Store A", 120], "plain rows stay lists"

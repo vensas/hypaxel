@@ -12,6 +12,7 @@ use hypaxel::{
     Alignment, AutoFit, Blank, Border, BorderLine, BorderStyle, Color, HAlign, Options, RowOptions, Sheet, SheetOptions, StringStorage,
     Style as RsStyle, StyleId, Table, TableStyle, VAlign, XlsxWriter,
 };
+mod properties;
 mod reader;
 
 use pyo3::create_exception;
@@ -472,6 +473,18 @@ impl Writer {
         Ok(bytes)
     }
 
+    /// Sets the document properties written when the workbook is finished: ``title``,
+    /// ``subject``, ``author``, ``keywords``, ``description``, ``category``, ``status``,
+    /// ``last_modified_by``, ``company``, ``manager``, ``application`` (str), ``created`` and
+    /// ``modified`` (datetime or date; naive values are taken as UTC) and ``custom``, a dict of
+    /// names to str, int, float, bool or datetime values. A later call replaces the earlier one;
+    /// keys left out or ``None`` are not written. Nothing is written without properties.
+    #[pyo3(signature = (**properties))]
+    fn set_properties(&mut self, properties: Option<&Bound<'_, PyDict>>) -> PyResult<()> {
+        let properties = crate::properties::from_kwargs(properties)?;
+        self.inner()?.set_properties(&properties).map_err(to_py)
+    }
+
     /// Completes the workbook. In-memory writers return the remaining bytes; otherwise ``None``.
     fn finish<'py>(&mut self, py: Python<'py>) -> PyResult<Option<Bound<'py, PyBytes>>> {
         let inner = self.inner.take().ok_or_else(|| XlsxError::new_err("the workbook is already finished"))?;
@@ -806,6 +819,7 @@ fn _hypaxel(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Styled>()?;
     m.add_class::<reader::Reader>()?;
     m.add_class::<reader::RowIterator>()?;
+    m.add_class::<reader::Row>()?;
     m.add_class::<reader::ColumnWidth>()?;
     m.add_function(wrap_pyfunction!(column_name, m)?)?;
     m.add("XlsxError", m.py().get_type::<XlsxError>())?;

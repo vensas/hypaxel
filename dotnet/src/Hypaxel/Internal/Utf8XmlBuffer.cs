@@ -19,6 +19,8 @@ internal sealed class Utf8XmlBuffer : IDisposable
         "&<>\"_\u0000\u0001\u0002\u0003\u0004\u0005\u0006\u0007\u0008\u000B\u000C\u000E\u000F" +
         "\u0010\u0011\u0012\u0013\u0014\u0015\u0016\u0017\u0018\u0019\u001A\u001B\u001C\u001D\u001E\u001F￾￿");
 
+    private static readonly SearchValues<char> s_xmlSpecialChars = SearchValues.Create("&<>\"\t\n\r");
+
     private byte[] _buffer;
     private int _pos;
     private Stream? _target;
@@ -269,6 +271,41 @@ internal sealed class Utf8XmlBuffer : IDisposable
                     break;
             }
 
+            text = text[(index + 1)..];
+        }
+    }
+
+    /// <summary>
+    /// Writes text with XML escapes only, for parts that are not subject to Excel's <c>_xHHHH_</c> escapes (document
+    /// properties): <c>&amp; &lt; &gt; "</c> as entities, and tab, line feed and carriage return as character references,
+    /// so that they survive in attribute values. The caller has rejected the characters XML 1.0 cannot hold.
+    /// </summary>
+    public void WriteXmlEscaped(ReadOnlySpan<char> text)
+    {
+        while (!text.IsEmpty)
+        {
+            var index = text.IndexOfAny(s_xmlSpecialChars);
+            if (index < 0)
+            {
+                WriteUtf8(text);
+                return;
+            }
+
+            if (index > 0)
+            {
+                WriteUtf8(text[..index]);
+            }
+
+            WriteRaw(text[index] switch
+            {
+                '&' => "&amp;"u8,
+                '<' => "&lt;"u8,
+                '>' => "&gt;"u8,
+                '"' => "&quot;"u8,
+                '\t' => "&#9;"u8,
+                '\n' => "&#10;"u8,
+                _ => "&#13;"u8,
+            });
             text = text[(index + 1)..];
         }
     }

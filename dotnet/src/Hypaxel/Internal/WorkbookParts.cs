@@ -97,7 +97,7 @@ internal static class WorkbookParts
         x.WriteRaw("</Relationships>"u8);
     }
 
-    public static void WriteContentTypes(Utf8XmlBuffer x, int sheetCount, int tableCount, bool hasSharedStrings)
+    public static void WriteContentTypes(Utf8XmlBuffer x, int sheetCount, int tableCount, bool hasSharedStrings, DocumentProperties? properties)
     {
         x.WriteRaw(Xml.Declaration);
         x.WriteRaw("<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"u8);
@@ -124,6 +124,21 @@ internal static class WorkbookParts
             x.WriteRaw("<Override PartName=\"/xl/sharedStrings.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml\"/>"u8);
         }
 
+        if (properties is { HasCore: true })
+        {
+            x.WriteRaw("<Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/>"u8);
+        }
+
+        if (properties is { HasExtended: true })
+        {
+            x.WriteRaw("<Override PartName=\"/docProps/app.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.extended-properties+xml\"/>"u8);
+        }
+
+        if (properties is { Custom.Count: > 0 })
+        {
+            x.WriteRaw("<Override PartName=\"/docProps/custom.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.custom-properties+xml\"/>"u8);
+        }
+
         x.WriteRaw("</Types>"u8);
     }
 
@@ -143,9 +158,36 @@ internal static class WorkbookParts
         x.WriteRaw("</Relationships>"u8);
     }
 
-    public static void WriteRootRelationships(Utf8XmlBuffer x)
+    /// <summary>The package relationships: the workbook, then the document property parts in use (core, extended, custom).</summary>
+    public static void WriteRootRelationships(Utf8XmlBuffer x, DocumentProperties? properties)
     {
         x.WriteRaw(Xml.Declaration);
-        x.WriteRaw("<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>"u8);
+        x.WriteRaw("<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/>"u8);
+        var id = 1;
+        if (properties is { HasCore: true })
+        {
+            WriteRelationship(x, ++id, "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml"u8);
+        }
+
+        if (properties is { HasExtended: true })
+        {
+            WriteRelationship(x, ++id, "http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties\" Target=\"docProps/app.xml"u8);
+        }
+
+        if (properties is { Custom.Count: > 0 })
+        {
+            WriteRelationship(x, ++id, "http://schemas.openxmlformats.org/officeDocument/2006/relationships/custom-properties\" Target=\"docProps/custom.xml"u8);
+        }
+
+        x.WriteRaw("</Relationships>"u8);
+    }
+
+    private static void WriteRelationship(Utf8XmlBuffer x, int id, ReadOnlySpan<byte> typeAndTarget)
+    {
+        x.WriteRaw("<Relationship Id=\"rId"u8);
+        x.Write(id);
+        x.WriteRaw("\" Type=\""u8);
+        x.WriteRaw(typeAndTarget);
+        x.WriteRaw("\"/>"u8);
     }
 }

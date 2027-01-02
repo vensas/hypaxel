@@ -74,7 +74,7 @@ final class WorkbookParts {
         x.raw("</Relationships>");
     }
 
-    static void contentTypes(XmlBuffer x, int sheetCount, int tableCount, boolean sharedStrings) {
+    static void contentTypes(XmlBuffer x, int sheetCount, int tableCount, boolean sharedStrings, PropertyParts properties) {
         x.raw(DECLARATION).raw("<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">");
         x.raw("<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>");
         x.raw("<Default Extension=\"xml\" ContentType=\"application/xml\"/>");
@@ -91,6 +91,15 @@ final class WorkbookParts {
         if (sharedStrings) {
             x.raw("<Override PartName=\"/xl/sharedStrings.xml\" ContentType=\"").raw(CT_PREFIX).raw("sharedStrings+xml\"/>");
         }
+        if (properties.core()) {
+            x.raw("<Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/>");
+        }
+        if (properties.extended()) {
+            x.raw("<Override PartName=\"/docProps/app.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.extended-properties+xml\"/>");
+        }
+        if (properties.custom()) {
+            x.raw("<Override PartName=\"/docProps/custom.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.custom-properties+xml\"/>");
+        }
         x.raw("</Types>");
     }
 
@@ -103,8 +112,22 @@ final class WorkbookParts {
         x.raw("</Relationships>");
     }
 
-    static void rootRels(XmlBuffer x) {
+    static void rootRels(XmlBuffer x, PropertyParts properties) {
         x.raw(DECLARATION).raw("<Relationships xmlns=\"").raw(NS_PACKAGE_REL).raw("\"><Relationship Id=\"rId1\" Type=\"");
-        x.raw(NS_REL).raw("/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>");
+        x.raw(NS_REL).raw("/officeDocument\" Target=\"xl/workbook.xml\"/>");
+        int id = 1;
+        if (properties.core()) {
+            x.raw("<Relationship Id=\"rId").putLong(++id);
+            x.raw("\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/>");
+        }
+        if (properties.extended()) {
+            x.raw("<Relationship Id=\"rId").putLong(++id).raw("\" Type=\"").raw(NS_REL);
+            x.raw("/extended-properties\" Target=\"docProps/app.xml\"/>");
+        }
+        if (properties.custom()) {
+            x.raw("<Relationship Id=\"rId").putLong(++id).raw("\" Type=\"").raw(NS_REL);
+            x.raw("/custom-properties\" Target=\"docProps/custom.xml\"/>");
+        }
+        x.raw("</Relationships>");
     }
 }

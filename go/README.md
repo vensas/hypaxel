@@ -18,6 +18,8 @@ running.
 - **Real Excel types:** strings, integers, floats, booleans, `time.Time`, `time.Duration`, formulas.
 - **Styles and layout:** fonts, fills, borders, alignment, number formats, column widths, row
   heights, merged cells, frozen panes, auto filters, hidden sheets, tab colors.
+- **Document properties:** title, author, company, custom properties and the rest, written and
+  read back.
 - **Streaming reader:** reads rows one at a time with memory bounded by the shared string table
   plus one row, **about 13x faster than excelize's `Rows` iterator** (see [Reading performance](#reading-performance)).
 - **Pure Go:** standard library only, no cgo. Errors are returned; bad input never panics.
@@ -181,6 +183,7 @@ Worksheets are written one at a time: adding a worksheet completes the previous 
 | `AddSheet(name)`, `AddSheetOptions(name, opts)` | Add a worksheet |
 | `StructColumns(v)` | Column widths and visibility from a struct type's tags |
 | `Flush()` | Send everything written so far to the destination now |
+| `SetProperties(p)` | Title, author, company, custom properties and more (see [Document properties](#document-properties)) |
 | `Close()` | Complete the workbook. Does not close the destination |
 | `Err()` | The error that stopped the writer, if any |
 
@@ -287,6 +290,52 @@ Column widths come before the cells in the file, so the worksheet's XML is held 
 the widths are fixed and streaming continues as usual; memory is bounded by the sample. Widths are
 estimated from the text, number format, font size and boldness of each cell. Formulas, blank
 cells and rows after the sample are not measured. `MaxWidth` caps a fitted width.
+
+## Document properties
+
+```go
+p := hypaxel.DocumentProperties{
+	Title:   "Orders 2024",
+	Author:  "Reporting service",
+	Company: "Example GmbH",
+	Created: time.Date(2024, 5, 1, 12, 0, 0, 0, time.UTC),
+}
+p.SetCustom("Classification", "Internal") // a string, a number, a bool or a time.Time
+p.SetCustom("Revision", 3)
+if err := w.SetProperties(p); err != nil {
+	return err
+}
+
+props, err := r.Properties()                   // r is a *hypaxel.Reader
+if err != nil {
+	return err
+}
+fmt.Println(props.Title, props.Author)
+revision, ok := props.CustomValue("revision")  // float64(3), true
+```
+
+- `DocumentProperties` holds the core properties (`Title`, `Subject`, `Author`, `Keywords`,
+  `Description`, `Category`, `Status`, `LastModifiedBy`, `Created`, `Modified`), the extended
+  properties `Company`, `Manager` and `Application`, and `Custom` properties, each a
+  `CustomProperty{Name, Value}` whose value is a `string`, `float64`, `bool` or `time.Time`
+  (other integer and float types are accepted when writing and stored as doubles). An empty
+  string or a zero `time.Time` means not set. Custom property names are unique ignoring case;
+  `SetCustom(name, value)` replaces the value of an existing name and `CustomValue(name)` looks
+  one up.
+- The writer only writes what is set: without properties the package has no `docProps` parts and
+  the output is byte-for-byte what it was before. It never stamps the current time, so the same
+  properties (including a fixed `Created` date) always give the same file. Dates are written in
+  UTC to the second. `SetProperties` can be called at any time before `Close`, and a later call
+  replaces the earlier properties. It returns `ErrInvalidArgument` for text that is not valid
+  UTF-8 or holds control characters that XML cannot hold, for empty, over-long (more than 255
+  characters) or repeated custom names, for custom values of other types, for numbers that are
+  not finite and for dates outside the years 1 to 9999.
+- `Reader.Properties()` reads the property parts on each call, following the package
+  relationships (Transitional and Strict). Missing parts and empty elements (LibreOffice writes
+  empty ones) read as not set; custom values of other types (vectors, blobs) are left out,
+  integer types read as `float64`, and a custom date that cannot be parsed reads as text. Dates
+  are returned in UTC. A damaged property part gives `ErrMalformed` in a `*ReadError` naming the
+  part; more than 16 MiB of property text or 10,000 custom properties give `ErrLimitExceeded`.
 
 ## Reading
 
@@ -414,6 +463,7 @@ return rows.Err()
 | `MergedRanges(name)`, `MergedRangesAt(index)` | The merged ranges of a sheet as `[]MergedRange`, ordered by position |
 | `Rows.Layout()` | `*SheetLayout`: `ColumnWidths` (`FirstColumn`, `LastColumn`, `Width`, `HasWidth`, `Hidden`, `Visible()`), `ColumnWidth(column)`, `ColumnHidden(column)`, `ColumnVisible(column)`, `OutlineSummaryAbove`, `RowOutlineLevels` |
 | `Row.OutlineLevel()`, `Hidden()`, `Collapsed()`, `Height()` | Properties of the current row |
+| `Properties()` | The workbook's `DocumentProperties` (see [Document properties](#document-properties)) |
 | `Date1904()` | Whether the workbook uses the 1904 date system |
 | `WithMaxSharedStringsBytes(n)` | Option: cap the shared string table (default 1 GiB) |
 | `WithMaxTables(n)` | Option: cap the tables of one worksheet (default 4,096) |
@@ -496,8 +546,8 @@ Writer options:
 ## Errors
 
 Functions that validate their arguments (`AddSheet`, `BeginRow`, `MergeCells`, `AutoFilter`,
-`AddTable`) return the error and leave the workbook usable. The cell methods return nothing, so
-that hot loops stay cheap: a failed cell write or a failed write to the destination is recorded,
+`AddTable`, `SetProperties`) return the error and leave the workbook usable. The cell methods
+return nothing, so that hot loops stay cheap: a failed cell write or a failed write to the destination is recorded,
 and every later call (`EndRow`, `WriteRow`, `Close`, ...) returns it. After such an error the
 output is incomplete and must be discarded.
 
