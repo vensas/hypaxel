@@ -158,41 +158,24 @@ Python, Node.js, .NET, Java, Go and PHP).
 
 ### Changed
 
-- **All implementations: every row and column position is 0-based** (breaking,
-  [#114](https://github.com/vensas/hypaxel/issues/114)). Cell A1 is row 0, column 0 and
-  XFD1048576 is row 1,048,575, column 16,383, in every API of every language, writers and readers
-  alike. This covers reading values by column, row indexes, merged ranges, tables, column-width
-  runs and lookups, column options, starting a row at a given index, the auto filter and the
-  column-letter and cell-reference helpers. Counts stay counts (frozen rows and columns, skipped
-  rows and cells, outline levels, `column_widths` lists whose entry `i` is column `i`), A1
-  references keep Excel's notation, and written files are byte-identical to 0.5.0. Error messages
-  name a cell (`B7`) or a row index. Add `- 1` where code passed Excel's row and column numbers.
+- **Rust, .NET, Go, Java: column indexes are 0-based when reading row values** (breaking,
+  [#114](https://github.com/vensas/hypaxel/issues/114)). The same index now reads the same cell in
+  every language, as Python's and Node.js's `row[i]` always did (A = 0):
   - Rust: `Row::get(index)` and `Cell::column()`; `Row::last_column()` is replaced by
-    `Row::width()` and `Row::number()` by `Row::index()`; `Sheet::row()` and `column()` are
-    replaced by `row_count()` and `column_count()`, the number of rows started and of cells in the
-    current row, which is also the index the next row or cell gets; `column_name(0)` is `"A"`
-    and `cell_ref(0, 0)` is `"A1"`.
-  - Python: `Worksheet.row` is replaced by `row_count`, `Row.row_number` by `row_index` and
-    `RowIterator.row_number` by `row_index` (`None` before the first row); `header_row` defaults
-    to 0; empty header cells are named `column_0`, `column_1`, … after their column index.
-  - Node.js and browsers: `Worksheet.row` is replaced by `rowCount`, `ReadRow.rowNumber` and
-    `SheetRows.rowNumber` by `rowIndex` (`undefined` before the first row); `headerRow` defaults
-    to 0; empty header cells are named `column_0`, … .
-  - .NET: the `XlsxRow` indexer and value accessors and `XlsxCell.Column`;
-    `XlsxRow.LastColumn` is replaced by `Width` and `Number` by `Index`;
-    `Worksheet.RowNumber` and `ColumnNumber` are replaced by `RowCount` and `ColumnCount`;
-    `BeginRow(rowIndex, …)`; `WorksheetOptions.Columns` keys and `SetColumn` are 0-based.
-  - Go: `Row.Get(i)`, `Row.Cells()` and `Row.Cell(i)`; `Row.LastColumn()` is replaced by
-    `Row.Width()`; `Row.Index()` is 0-based; `Sheet.Row()` and `Column()` are replaced by
-    `RowCount()` and `ColumnCount()`; `RowOptions.Index` is replaced by
-    `Sheet.BeginRowAt(index, opts)`; `ColumnName(0)` is `"A"` and `CellRef(0, 0)` is `"A1"`.
-  - Java: `Row.getValue` and the other value accessors, `Row.column(i)` and `CellValue.column()`;
-    `Row.lastColumn()` is replaced by `Row.width()` and `Row.number()` by `Row.index()`;
-    `Worksheet.rowNumber()` and `columnNumber()` are replaced by `rowCount()` and
-    `columnCount()`; `beginRowAt(rowIndex)`; `CellReference` and `SheetOptions` columns are
-    0-based.
-  - PHP: `Worksheet::row()` and `column()` are replaced by `rowCount()` and `columnCount()`;
-    `beginRowAt`, `mergeCells`, `autoFilter`, `Table` and `SheetOptions` columns are 0-based.
+    `Row::width()`.
+  - .NET: the `XlsxRow` indexer, `GetValue`, `GetKind`, `TryGetString`, `TryGetText`,
+    `TryGetDouble`, `TryGetBoolean`, `TryGetDateTime` and `XlsxCell.Column`; `XlsxRow.LastColumn`
+    is replaced by `Width`.
+  - Go: `Row.Get(i)` and the columns reported by `Row.Cells()` and `Row.Cell(i)`;
+    `Row.LastColumn()` is replaced by `Row.Width()`.
+  - Java: `Row.getValue`, `type`, `getString`, `getNumber`, `getBoolean`, `getDateTime`,
+    `getLocalDateTime`, `getError`, `getObject`, `getText`, `sharedStringIndex`, `Row.column(i)`
+    and `CellValue.column()`; `Row.lastColumn()` is replaced by `Row.width()`.
+
+  The width is the number of columns up to the last value, the length of the dense value list,
+  whose entry `i` is now the value at index `i`. A negative or out-of-range index reads as empty.
+  Row numbers, merged ranges, tables, column-width runs and lookups, cell-reference helpers and
+  all writer ranges stay 1-based. Replace `get(n)` with `get(n - 1)`.
 - **PHP: requires PHP 8.3 or later** (breaking for PHP 8.2). `composer.json` requires `php >=8.3`
   and PHPStan checks against 8.3; CI tests 8.3, 8.4 and 8.5. The test dependencies (current
   OpenSpout releases) no longer install on PHP 8.2, so 8.2 could not be tested any more.

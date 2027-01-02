@@ -74,29 +74,6 @@ foreach (var order in orders)
 }
 ```
 
-## Positions are 0-based
-
-Every row and column position in the API is a 0-based index: cell A1 is row 0, column 0, column A is
-0 and XFD is 16383, and Excel's row 1,048,576 is row index 1,048,575. This holds for writing and reading
-alike: `BeginRow(rowIndex)`, `MergeCells`, `SetAutoFilter`, `ExcelTable`, `SetColumn` and the
-`WorksheetOptions.Columns` keys, the `CellReference` helpers, `XlsxRow.Index`, the row accessors,
-`MergedRange`, `ColumnWidth` and the column lookups. Counts stay counts (`FrozenRows`, `SkipRows(n)`,
-`SkipCells(n)`, `AutoFitOptions.SampleRows`, outline levels), and A1 strings such as `"B2:D10"` keep
-Excel's notation. A position outside the sheet throws `ArgumentOutOfRangeException`.
-
-```csharp
-sheet.MergeCells(0, 0, 0, 2);                           // A1:C1
-sheet.SetAutoFilter(2, 0, sheet.RowCount - 1, 2);       // from the header in row index 2 (Excel row 3) to the last row
-CellReference.ToA1(0, 0);                               // "A1"
-CellReference.ColumnName(26);                           // "AA"
-new WorksheetOptions().SetColumn(3, ColumnDefinition.WithWidth(20));   // column D
-```
-
-`sheet.RowCount` is the number of rows started so far, which is also the index the next row gets, and
-`sheet.ColumnCount` the number of cells in the current row so far, the index of the next cell. Before
-0.6.0 these were the 1-based `RowNumber` and `ColumnNumber`, and all positions other than the row value
-accessors were 1-based.
-
 ## ASP.NET Core
 
 ```csharp
@@ -183,7 +160,7 @@ await sheet.AddRowAsync("Product", "Units");
 await sheet.AddRowAsync("Widget", 3);
 await sheet.AddRowAsync("Gadget", 5);
 
-sheet.AddTable(new ExcelTable(0, 0, sheet.RowCount - 1, 1)   // A1:B3, 0-based and inclusive
+sheet.AddTable(new ExcelTable(1, 1, sheet.RowNumber, 2)
 {
     Name = "Orders",                    // optional: Table1, Table2, … otherwise
     Columns = ["Product", "Units"],     // must match the header row
@@ -270,12 +247,12 @@ Console.WriteLine(string.Join(", ", reader.SheetNames));
 using var rows = reader.OpenWorksheet("Orders");        // or OpenWorksheet(0)
 while (rows.Read())
 {
-    var row = rows.Row;                                 // reused for every row; Index is 0-based (Excel's row 1 is 0)
+    var row = rows.Row;                                 // reused for every row; Number is the 1-based Excel row
     if (row.TryGetString(0, out var customer)           // by 0-based column index: A = 0
         && row.TryGetDouble(2, out var amount)
         && row.TryGetDateTime(3, out var placed))
     {
-        Console.WriteLine($"{CellReference.ToA1(row.Index, 0)}: {customer} {amount} {placed:yyyy-MM-dd}");   // "A2: ..."
+        Console.WriteLine($"{row.Number}: {customer} {amount} {placed:yyyy-MM-dd}");
     }
 
     foreach (var cell in row.Cells)                     // only cells with a value, in column order;
@@ -298,11 +275,9 @@ foreach (var row in reader.OpenWorksheet(1)) { /* ... */ }
   `TryGetDouble`, `TryGetBoolean`, `TryGetDateTime`) take a 0-based column index (A = 0), the same
   index as `GetValues()[i]` and `XlsxCell.Column`. An index outside the row reads as empty.
   `row.Width` is the number of columns up to and including the last cell with a value (0 for an empty
-  row), and `GetValues()` returns that many entries. `row.Index` is the 0-based row index, and merged
-  ranges, tables and column widths are 0-based too, like every writer API (see
-  [Positions are 0-based](#positions-are-0-based)). Before 0.6.0, the row accessors and
-  `XlsxCell.Column` were 1-based, `Width` was called `LastColumn`, and the row number (`row.Number`),
-  merged ranges, tables and column widths were 1-based.
+  row), and `GetValues()` returns that many entries. Row numbers (`row.Number`), merged ranges, tables,
+  column widths and all writer APIs stay 1-based, as Excel shows them. Before 0.6.0, the row accessors
+  and `XlsxCell.Column` were 1-based and `Width` was called `LastColumn`.
 - **Values:** `ExcelValue` is a small `readonly struct` with a `Kind` (`Empty`, `String`, `Number`,
   `Boolean`, `DateTime`, `Error`) and `TryGetString` / `TryGetDouble` / `TryGetBoolean` /
   `TryGetDateTime` / `TryGetExcelDateTime` / `TryGetError`. Numbers whose built-in or custom number
@@ -359,7 +334,7 @@ foreach (var row in reader.OpenWorksheet(1)) { /* ... */ }
   tables are returned; a table part that exists but is damaged throws an `XlsxReadException`
   (`Kind` is `Malformed`) whose `Part` names it.
 - **Merged ranges:** `reader.GetMergedRanges("Sales")` (or `GetMergedRanges(0)`) returns the sheet's
-  merged ranges as `MergedRange` values (`FirstRow`, `FirstColumn`, `LastRow`, `LastColumn`, 0-based),
+  merged ranges as `MergedRange` values (`FirstRow`, `FirstColumn`, `LastRow`, `LastColumn`, 1-based),
   the arguments `MergeCells` takes, from top to bottom, then left to right. The file stores them after
   the rows, so each call decompresses the worksheet once more and skips the cell data without parsing
   it (0.28 s for 1M rows, against 0.75 s to read every row; see [Merged ranges](#merged-ranges));
@@ -368,11 +343,10 @@ foreach (var row in reader.OpenWorksheet(1)) { /* ... */ }
   `XlsxReadException` (`Kind` is `Malformed`). A chart sheet has none.
 - **Rows and columns:** each `XlsxRow` carries `OutlineLevel`, `Hidden`, `Collapsed` and `Height`
   (null when the row stores no height). `WorksheetReader` has `ColumnWidths` (runs of columns with
-  0-based `FirstColumn` and `LastColumn`, `Width` and `Hidden`, explicit and auto-fitted alike; `Width` is null for
+  `FirstColumn`, `LastColumn`, `Width` and `Hidden`, explicit and auto-fitted alike; `Width` is null for
   a hidden run that stores no width; `Hidden` is the flag in the file, and `Visible` is false for hidden
   and zero-width columns, which Excel does not show),
-  `GetColumnWidth(column)`, `IsColumnHidden(column)`, `IsColumnVisible(column)` (0-based column index,
-  A = 0), `OutlineSummaryAbove` and `RowOutlineLevels`; they precede the rows in the file, so they are
+  `GetColumnWidth(column)`, `IsColumnHidden(column)`, `IsColumnVisible(column)`, `OutlineSummaryAbove` and `RowOutlineLevels`; they precede the rows in the file, so they are
   available before the first `Read()`. Rows without values are skipped by default, whatever their
   properties; set `new XlsxReaderOptions { IncludeEmptyRows = true }` to also get the rows the file
   stores without values (a spacer row with a height, an empty hidden row), with `Count == 0`.
@@ -381,11 +355,11 @@ foreach (var row in reader.OpenWorksheet(1)) { /* ... */ }
   var table = reader.GetTables("Orders")[0];              // table.Name, table.Columns, table.Style, ...
   foreach (var m in reader.GetMergedRanges("Orders"))      // e.g. a title above the table
   {
-      Console.WriteLine(CellReference.ToRange(m.FirstRow, m.FirstColumn, m.LastRow, m.LastColumn));   // "A1:C1"
+      Console.WriteLine($"{m.FirstRow},{m.FirstColumn} to {m.LastRow},{m.LastColumn}");
   }
 
   using var rows = reader.OpenWorksheet("Orders");
-  double? width = rows.GetColumnWidth(2);                 // column C; null = default width
+  double? width = rows.GetColumnWidth(2);                 // null = default width
   while (rows.Read())
   {
       var (level, hidden) = (rows.Row.OutlineLevel, rows.Row.Hidden);
@@ -655,7 +629,7 @@ new XlsxWriterOptions
 
 ## Constraints
 
-- Rows are written top to bottom, and cells left to right. Use `SkipCells` / `SkipRows` / `BeginRow(rowIndex)` to leave gaps.
+- Rows are written top to bottom, and cells left to right. Use `SkipCells` / `SkipRows` / `BeginRow(n)` to leave gaps.
 - One worksheet is open at a time. Adding the next worksheet completes the previous one.
 - Column definitions, frozen panes and the outline depth go in `WorksheetOptions` when you create the sheet,
   because they come before the cell data in the file. Merges, filters and tables can be added at any time

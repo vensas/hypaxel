@@ -70,7 +70,6 @@ public sealed partial class Worksheet
         public int FirstRow { get; } = firstRow;
     }
 
-    // FirstRow is the 1-based number of the header row, as the worksheet keeps rows internally.
     private ObjectContext<T> BeginObjects<T>(ObjectWriteOptions? options)
     {
         EnsureWritable();
@@ -125,7 +124,7 @@ public sealed partial class Worksheet
     {
         if (options is { AutoFilter: true, WriteHeader: true })
         {
-            SetAutoFilterCore(new CellRange(ctx.FirstRow, 1, Math.Max(_row, ctx.FirstRow), ctx.Map.Headers.Length));
+            SetAutoFilter(ctx.FirstRow, 1, Math.Max(_row, ctx.FirstRow), ctx.Map.Headers.Length);
         }
     }
 

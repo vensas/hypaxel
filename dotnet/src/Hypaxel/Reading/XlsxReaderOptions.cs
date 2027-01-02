@@ -60,7 +60,7 @@ public sealed class XlsxReaderOptions
     /// or an empty hidden row. Default: false.
     /// </summary>
     /// <remarks>
-    /// Such a row has no cells (<see cref="XlsxRow.Count"/> is 0) but carries its index and properties.
+    /// Such a row has no cells (<see cref="XlsxRow.Count"/> is 0) but carries its number and properties.
     /// Rows that the file does not store are never returned.
     /// </remarks>
     public bool IncludeEmptyRows { get; set; }

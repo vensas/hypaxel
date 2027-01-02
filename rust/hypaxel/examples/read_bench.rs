@@ -68,7 +68,7 @@ fn generate(path: &str, rows: u32, storage: StringStorage, merge_every: Option<u
         ))
         .unwrap();
         if merge_every.is_some_and(|n| i % n == 0) {
-            s.merge_cells(i, 0, i, 1).unwrap();
+            s.merge_cells(i + 1, 1, i + 1, 2).unwrap();
         }
     }
     w.finish().unwrap();

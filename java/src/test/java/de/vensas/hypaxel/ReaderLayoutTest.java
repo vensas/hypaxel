@@ -42,7 +42,7 @@ class ReaderLayoutTest {
 
     @Test
     void tableNamesThatLookLikeExcelEscapesRoundTrip() throws IOException {
-        ExcelTable table = ExcelTable.builder(0, 0, 1, 0).name("T_x0041_").columns("a_x0042_").build();
+        ExcelTable table = ExcelTable.builder(1, 1, 2, 1).name("T_x0041_").columns("a_x0042_").build();
         byte[] xlsx = Xlsx.write(writer -> {
             Worksheet s = writer.addWorksheet("S");
             s.addRow("a_x0042_");
@@ -63,11 +63,11 @@ class ReaderLayoutTest {
 
     @Test
     void readsBackTablesWrittenByTheWriter() throws IOException {
-        ExcelTable full = ExcelTable.builder(0, 0, 2, 1).name("Orders").columns("Product", "Units\nsold")
+        ExcelTable full = ExcelTable.builder(1, 1, 3, 2).name("Orders").columns("Product", "Units\nsold")
                 .style(TableStyle.dark(3)).autoFilter(false).rowStripes(false).columnStripes(true)
                 .highlightFirstColumn(true).highlightLastColumn(true).build();
-        ExcelTable defaults = ExcelTable.builder(0, 3, 2, 4).columns("A & B", "<C>").build();
-        ExcelTable headerless = ExcelTable.builder(4, 0, 5, 1).headerRow(false).style(TableStyle.NONE).build();
+        ExcelTable defaults = ExcelTable.builder(1, 4, 3, 5).columns("A & B", "<C>").build();
+        ExcelTable headerless = ExcelTable.builder(5, 1, 6, 2).headerRow(false).style(TableStyle.NONE).build();
         byte[] xlsx = Xlsx.write(writer -> {
             Worksheet s = writer.addWorksheet("Data");
             s.addRow("Product", "Units\nsold", null, "A & B", "<C>");
@@ -85,8 +85,8 @@ class ReaderLayoutTest {
             assertEquals(3, tables.size());
             assertEquals(full, tables.get(0));
             assertEquals(full.hashCode(), tables.get(0).hashCode());
-            assertEquals(ExcelTable.builder(0, 3, 2, 4).name("Table2").columns("A & B", "<C>").build(), tables.get(1));
-            assertEquals(ExcelTable.builder(4, 0, 5, 1).name("Table3").columns("Column1", "Column2").headerRow(false)
+            assertEquals(ExcelTable.builder(1, 4, 3, 5).name("Table2").columns("A & B", "<C>").build(), tables.get(1));
+            assertEquals(ExcelTable.builder(5, 1, 6, 2).name("Table3").columns("Column1", "Column2").headerRow(false)
                     .autoFilter(false).style(TableStyle.NONE).build(), tables.get(2));
             assertEquals(tables, reader.tables(0));
             assertTrue(tables.get(0).toString().startsWith("Orders A1:B3 "), tables.get(0).toString());
@@ -136,10 +136,10 @@ class ReaderLayoutTest {
         try (XlsxReader reader = XlsxReader.open(xlsx)) {
             List<ExcelTable> tables = reader.tables("S");
             assertEquals(3, tables.size());
-            assertEquals(ExcelTable.builder(1, 1, 9, 3).name("Sales_2024").columns("Line\nbreak", "R&D", "Total").style(TableStyle.custom("My Custom Style"))
+            assertEquals(ExcelTable.builder(2, 2, 10, 4).name("Sales_2024").columns("Line\nbreak", "R&D", "Total").style(TableStyle.custom("My Custom Style"))
                     .highlightFirstColumn(true).totalsRow(true).build(), tables.get(1));
             assertTrue(tables.get(1).toString().endsWith(" totalsRow=true"), tables.get(1).toString());
-            assertEquals(ExcelTable.builder(4, 5, 4, 5).name("OnlyName").columns("").style(TableStyle.NONE).headerRow(false)
+            assertEquals(ExcelTable.builder(5, 6, 5, 6).name("OnlyName").columns("").style(TableStyle.NONE).headerRow(false)
                     .autoFilter(false).rowStripes(false).build(), tables.get(2));
             assertFalse(tables.get(2).totalsRow());
             XlsxException rejected = assertThrows(XlsxException.class,
@@ -203,16 +203,16 @@ class ReaderLayoutTest {
                 + "<col min=\"4\" max=\"4\" style=\"1\"/><col min=\"5\" max=\"5\" hidden=\"true\" style=\"2\"/>"
                 + "<col min=\"6\" max=\"6\" hidden=\"0\"/></cols><sheetData/></worksheet>";
         try (XlsxReader reader = XlsxReader.open(singleSheet(sheet, "")); SheetReader rows = reader.worksheet(0)) {
-            assertEquals(List.of(new ColumnWidth(0, 0, OptionalDouble.of(12), false), new ColumnWidth(1, 2, OptionalDouble.empty(), true),
-                    new ColumnWidth(4, 4, OptionalDouble.empty(), true)), rows.columnWidths());
-            assertTrue(rows.columnHidden(1));
+            assertEquals(List.of(new ColumnWidth(1, 1, OptionalDouble.of(12), false), new ColumnWidth(2, 3, OptionalDouble.empty(), true),
+                    new ColumnWidth(5, 5, OptionalDouble.empty(), true)), rows.columnWidths());
             assertTrue(rows.columnHidden(2));
-            assertEquals(OptionalDouble.empty(), rows.columnWidth(1));
+            assertTrue(rows.columnHidden(3));
             assertEquals(OptionalDouble.empty(), rows.columnWidth(2));
-            assertFalse(rows.columnHidden(3));
-            assertTrue(rows.columnHidden(4));
-            assertFalse(rows.columnHidden(5));
-            assertEquals(OptionalDouble.of(12), rows.columnWidth(0));
+            assertEquals(OptionalDouble.empty(), rows.columnWidth(3));
+            assertFalse(rows.columnHidden(4));
+            assertTrue(rows.columnHidden(5));
+            assertFalse(rows.columnHidden(6));
+            assertEquals(OptionalDouble.of(12), rows.columnWidth(1));
         }
     }
 
@@ -223,13 +223,13 @@ class ReaderLayoutTest {
                 + "<col min=\"5\" max=\"5\" width=\"8\"/></cols><sheetData/></worksheet>";
         try (XlsxReader reader = XlsxReader.open(singleSheet(sheet, "")); SheetReader rows = reader.worksheet(0)) {
             assertEquals(List.of(false, false, false, false, true), rows.columnWidths().stream().map(ColumnWidth::visible).toList());
-            assertEquals(OptionalDouble.of(0), rows.columnWidth(0));
-            assertFalse(rows.columnHidden(0));
-            for (int column = 0; column <= 3; column++) {
+            assertEquals(OptionalDouble.of(0), rows.columnWidth(1));
+            assertFalse(rows.columnHidden(1));
+            for (int column = 1; column <= 4; column++) {
                 assertFalse(rows.columnVisible(column));
             }
-            assertTrue(rows.columnVisible(4));
             assertTrue(rows.columnVisible(5));
+            assertTrue(rows.columnVisible(6));
         }
     }
 
@@ -399,7 +399,7 @@ class ReaderLayoutTest {
                 + "<row r=\"1\" outlineLevel=\"4294967295\"><c><v>1</v></c></row>"
                 + "<row r=\"2\" outlineLevel=\"+3\"><c><v>2</v></c></row></sheetData></worksheet>";
         try (XlsxReader reader = XlsxReader.open(singleSheet(sheet, "")); SheetReader rows = reader.worksheet(0)) {
-            assertEquals(List.of(new ColumnWidth(0, 16383, OptionalDouble.of(9), false)), rows.columnWidths());
+            assertEquals(List.of(new ColumnWidth(1, 16384, OptionalDouble.of(9), false)), rows.columnWidths());
             assertEquals(7, rows.rowOutlineLevels());
             assertEquals(7, rows.nextRow().outlineLevel());
             assertEquals(0, rows.nextRow().outlineLevel());
@@ -428,13 +428,13 @@ class ReaderLayoutTest {
     void readsBackRowPropertiesAndSheetLayout() throws IOException {
         byte[] xlsx = Xlsx.write(writer -> {
             SheetOptions options = SheetOptions.builder().rowOutlineLevels(2).outlineSummaryAbove()
-                    .column(0, Column.ofWidth(30)).column(2, Column.ofWidth(12.5).withHidden(true)).build();
+                    .column(1, Column.ofWidth(30)).column(3, Column.ofWidth(12.5).withHidden(true)).build();
             Worksheet s = writer.addWorksheet("Grouped", options);
             s.beginRow(RowOptions.builder().collapsed().height(24).build()).addRow("Total", 300);
             s.beginRow(RowOptions.builder().outlineLevel(1).hidden().build()).addRow("Store A", 120);
             s.beginRow(RowOptions.builder().outlineLevel(2).hidden().height(18.75).build()).addRow("Detail", 60);
             s.addRow("Plain", 1);
-            Worksheet fitted = writer.addWorksheet("Fitted", SheetOptions.builder().autoFitColumns().column(1, Column.ofWidth(40)).build());
+            Worksheet fitted = writer.addWorksheet("Fitted", SheetOptions.builder().autoFitColumns().column(2, Column.ofWidth(40)).build());
             fitted.addRow("a fairly long piece of text", "x", 1);
             fitted.addRow("short", "y", 2);
             writer.addWorksheet("Plain").addRow(1);
@@ -444,13 +444,13 @@ class ReaderLayoutTest {
             try (SheetReader rows = reader.worksheet("Grouped")) {
                 assertTrue(rows.outlineSummaryAbove());
                 assertEquals(2, rows.rowOutlineLevels());
-                assertEquals(List.of(new ColumnWidth(0, 0, OptionalDouble.of(30), false), new ColumnWidth(2, 2, OptionalDouble.of(12.5), true)), rows.columnWidths());
-                assertFalse(rows.columnHidden(0));
+                assertEquals(List.of(new ColumnWidth(1, 1, OptionalDouble.of(30), false), new ColumnWidth(3, 3, OptionalDouble.of(12.5), true)), rows.columnWidths());
                 assertFalse(rows.columnHidden(1));
-                assertTrue(rows.columnHidden(2));
-                assertEquals(OptionalDouble.of(30), rows.columnWidth(0));
-                assertEquals(OptionalDouble.empty(), rows.columnWidth(1));
-                assertEquals(OptionalDouble.of(12.5), rows.columnWidth(2));
+                assertFalse(rows.columnHidden(2));
+                assertTrue(rows.columnHidden(3));
+                assertEquals(OptionalDouble.of(30), rows.columnWidth(1));
+                assertEquals(OptionalDouble.empty(), rows.columnWidth(2));
+                assertEquals(OptionalDouble.of(12.5), rows.columnWidth(3));
                 assertThrows(UnsupportedOperationException.class, () -> rows.columnWidths().clear());
 
                 Row row = rows.nextRow();
@@ -490,20 +490,20 @@ class ReaderLayoutTest {
                 assertEquals("a fairly long piece of text", rows.nextRow().getString(0));
                 List<ColumnWidth> widths = rows.columnWidths();
                 assertEquals(3, widths.size());
-                assertEquals(OptionalDouble.of(40), rows.columnWidth(1));
-                assertTrue(rows.columnWidth(0).getAsDouble() > rows.columnWidth(2).getAsDouble());
-                assertTrue(rows.columnWidth(0).getAsDouble() > 20);
+                assertEquals(OptionalDouble.of(40), rows.columnWidth(2));
+                assertTrue(rows.columnWidth(1).getAsDouble() > rows.columnWidth(3).getAsDouble());
+                assertTrue(rows.columnWidth(1).getAsDouble() > 20);
                 assertFalse(rows.outlineSummaryAbove());
                 assertEquals(0, rows.rowOutlineLevels());
             }
 
             try (SheetReader rows = reader.worksheet("Plain")) {
                 assertEquals(List.of(), rows.columnWidths());
-                assertFalse(rows.columnHidden(0));
-                assertEquals(OptionalDouble.empty(), rows.columnWidth(0));
+                assertFalse(rows.columnHidden(1));
+                assertEquals(OptionalDouble.empty(), rows.columnWidth(1));
                 assertFalse(rows.outlineSummaryAbove());
                 assertEquals(0, rows.rowOutlineLevels());
-                assertEquals(0, rows.nextRow().index());
+                assertEquals(1, rows.nextRow().number());
             }
         }
     }
@@ -527,13 +527,13 @@ class ReaderLayoutTest {
                 + "<row r=\"7\"><c r=\"A7\"><v>7</v></c></row>"
                 + "</sheetData></worksheet>";
         try (XlsxReader reader = XlsxReader.open(singleSheet(sheet, "")); SheetReader rows = reader.worksheet(0)) {
-            assertEquals(List.of(new ColumnWidth(0, 16383, OptionalDouble.of(10.83203125), false), new ColumnWidth(1, 2, OptionalDouble.of(7), true), new ColumnWidth(4, 16383, OptionalDouble.of(10), false),
-                    new ColumnWidth(6, 6, OptionalDouble.empty(), true)), rows.columnWidths());
+            assertEquals(List.of(new ColumnWidth(1, 16384, OptionalDouble.of(10.83203125), false), new ColumnWidth(2, 3, OptionalDouble.of(7), true), new ColumnWidth(5, 16384, OptionalDouble.of(10), false),
+                    new ColumnWidth(7, 7, OptionalDouble.empty(), true)), rows.columnWidths());
+            assertFalse(rows.columnHidden(1));
             assertFalse(rows.columnHidden(0));
-            assertFalse(rows.columnHidden(-1));
             assertTrue(rows.columnWidths().get(1).hidden());
-            assertEquals(OptionalDouble.of(10.83203125), rows.columnWidth(1));
-            assertEquals(OptionalDouble.empty(), rows.columnWidth(-1));
+            assertEquals(OptionalDouble.of(10.83203125), rows.columnWidth(2));
+            assertEquals(OptionalDouble.empty(), rows.columnWidth(0));
             assertTrue(rows.outlineSummaryAbove());
             assertEquals(7, rows.rowOutlineLevels());
 
@@ -549,7 +549,7 @@ class ReaderLayoutTest {
             assertTrue(row.collapsed());
 
             row = rows.nextRow();
-            assertEquals(2, row.index());
+            assertEquals(3, row.number());
             assertEquals(OptionalDouble.empty(), row.height());
             assertEquals(0, row.outlineLevel());
             assertFalse(row.hidden());
@@ -561,7 +561,7 @@ class ReaderLayoutTest {
             assertTrue(row.hidden());
 
             row = rows.nextRow();
-            assertEquals(6, row.index());
+            assertEquals(7, row.number());
             assertEquals(0, row.outlineLevel());
             assertFalse(row.hidden());
             assertNull(rows.nextRow());
@@ -619,7 +619,7 @@ class ReaderLayoutTest {
             assertEquals(XlsxException.Kind.MALFORMED, assertThrows(XlsxException.class, rows::columnWidths).kind());
             assertEquals(XlsxException.Kind.MALFORMED, assertThrows(XlsxException.class, rows::columnWidths).kind());
             assertEquals(XlsxException.Kind.MALFORMED, assertThrows(XlsxException.class, rows::outlineSummaryAbove).kind());
-            assertEquals(XlsxException.Kind.MALFORMED, assertThrows(XlsxException.class, () -> rows.columnHidden(0)).kind());
+            assertEquals(XlsxException.Kind.MALFORMED, assertThrows(XlsxException.class, () -> rows.columnHidden(1)).kind());
             assertEquals(XlsxException.Kind.MALFORMED, assertThrows(XlsxException.class, rows::nextRow).kind());
         }
         try (XlsxReader reader = XlsxReader.open(singleSheet("<worksheet " + NS + "><cols>" + manyCols + "</cols><sheetData/></worksheet>", ""))) {
@@ -725,7 +725,7 @@ class ReaderLayoutTest {
                 assertEquals(row.cellCount() == 0 ? 0 : row.column(row.cellCount() - 1) + 1, row.width());
                 assertEquals(row.width(), row.values().size());
                 assertEquals(row.width(), row.toList().size());
-                seen.add(row.index() + ":" + row.cellCount() + ":" + row.outlineLevel() + ":" + row.hidden() + ":" + row.collapsed()
+                seen.add(row.number() + ":" + row.cellCount() + ":" + row.outlineLevel() + ":" + row.hidden() + ":" + row.collapsed()
                         + ":" + (row.height().isPresent() ? row.height().getAsDouble() : "-"));
             }
         }
@@ -746,29 +746,29 @@ class ReaderLayoutTest {
             s.addRow(5);
             s.beginRow(RowOptions.builder().outlineLevel(1).hidden().build()).endRow();
         });
-        assertEquals(List.of("0:1:0:false:false:-", "4:1:0:false:false:-"), rowSummaries(written, ReadOptions.DEFAULT));
-        assertEquals(List.of("0:1:0:false:false:-", "1:0:0:false:false:40.0", "4:1:0:false:false:-", "5:0:1:true:false:-"),
+        assertEquals(List.of("1:1:0:false:false:-", "5:1:0:false:false:-"), rowSummaries(written, ReadOptions.DEFAULT));
+        assertEquals(List.of("1:1:0:false:false:-", "2:0:0:false:false:40.0", "5:1:0:false:false:-", "6:0:1:true:false:-"),
                 rowSummaries(written, include));
 
         byte[] other = singleSheet("<worksheet " + NS + "><sheetData><row r=\"2\" ht=\"30\"/>"
                 + "<row r=\"3\" hidden=\"1\" collapsed=\"1\"><c r=\"A3\" s=\"1\"/></row>"
                 + "<row><c><v>1</v></c></row><row/></sheetData></worksheet>", "");
-        assertEquals(List.of("3:1:0:false:false:-"), rowSummaries(other, ReadOptions.DEFAULT));
-        assertEquals(List.of("1:0:0:false:false:30.0", "2:0:0:true:true:-", "3:1:0:false:false:-", "4:0:0:false:false:-"),
+        assertEquals(List.of("4:1:0:false:false:-"), rowSummaries(other, ReadOptions.DEFAULT));
+        assertEquals(List.of("2:0:0:false:false:30.0", "3:0:0:true:true:-", "4:1:0:false:false:-", "5:0:0:false:false:-"),
                 rowSummaries(other, include));
 
         try (XlsxReader reader = XlsxReader.open(other, include); SheetReader rows = reader.worksheet(0)) {
             Row empty = rows.nextRow().copy();
             rows.nextRow();
-            assertEquals(1, empty.index());
+            assertEquals(2, empty.number());
             assertEquals(0, empty.cellCount());
             assertEquals(OptionalDouble.of(30), empty.height());
-            assertEquals(3, rows.stream().filter(r -> r.cellCount() > 0).findFirst().orElseThrow().index());
+            assertEquals(4, rows.stream().filter(r -> r.cellCount() > 0).findFirst().orElseThrow().number());
         }
     }
 
     static final List<ColumnWidth> SEED_WIDTHS =
-            List.of(new ColumnWidth(0, 0, OptionalDouble.of(14), false), new ColumnWidth(1, 1, OptionalDouble.of(22.5), false), new ColumnWidth(3, 3, OptionalDouble.of(6), true));
+            List.of(new ColumnWidth(1, 1, OptionalDouble.of(14), false), new ColumnWidth(2, 2, OptionalDouble.of(22.5), false), new ColumnWidth(4, 4, OptionalDouble.of(6), true));
 
     static void assertSeedLayout(byte[] xlsx, ReadOptions options) throws IOException {
         try (XlsxReader reader = XlsxReader.open(xlsx, options); SheetReader rows = reader.worksheet("Orders")) {
@@ -777,9 +777,9 @@ class ReaderLayoutTest {
             assertTrue(rows.outlineSummaryAbove());
             assertEquals(2, rows.rowOutlineLevels());
             assertEquals(SEED_WIDTHS, rows.columnWidths());
-            assertFalse(rows.columnHidden(1));
             assertFalse(rows.columnHidden(2));
-            assertTrue(rows.columnHidden(3));
+            assertFalse(rows.columnHidden(3));
+            assertTrue(rows.columnHidden(4));
         }
     }
 
@@ -788,17 +788,17 @@ class ReaderLayoutTest {
     void readsTablesRowsAndLayoutSavedByExcel() throws IOException {
         byte[] xlsx = Files.readAllBytes(Path.of("..", "testdata", "reader", "excel.xlsx"));
         ReadOptions include = ReadOptions.builder().includeEmptyRows(true).build();
-        ExcelTable orders = ExcelTable.builder(0, 0, 3, 2).name("Orders").columns("Product", "Units & more", "Price")
+        ExcelTable orders = ExcelTable.builder(1, 1, 4, 3).name("Orders").columns("Product", "Units & more", "Price")
                 .style(TableStyle.dark(3)).rowStripes(false).columnStripes(true)
                 .highlightFirstColumn(true).highlightLastColumn(true).build();
-        ExcelTable plain = ExcelTable.builder(6, 0, 7, 1).name("Table2").columns("Column1", "Column2")
+        ExcelTable plain = ExcelTable.builder(7, 1, 8, 2).name("Table2").columns("Column1", "Column2")
                 .style(TableStyle.NONE).headerRow(false).autoFilter(false).build();
         try (XlsxReader reader = XlsxReader.open(xlsx, include)) {
             assertEquals(List.of(orders, plain), reader.tables("Orders"));
         }
         assertSeedLayout(xlsx, include);
-        assertEquals(List.of("0:3:0:false:false:-", "1:3:1:false:true:-", "2:3:2:true:false:-", "3:3:1:false:true:30.0",
-                "5:0:0:false:false:45.0", "6:2:0:false:false:-", "7:2:0:false:false:-"), rowSummaries(xlsx, include));
+        assertEquals(List.of("1:3:0:false:false:-", "2:3:1:false:true:-", "3:3:2:true:false:-", "4:3:1:false:true:30.0",
+                "6:0:0:false:false:45.0", "7:2:0:false:false:-", "8:2:0:false:false:-"), rowSummaries(xlsx, include));
     }
 
     /**
@@ -808,7 +808,7 @@ class ReaderLayoutTest {
     @Test
     void readsTheTablesNextToAMissingTablePart() throws IOException {
         byte[] xlsx = Files.readAllBytes(Path.of("..", "testdata", "reader", "excel-missing-table.xlsx"));
-        ExcelTable orders = ExcelTable.builder(0, 0, 3, 2).name("Orders").columns("Product", "Units & more", "Price")
+        ExcelTable orders = ExcelTable.builder(1, 1, 4, 3).name("Orders").columns("Product", "Units & more", "Price")
                 .style(TableStyle.dark(3)).rowStripes(false).columnStripes(true)
                 .highlightFirstColumn(true).highlightLastColumn(true).build();
         try (XlsxReader reader = XlsxReader.open(xlsx)) {
@@ -825,16 +825,16 @@ class ReaderLayoutTest {
     void readsTablesRowsAndLayoutSavedByLibreOffice() throws IOException {
         byte[] xlsx = Files.readAllBytes(Path.of("..", "testdata", "reader", "libreoffice.xlsx"));
         ReadOptions include = ReadOptions.builder().includeEmptyRows(true).build();
-        ExcelTable orders = ExcelTable.builder(0, 0, 3, 2).name("Orders").columns("Product", "Units & more", "Price")
+        ExcelTable orders = ExcelTable.builder(1, 1, 4, 3).name("Orders").columns("Product", "Units & more", "Price")
                 .style(TableStyle.NONE).rowStripes(false).build();
-        ExcelTable plain = ExcelTable.builder(6, 0, 7, 1).name("Table2").columns("Column1", "Column2")
+        ExcelTable plain = ExcelTable.builder(7, 1, 8, 2).name("Table2").columns("Column1", "Column2")
                 .style(TableStyle.NONE).rowStripes(false).headerRow(false).autoFilter(false).build();
         try (XlsxReader reader = XlsxReader.open(xlsx, include)) {
             assertEquals(List.of(orders, plain), reader.tables("Orders"));
         }
         assertSeedLayout(xlsx, include);
-        assertEquals(List.of("0:3:0:false:false:15.0", "1:3:1:false:false:15.0", "2:3:2:true:false:15.0", "3:3:1:false:true:30.0",
-                "5:0:0:false:false:45.0", "6:2:0:false:false:15.0", "7:2:0:false:false:15.0"), rowSummaries(xlsx, include));
+        assertEquals(List.of("1:3:0:false:false:15.0", "2:3:1:false:false:15.0", "3:3:2:true:false:15.0", "4:3:1:false:true:30.0",
+                "6:0:0:false:false:45.0", "7:2:0:false:false:15.0", "8:2:0:false:false:15.0"), rowSummaries(xlsx, include));
     }
 
     /**
@@ -845,12 +845,12 @@ class ReaderLayoutTest {
     void readsAZeroWidthColumnSavedByExcel() throws IOException {
         byte[] xlsx = Files.readAllBytes(Path.of("..", "testdata", "reader", "excel-zero-width.xlsx"));
         try (XlsxReader reader = XlsxReader.open(xlsx); SheetReader rows = reader.worksheet(0)) {
-            assertEquals(List.of(new ColumnWidth(0, 0, OptionalDouble.of(10.5), false), new ColumnWidth(1, 1, OptionalDouble.of(0), true)),
+            assertEquals(List.of(new ColumnWidth(1, 1, OptionalDouble.of(10.5), false), new ColumnWidth(2, 2, OptionalDouble.of(0), true)),
                     rows.columnWidths());
             assertEquals(List.of(true, false), rows.columnWidths().stream().map(ColumnWidth::visible).toList());
-            assertTrue(rows.columnVisible(0));
-            assertFalse(rows.columnVisible(1));
-            assertTrue(rows.columnVisible(2));
+            assertTrue(rows.columnVisible(1));
+            assertFalse(rows.columnVisible(2));
+            assertTrue(rows.columnVisible(3));
         }
     }
 
@@ -861,7 +861,7 @@ class ReaderLayoutTest {
     @Test
     void readsATableWithATotalsRowSavedByExcel() throws IOException {
         byte[] xlsx = Files.readAllBytes(Path.of("..", "testdata", "reader", "excel-totals.xlsx"));
-        ExcelTable expected = ExcelTable.builder(0, 0, 1001, 10).name("Table1")
+        ExcelTable expected = ExcelTable.builder(1, 1, 1002, 11).name("Table1")
                 .columns("SKU", "Item", "Group", "Vendor", "Cost", "Price", "Opening",
                         "Sold", "Closing", "Reorder", "Status")
                 .totalsRow(true).build();
@@ -872,8 +872,8 @@ class ReaderLayoutTest {
                 assertFalse(sheet.outlineSummaryAbove());
                 List<ColumnWidth> widths = sheet.columnWidths();
                 assertEquals(11, widths.size());
-                assertEquals(new ColumnWidth(0, 0, OptionalDouble.of(11.6640625), false), widths.get(0));
-                assertEquals(new ColumnWidth(10, 10, OptionalDouble.of(13.1640625), false), widths.get(10));
+                assertEquals(new ColumnWidth(1, 1, OptionalDouble.of(11.6640625), false), widths.get(0));
+                assertEquals(new ColumnWidth(11, 11, OptionalDouble.of(13.1640625), false), widths.get(10));
 
                 int count = 0;
                 Row totals = null;
@@ -882,7 +882,7 @@ class ReaderLayoutTest {
                     assertEquals(0, row.outlineLevel());
                     assertFalse(row.hidden());
                     assertTrue(row.height().isEmpty());
-                    if (row.index() == 1001) {
+                    if (row.number() == 1002) {
                         totals = row.copy();
                     }
                 }
@@ -907,7 +907,7 @@ class ReaderLayoutTest {
     @Test
     void readsATableDownloadedFromGoogleSheets() throws IOException {
         byte[] xlsx = Files.readAllBytes(Path.of("..", "testdata", "reader", "google-sheets.xlsx"));
-        ExcelTable expected = ExcelTable.builder(0, 0, 902, 10).name("Table1")
+        ExcelTable expected = ExcelTable.builder(1, 1, 903, 11).name("Table1")
                 .columns("SKU", "Item", "Group", "Vendor", "Cost", "Price", "Opening",
                         "Sold", "Closing", "Reorder", "Status")
                 .style(TableStyle.custom("Inventory-style")).autoFilter(false)
@@ -920,9 +920,9 @@ class ReaderLayoutTest {
                 assertFalse(sheet.outlineSummaryAbove());
                 List<ColumnWidth> widths = sheet.columnWidths();
                 assertEquals(12, widths.size());
-                assertEquals(new ColumnWidth(0, 0, OptionalDouble.of(11.63), false), widths.get(0));
-                assertEquals(new ColumnWidth(11, 25, OptionalDouble.of(8.88), false), widths.get(11));
-                assertEquals(8.88, sheet.columnWidth(19).orElseThrow());
+                assertEquals(new ColumnWidth(1, 1, OptionalDouble.of(11.63), false), widths.get(0));
+                assertEquals(new ColumnWidth(12, 26, OptionalDouble.of(8.88), false), widths.get(11));
+                assertEquals(8.88, sheet.columnWidth(20).orElseThrow());
 
                 int count = 0;
                 Row totals = null;
@@ -930,15 +930,15 @@ class ReaderLayoutTest {
                     count++;
                     assertEquals(0, row.outlineLevel());
                     assertFalse(row.hidden());
-                    if (row.index() == 0) {
+                    if (row.number() == 1) {
                         assertTrue(row.height().isEmpty());
                     } else {
                         assertEquals(15.75, row.height().orElseThrow());
                     }
-                    if (row.index() == 1) {
+                    if (row.number() == 2) {
                         assertEquals(250, row.getNumber(6));
                     }
-                    if (row.index() == 902) {
+                    if (row.number() == 903) {
                         totals = row.copy();
                     }
                 }
@@ -968,8 +968,8 @@ class ReaderLayoutTest {
             assertEquals(List.of("Table and Chart"), reader.sheetNames());
             assertTrue(reader.tables(0).isEmpty());
             try (SheetReader sheet = reader.worksheet(0)) {
-                assertEquals(List.of(new ColumnWidth(0, 0, OptionalDouble.of(24.6719), false), new ColumnWidth(1, 1, OptionalDouble.of(18.3672), false),
-                        new ColumnWidth(2, 4, OptionalDouble.of(18.7188), false), new ColumnWidth(5, 16383, OptionalDouble.of(27.75), false)), sheet.columnWidths());
+                assertEquals(List.of(new ColumnWidth(1, 1, OptionalDouble.of(24.6719), false), new ColumnWidth(2, 2, OptionalDouble.of(18.3672), false),
+                        new ColumnWidth(3, 5, OptionalDouble.of(18.7188), false), new ColumnWidth(6, 16384, OptionalDouble.of(27.75), false)), sheet.columnWidths());
                 assertFalse(sheet.outlineSummaryAbove());
                 assertEquals(0, sheet.rowOutlineLevels());
 
@@ -978,7 +978,7 @@ class ReaderLayoutTest {
                 int number = 0;
                 for (Row row = sheet.nextRow(); row != null; row = sheet.nextRow()) {
                     number++;
-                    assertEquals(number - 1, row.index());
+                    assertEquals(number, row.number());
                     assertEquals(heights[number - 1], row.height().orElseThrow());
                     if (number == 1) {
                         assertEquals(0, row.cellCount());
@@ -1003,7 +1003,7 @@ class ReaderLayoutTest {
             }
         }
         try (XlsxReader reader = XlsxReader.open(xlsx); SheetReader sheet = reader.worksheet(0)) {
-            assertEquals(1, sheet.nextRow().index(), "without the option the chart row is skipped");
+            assertEquals(2, sheet.nextRow().number(), "without the option the chart row is skipped");
         }
     }
 }

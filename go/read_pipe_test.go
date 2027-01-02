@@ -64,7 +64,7 @@ func TestConcurrentInflateLeavesNoGoroutines(t *testing.T) {
 	noErr(t, err)
 	for row, err := range rows.All() {
 		noErr(t, err)
-		if row.Index() == 9 {
+		if row.Index() == 10 {
 			break
 		}
 	}

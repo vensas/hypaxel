@@ -62,9 +62,9 @@ test('works from CommonJS and exposes constants', () => {
   const required = createRequire(import.meta.url)('../lib/index.js')
   assert.equal(required.CONTENT_TYPE, CONTENT_TYPE)
   assert.equal(CONTENT_TYPE, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-  assert.equal(columnName(0), 'A')
-  assert.equal(columnName(26), 'AA')
-  assert.equal(columnName(16383), 'XFD')
+  assert.equal(columnName(1), 'A')
+  assert.equal(columnName(27), 'AA')
+  assert.equal(columnName(16384), 'XFD')
 })
 
 test('memory does not grow with the amount of data streamed', async () => {

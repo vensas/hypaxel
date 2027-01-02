@@ -453,9 +453,9 @@ impl Engine {
         Ok(())
     }
 
-    /// The number of rows started in the current worksheet: the index the next row gets.
-    pub fn row_count(&mut self) -> Result<u32> {
-        Ok(self.sheet()?.row_count())
+    /// 1-based number of the last written row of the current worksheet (0 before the first row).
+    pub fn row(&mut self) -> Result<u32> {
+        Ok(self.sheet()?.row())
     }
 
     /// Number of compressed bytes waiting to be taken.
@@ -489,10 +489,10 @@ impl Engine {
     }
 }
 
-/// Returns the column letters for a 0-based column index (0 → "A", 26 → "AA").
+/// Returns the column letters for a 1-based column index (1 → "A", 27 → "AA").
 pub fn column_name(column: u32) -> Result<String> {
-    if column >= hypaxel::MAX_COLUMNS {
-        return Err(invalid("column index must be within 0..16384"));
+    if !(1..=hypaxel::MAX_COLUMNS).contains(&column) {
+        return Err(invalid("column must be within 1..=16384"));
     }
     Ok(hypaxel::column_name(column))
 }
@@ -537,7 +537,7 @@ mod tests {
         batch.push(TAG_END_ROW);
 
         assert_eq!(engine.write_batch(&batch).unwrap(), 1);
-        assert_eq!(engine.row_count().unwrap(), 1);
+        assert_eq!(engine.row().unwrap(), 1);
         let xml = sheet_xml(engine.finish().unwrap());
         assert!(xml.contains("héllo"));
         assert!(xml.contains("<v>1.5</v>"));
@@ -573,8 +573,8 @@ mod tests {
         engine.add_worksheet("Data", SheetConfig::default()).unwrap();
         let columns = Some(vec!["a".to_string(), "b".to_string()]);
         let table = TableConfig { style: Some("two\nlines".into()), columns, ..Default::default() };
-        assert!(engine.add_table(0, 0, 1, 1, table).unwrap_err().to_string().contains("invalid table style name"));
-        assert!(column_name(16_384).is_err());
-        assert_eq!(column_name(26).unwrap(), "AA");
+        assert!(engine.add_table(1, 1, 2, 2, table).unwrap_err().to_string().contains("invalid table style name"));
+        assert!(column_name(0).is_err());
+        assert_eq!(column_name(27).unwrap(), "AA");
     }
 }

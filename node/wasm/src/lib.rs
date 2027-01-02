@@ -80,10 +80,9 @@ impl WasmWriter {
         self.engine.autofilter(first_row, first_col, last_row, last_col).map_err(to_js)
     }
 
-    /// The number of rows started in the current worksheet: the index the next row gets.
-    #[wasm_bindgen(js_name = rowCount)]
-    pub fn row_count(&mut self) -> Result<u32, JsError> {
-        self.engine.row_count().map_err(to_js)
+    /// 1-based number of the last written row of the current worksheet (0 before the first row).
+    pub fn row(&mut self) -> Result<u32, JsError> {
+        self.engine.row().map_err(to_js)
     }
 
     /// Number of compressed bytes waiting to be drained.
@@ -195,7 +194,7 @@ impl WasmRows {
     }
 }
 
-/// Returns the column letters for a 0-based column index (0 → "A", 26 → "AA").
+/// Returns the column letters for a 1-based column index (1 → "A", 27 → "AA").
 #[wasm_bindgen(js_name = columnName)]
 pub fn column_name(column: u32) -> Result<String, JsError> {
     hypaxel_js_engine::column_name(column).map_err(to_js)

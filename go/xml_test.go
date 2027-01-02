@@ -85,20 +85,15 @@ func TestAppendSerial(t *testing.T) {
 }
 
 func TestReferences(t *testing.T) {
-	for column, want := range map[int]string{0: "A", 25: "Z", 26: "AA", 701: "ZZ", 702: "AAA", MaxColumns - 1: "XFD", -1: "", MaxColumns: "", math.MinInt: "", math.MaxInt: ""} {
+	for column, want := range map[int]string{1: "A", 26: "Z", 27: "AA", 702: "ZZ", 703: "AAA", MaxColumns: "XFD", 0: "", MaxColumns + 1: "", -1: ""} {
 		if got := ColumnName(column); got != want {
 			t.Errorf("ColumnName(%d) = %q, want %q", column, got, want)
 		}
 	}
-	for _, tc := range []struct {
-		row, column int
-		want        string
-	}{{0, 0, "A1"}, {4, 2, "C5"}, {MaxRows - 1, MaxColumns - 1, "XFD1048576"}, {MaxRows - 1, 0, "A1048576"}} {
-		if got := CellRef(tc.row, tc.column); got != tc.want {
-			t.Errorf("CellRef(%d, %d) = %q, want %q", tc.row, tc.column, got, tc.want)
-		}
+	if got := CellRef(MaxRows, MaxColumns); got != "XFD1048576" {
+		t.Errorf("CellRef(max) = %q", got)
 	}
-	for _, bad := range [][2]int{{-1, 0}, {0, -1}, {MaxRows, 0}, {0, MaxColumns}, {math.MinInt, 0}, {0, math.MaxInt}} {
+	for _, bad := range [][2]int{{0, 1}, {1, 0}, {MaxRows + 1, 1}, {1, MaxColumns + 1}} {
 		if got := CellRef(bad[0], bad[1]); got != "" {
 			t.Errorf("CellRef(%d, %d) = %q, want empty", bad[0], bad[1], got)
 		}

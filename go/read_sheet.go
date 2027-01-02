@@ -246,7 +246,7 @@ func (r *Rows) advance() (bool, error) {
 				}
 				hasNumber = true
 				if number, ok = parseUint32(value); !ok {
-					return false, x.malformed("a row has an invalid r attribute")
+					return false, x.malformed("a row has an invalid row number")
 				}
 			case "outlineLevel":
 				props.outlineLevel = parseOutlineLevel(value)
@@ -259,7 +259,7 @@ func (r *Rows) advance() (bool, error) {
 			}
 		}
 		if number < 1 || number > MaxRows {
-			return false, x.malformed("a row's r attribute %d is outside 1..1048576", number)
+			return false, x.malformed("row number %d is outside 1..1048576", number)
 		}
 		r.previous = number
 		if ev == xmlEmpty && !r.emptyRows {
@@ -353,12 +353,12 @@ func (r *Rows) readColumn() error {
 	if len(r.layout.ColumnWidths) >= MaxColumns {
 		return r.x.malformed("the sheet defines more than 16384 column ranges")
 	}
-	r.layout.ColumnWidths = append(r.layout.ColumnWidths, ColumnWidth{FirstColumn: int(first) - 1, LastColumn: int(last) - 1, Width: width, HasWidth: hasWidth, Hidden: hidden})
+	r.layout.ColumnWidths = append(r.layout.ColumnWidths, ColumnWidth{FirstColumn: int(first), LastColumn: int(last), Width: width, HasWidth: hasWidth, Hidden: hidden})
 	return nil
 }
 
 func (r *Rows) rowTextError() error {
-	return partError(r.x.part, ErrLimitExceeded, "row index %d holds more than %d bytes of text (see WithMaxRowTextBytes)", r.row.index-1, r.maxRowText)
+	return partError(r.x.part, ErrLimitExceeded, "row %d holds more than %d bytes of text (see WithMaxRowTextBytes)", r.row.index, r.maxRowText)
 }
 
 func (r *Rows) readCells() error {
@@ -405,12 +405,12 @@ func (r *Rows) readCells() error {
 			next = parseColumn(reference)
 		}
 		if next < 1 || next > MaxColumns {
-			return x.malformed("row index %d has a cell with an invalid reference", row.index-1)
+			return x.malformed("row %d has a cell with an invalid reference", row.index)
 		}
 		ct := cellNumber
 		if typ != nil {
 			if ct = parseCellType(typ); ct == cellUnknown {
-				return x.malformed("row index %d has a cell with an unknown type", row.index-1)
+				return x.malformed("row %d has a cell with an unknown type", row.index)
 			}
 		}
 		var styleIndex uint32
@@ -430,7 +430,7 @@ func (r *Rows) readCells() error {
 		}
 		if ok {
 			if len(row.cells) >= MaxColumns {
-				return x.malformed("row index %d has more than 16384 cells", row.index-1)
+				return x.malformed("row %d has more than 16384 cells", row.index)
 			}
 			cell.column = column
 			row.cells = append(row.cells, cell)
@@ -690,7 +690,7 @@ func (r *Rows) badValue(what string, raw []byte) error {
 		_, size := utf8.DecodeRune(raw[i:])
 		i += size
 	}
-	return r.x.malformed("row index %d has an invalid %s %s", r.row.index-1, what, strconv.Quote(string(shown)))
+	return r.x.malformed("row %d has an invalid %s %s", r.row.index, what, strconv.Quote(string(shown)))
 }
 
 // parseNumber parses a cell number. Integers of up to 15 digits, exact in a float64, take a
@@ -782,8 +782,8 @@ func (r *Row) Collapsed() bool { return r.props.collapsed }
 // Height returns the height of the row in points, and false if the row stores none.
 func (r *Row) Height() (float64, bool) { return r.props.height, r.props.hasHeight }
 
-// Index returns the 0-based row index: 0 for Excel's row 1, 1,048,575 for its last row.
-func (r *Row) Index() int { return r.index - 1 }
+// Index returns the 1-based row number as shown in Excel.
+func (r *Row) Index() int { return r.index }
 
 // Len returns the number of cells with a value.
 func (r *Row) Len() int { return len(r.cells) }

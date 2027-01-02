@@ -20,10 +20,10 @@ func TestOutlinesTablesAndAutoFitReadBack(t *testing.T) {
 		check(t, s.BeginRow(hypaxel.RowOptions{OutlineLevel: 2, Hidden: true}))
 		check(t, s.WriteRow("Till", 60))
 		check(t, s.AddTable(hypaxel.Table{
-			FirstRow: 0, FirstColumn: 0, LastRow: s.RowCount() - 1, LastColumn: 1,
+			FirstRow: 1, FirstColumn: 1, LastRow: s.Row(), LastColumn: 2,
 			Name: "Regions", Columns: []string{"Region", "Revenue"}, Style: hypaxel.TableStyleMedium(9),
 		}))
-		check(t, s.AddTable(hypaxel.Table{FirstRow: 9, FirstColumn: 0, LastRow: 10, LastColumn: 0, NoHeaderRow: true}))
+		check(t, s.AddTable(hypaxel.Table{FirstRow: 10, FirstColumn: 1, LastRow: 11, LastColumn: 1, NoHeaderRow: true}))
 	})
 
 	for row, want := range map[int]uint8{2: 0, 3: 1, 4: 2} {
@@ -66,7 +66,7 @@ func TestCustomTableStyleReadBack(t *testing.T) {
 		s := addSheet(t, w, "S")
 		check(t, s.WriteRow("Name"))
 		check(t, s.WriteRow("x"))
-		check(t, s.AddTable(hypaxel.Table{FirstRow: 0, FirstColumn: 0, LastRow: 1, LastColumn: 0, Name: "Branded",
+		check(t, s.AddTable(hypaxel.Table{FirstRow: 1, FirstColumn: 1, LastRow: 2, LastColumn: 1, Name: "Branded",
 			Columns: []string{"Name"}, Style: hypaxel.TableStyleCustom("Brand & Co")}))
 	})
 	tables, err := f.GetTables("S")

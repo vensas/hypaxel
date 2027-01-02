@@ -41,7 +41,7 @@
 //! let mut rows = reader.worksheet("Orders")?;
 //! while let Some(row) = rows.next_row()? {
 //!     if let Value::Number(amount) = row.get(2) {  // column C (0-based)
-//!         println!("{}: {amount}", hypaxel::cell_ref(row.index(), 2));
+//!         println!("row {}: {amount}", row.number());
 //!     }
 //! }
 //! # Ok::<(), hypaxel::Error>(())
@@ -104,10 +104,7 @@ pub const CONTENT_TYPE: &str = "application/vnd.openxmlformats-officedocument.sp
 
 impl std::fmt::Debug for CellWriter {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("CellWriter")
-            .field("row_count", &self.row_count())
-            .field("column_count", &self.column_count())
-            .finish_non_exhaustive()
+        f.debug_struct("CellWriter").field("row", &self.row()).field("column", &self.column()).finish_non_exhaustive()
     }
 }
 
@@ -119,6 +116,6 @@ impl<W> std::fmt::Debug for XlsxWriter<W> {
 
 impl<W> std::fmt::Debug for Sheet<'_, W> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Sheet").field("row_count", &self.row_count()).field("column_count", &self.column_count()).finish_non_exhaustive()
+        f.debug_struct("Sheet").field("row", &self.row()).field("column", &self.column()).finish_non_exhaustive()
     }
 }

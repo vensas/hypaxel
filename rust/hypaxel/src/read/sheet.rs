@@ -57,14 +57,14 @@ pub struct ColumnWidth {
 }
 
 impl ColumnWidth {
-    /// 0-based index of the first column of the run (0 = A).
+    /// 1-based first column of the run.
     pub fn first_column(&self) -> u32 {
-        self.first - 1
+        self.first
     }
 
-    /// 0-based index of the last column of the run, inclusive.
+    /// 1-based last column of the run.
     pub fn last_column(&self) -> u32 {
-        self.last - 1
+        self.last
     }
 
     /// Width in characters of the default font, as in [`Column::width`](crate::Column); `None`
@@ -100,26 +100,19 @@ impl SheetLayout {
         &self.columns
     }
 
-    /// The run that covers a 0-based column index.
-    fn run(&self, column: u32) -> Option<&ColumnWidth> {
-        let column = column.checked_add(1)?;
-        self.columns.iter().find(|c| (c.first..=c.last).contains(&column))
-    }
-
-    /// The width of the column at a 0-based index (0 = A); `None` if the sheet leaves it at the
-    /// default.
+    /// The width of a 1-based column; `None` if the sheet leaves it at the default.
     pub fn column_width(&self, column: u32) -> Option<f64> {
-        self.run(column).and_then(|c| c.width)
+        self.columns.iter().find(|c| (c.first..=c.last).contains(&column)).and_then(|c| c.width)
     }
 
-    /// True if the column at a 0-based index is hidden.
+    /// True if a 1-based column is hidden.
     pub fn is_column_hidden(&self, column: u32) -> bool {
-        self.run(column).is_some_and(|c| c.hidden)
+        self.columns.iter().find(|c| (c.first..=c.last).contains(&column)).is_some_and(|c| c.hidden)
     }
 
-    /// False if the column at a 0-based index is hidden or has a width of 0.
+    /// False if a 1-based column is hidden or has a width of 0.
     pub fn is_column_visible(&self, column: u32) -> bool {
-        self.run(column).is_none_or(ColumnWidth::is_visible)
+        self.columns.iter().find(|c| (c.first..=c.last).contains(&column)).is_none_or(ColumnWidth::is_visible)
     }
 
     /// True if summary rows sit above their groups ([`SheetOptions::outline_summary_above`](crate::SheetOptions::outline_summary_above)).
@@ -168,7 +161,7 @@ fn parse_measure(raw: &[u8]) -> Option<f64> {
 /// let mut rows = reader.worksheet("Orders")?;
 /// while let Some(row) = rows.next_row()? {
 ///     for cell in row.cells() {
-///         println!("{}: {}", hypaxel::cell_ref(row.index(), cell.column()), cell.value());
+///         println!("{}{}: {}", hypaxel::column_name(cell.column() + 1), row.number(), cell.value());
 ///     }
 /// }
 /// # Ok::<(), hypaxel::Error>(())
@@ -590,17 +583,17 @@ impl<R: Read> Rows<R> {
 
     fn check_cell(&self, column: Option<u32>, cell_type: Option<CellType>) -> Result<(u32, CellType)> {
         let Some(column) = column.filter(|c| (1..=MAX_COLUMNS).contains(c)) else {
-            return Err(self.xml.malformed(format!("row index {} has a cell with an invalid reference", self.number.saturating_sub(1))));
+            return Err(self.xml.malformed(format!("row {} has a cell with an invalid reference", self.number)));
         };
         let Some(cell_type) = cell_type else {
-            return Err(self.xml.malformed(format!("row index {} has a cell with an unknown type", self.number.saturating_sub(1))));
+            return Err(self.xml.malformed(format!("row {} has a cell with an unknown type", self.number)));
         };
         Ok((column, cell_type))
     }
 
     fn push_cell(&mut self, column: u32, value: Raw) -> Result<()> {
         if self.cells.len() >= MAX_COLUMNS as usize {
-            return Err(self.xml.malformed(format!("row index {} has more than 16384 cells", self.number.saturating_sub(1))));
+            return Err(self.xml.malformed(format!("row {} has more than 16384 cells", self.number)));
         }
         self.cells.push(RawCell { column, value });
         self.check_row_text()
@@ -609,9 +602,8 @@ impl<R: Read> Rows<R> {
     fn check_row_text(&self) -> Result<()> {
         if self.text.len() > self.max_row_text {
             return Err(Error::LimitExceeded(format!(
-                "row index {} holds more than {} bytes of text (ReadOptions::max_row_text_bytes)",
-                self.number.saturating_sub(1),
-                self.max_row_text
+                "row {} holds more than {} bytes of text (ReadOptions::max_row_text_bytes)",
+                self.number, self.max_row_text
             )));
         }
         Ok(())
@@ -637,7 +629,7 @@ impl<R: Read> Rows<R> {
 
     fn bad_value(&self, what: &str, raw: &[u8]) -> Error {
         let shown: String = String::from_utf8_lossy(raw).chars().take(40).collect();
-        self.xml.malformed(format!("row index {} has an invalid {what} {shown:?}", self.number.saturating_sub(1)))
+        self.xml.malformed(format!("row {} has an invalid {what} {shown:?}", self.number))
     }
 }
 
@@ -745,9 +737,9 @@ impl<'a> Cell<'a> {
 }
 
 impl<'a> Row<'a> {
-    /// 0-based index of the row: Excel's row 1 is index 0.
-    pub fn index(&self) -> u32 {
-        self.number - 1
+    /// 1-based row number as shown in Excel.
+    pub fn number(&self) -> u32 {
+        self.number
     }
 
     /// Outline (grouping) level, 0–7.

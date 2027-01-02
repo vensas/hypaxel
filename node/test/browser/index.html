@@ -24,7 +24,7 @@
     check('Writer before init() throws a clear XlsxError', threw)
 
     await init()
-    check('init() loads the module from its default URL', columnName(27) === 'AB')
+    check('init() loads the module from its default URL', columnName(28) === 'AB')
 
     const writer = new Writer({ dates: 'utc' })
     const money = writer.addStyle({ numFormat: '#,##0.00', bold: true })

@@ -186,15 +186,10 @@ settings, so a file written with Hypaxel can be checked with Hypaxel alone; merg
 `XlsxReader.GetMergedRanges`, Rust: `XlsxReader::merged_ranges`, Python: `Reader.merged_ranges`,
 Node.js and browsers: `Workbook.mergedRanges`, Go: `Reader.MergedRanges`, Java:
 `XlsxReader.mergedRanges`); document properties (core, extended and custom); files from Excel, LibreOffice and other producers, including Strict Open XML; clear errors for legacy
-`.xls`, encrypted and damaged files; limits for untrusted input. In Python and Node.js, rows can
-carry their index, outline level, hidden and collapsed flags and height (`with_properties=True`,
-`withProperties: true`).
-
-**Positions are 0-based** in every API of every implementation, writers and readers alike: cell A1
-is row 0, column 0, and XFD1048576 is row 1,048,575, column 16,383. That covers reading values by
-column, row indexes, merged ranges, tables, column widths, column options, starting a row at a
-given index and the column-letter helpers. Counts (frozen rows, skipped rows) stay counts, and A1
-references such as `"A1:C5"` keep Excel's notation.
+`.xls`, encrypted and damaged files; limits for untrusted input. Values are read by 0-based column
+index (A = 0) in every language, while row numbers and ranges are 1-based, as in the writers. In
+Python and Node.js, rows can carry their number, outline level, hidden and collapsed flags and
+height (`with_properties=True`, `withProperties: true`).
 
 ## Repository layout
 

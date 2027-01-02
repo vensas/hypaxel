@@ -103,8 +103,8 @@ export function defineSuite(label, api) {
     sheet.writeRow(['Product', 'Revenue'], header)
     sheet.writeRow(['Widget', new Styled(1234.5, money)])
     sheet.writeRow(['Total', new Styled(new Formula('SUM(B2:B2)'), money)])
-    sheet.mergeCells(3, 0, 3, 1)
-    sheet.autofilter(0, 0, 2, 1)
+    sheet.mergeCells(4, 1, 4, 2)
+    sheet.autofilter(1, 1, 3, 2)
     const book = await read(writer.finish())
 
     const read_ = book.getWorksheet('Sales')
@@ -129,7 +129,7 @@ export function defineSuite(label, api) {
     sheet.endRow()
     sheet.skipRows(2)
     sheet.writeRow(['after'])
-    assert.equal(sheet.rowCount, 4)
+    assert.equal(sheet.row, 4)
     const read_ = (await read(writer.finish())).getWorksheet('Cells')
 
     assert.equal(read_.getRow(1).height, 30)
@@ -164,7 +164,7 @@ export function defineSuite(label, api) {
     assert.throws(() => sheet.writeRow([{ nested: true }]), /cannot write an object/)
     assert.throws(() => sheet.writeRow([[1, 2]]), /cannot write an array/)
     assert.throws(() => writer.addWorksheet('Errors'), XlsxError)
-    assert.throws(() => columnName(16384), XlsxError)
+    assert.throws(() => columnName(0), XlsxError)
 
     writer.finish()
     assert.throws(() => writer.finish(), /already finished/)
@@ -277,9 +277,9 @@ export function defineSuite(label, api) {
     const writer = new Writer(STRICT)
     const sheet = writer.addWorksheet('Orders')
     sheet.writeRows([['Product', 'Units'], ['Widget', 3], ['Gadget', 5]])
-    sheet.addTable(0, 0, sheet.rowCount - 1, 1, { name: 'Orders', columns: ['Product', 'Units'], style: 'TableStyleDark1' })
+    sheet.addTable(1, 1, sheet.row, 2, { name: 'Orders', columns: ['Product', 'Units'], style: 'TableStyleDark1' })
     sheet.writeRows([['x', 1], ['y', 2]])
-    sheet.addTable(3, 0, 4, 1, { headerRow: false, style: 'none' })
+    sheet.addTable(4, 1, 5, 2, { headerRow: false, style: 'none' })
     const buffer = writer.finish()
 
     const t1 = await part(buffer, 'xl/tables/table1.xml')
@@ -291,12 +291,12 @@ export function defineSuite(label, api) {
     await read(buffer)
 
     const other = new Writer().addWorksheet('S')
-    assert.throws(() => other.addTable(0, 0, 2, 1), /column names/)
-    assert.throws(() => other.addTable(0, 0, 2, 0, { columns: ['a'], style: 'two\nlines' }), /invalid table style name/)
+    assert.throws(() => other.addTable(1, 1, 3, 2), /column names/)
+    assert.throws(() => other.addTable(1, 1, 3, 1, { columns: ['a'], style: 'two\nlines' }), /invalid table style name/)
     for (const typo of ['TableStyleMedium29', 'TableStyleMeduim2', 'tablestylemedium2']) {
-      assert.throws(() => other.addTable(0, 0, 2, 0, { columns: ['a'], style: typo }), /unknown built-in table style/)
+      assert.throws(() => other.addTable(1, 1, 3, 1, { columns: ['a'], style: typo }), /unknown built-in table style/)
     }
-    assert.throws(() => other.addTable(0, 0, 2, 0, { columns: ['a'], name: 'A1' }), /invalid table name/)
+    assert.throws(() => other.addTable(1, 1, 3, 1, { columns: ['a'], name: 'A1' }), /invalid table name/)
   })
 
   test('auto-fit column widths', async () => {
@@ -328,8 +328,8 @@ export function defineSuite(label, api) {
 
   test('column names and constants', () => {
     assert.equal(CONTENT_TYPE, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    assert.equal(columnName(0), 'A')
-    assert.equal(columnName(26), 'AA')
-    assert.equal(columnName(16383), 'XFD')
+    assert.equal(columnName(1), 'A')
+    assert.equal(columnName(27), 'AA')
+    assert.equal(columnName(16384), 'XFD')
   })
 }

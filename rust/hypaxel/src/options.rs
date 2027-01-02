@@ -94,7 +94,7 @@ impl Column {
 /// Worksheet settings that precede the cell data in the file, so they are fixed when the sheet is created.
 #[derive(Debug, Clone)]
 pub struct SheetOptions {
-    /// Column definitions keyed by 0-based column index (0 = A).
+    /// Column definitions keyed by 1-based column index.
     pub columns: BTreeMap<u32, Column>,
     /// Rows frozen at the top (e.g. 1 to pin a header).
     pub frozen_rows: u32,
@@ -143,15 +143,14 @@ impl SheetOptions {
         self
     }
 
-    /// Sets the widths of the first columns: entry `i` is the width of column index `i` (0 = A).
+    /// Sets the widths of columns 1..=n.
     pub fn column_widths(mut self, widths: &[f64]) -> Self {
         for (i, &w) in widths.iter().enumerate() {
-            self.columns.entry(i as u32).or_default().width = Some(w);
+            self.columns.entry(i as u32 + 1).or_default().width = Some(w);
         }
         self
     }
 
-    /// Sets the width, style or hidden state of the column at a 0-based index (0 = A).
     pub fn column(mut self, index: u32, column: Column) -> Self {
         self.columns.insert(index, column);
         self

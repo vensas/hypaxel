@@ -40,7 +40,7 @@ public final class SheetOptions {
         return new Builder();
     }
 
-    /** Returns the column definitions keyed by 0-based column index (A = 0). */
+    /** Returns the column definitions keyed by 1-based column index. */
     public SortedMap<Integer, Column> columns() {
         return columns;
     }
@@ -118,28 +118,21 @@ public final class SheetOptions {
             return this;
         }
 
-        /**
-         * Sets the widths of the first columns in characters of the default font: entry {@code i}
-         * is the column at index {@code i}, so the first entry is column A.
-         */
+        /** Sets the widths of columns 1 to n in characters of the default font. */
         public Builder columnWidths(double... widths) {
             if (widths.length > XlsxWriter.MAX_COLUMNS) {
                 throw new XlsxException(XlsxException.Kind.INVALID_ARGUMENT, "a worksheet has at most 16384 columns");
             }
             for (int i = 0; i < widths.length; i++) {
-                columns.merge(i, Column.ofWidth(widths[i]), (existing, added) -> existing.withWidth(added.width()));
+                columns.merge(i + 1, Column.ofWidth(widths[i]), (existing, added) -> existing.withWidth(added.width()));
             }
             return this;
         }
 
-        /**
-         * Defines the column at the given 0-based index: 0 is column A, 16,383 is column XFD.
-         *
-         * @throws XlsxException {@link XlsxException.Kind#INVALID_ARGUMENT} unless the index is within 0..16383
-         */
+        /** Defines the column with the given 1-based index. */
         public Builder column(int index, Column column) {
-            if (index < 0 || index >= XlsxWriter.MAX_COLUMNS) {
-                throw new XlsxException(XlsxException.Kind.INVALID_ARGUMENT, "column index must be within 0..16383");
+            if (index < 1 || index > XlsxWriter.MAX_COLUMNS) {
+                throw new XlsxException(XlsxException.Kind.INVALID_ARGUMENT, "column index must be within 1..16384");
             }
             columns.put(index, Objects.requireNonNull(column, "column"));
             return this;

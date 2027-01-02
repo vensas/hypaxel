@@ -20,8 +20,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 /** Reading merged ranges with {@link XlsxReader#mergedRanges(int)}. */
 class MergedRangesTest {
     private static final String MAIN_NS = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-    private static final List<MergedRange> SALES = List.of(new MergedRange(0, 0, 0, 6), new MergedRange(1, 1, 1, 3), new MergedRange(1, 4, 1, 6));
-    private static final List<MergedRange> LAYOUT = List.of(new MergedRange(0, 0, 3, 0), new MergedRange(0, 3, 2, 5), new MergedRange(5, 1, 5, 2));
+    private static final List<MergedRange> SALES = List.of(new MergedRange(1, 1, 1, 7), new MergedRange(2, 2, 2, 4), new MergedRange(2, 5, 2, 7));
+    private static final List<MergedRange> LAYOUT = List.of(new MergedRange(1, 1, 4, 1), new MergedRange(1, 4, 3, 6), new MergedRange(6, 2, 6, 3));
 
     private static byte[] testdata(String file) throws IOException {
         return Files.readAllBytes(Path.of("..", "testdata", "reader", file));
@@ -59,16 +59,16 @@ class MergedRangesTest {
             List<ExcelTable> tables = reader.tables("Sales");
             assertEquals(1, tables.size());
             ExcelTable table = tables.get(0);
-            assertEquals(List.of(2, 0, 8, 6), List.of(table.firstRow(), table.firstColumn(), table.lastRow(), table.lastColumn()));
+            assertEquals(List.of(3, 1, 9, 7), List.of(table.firstRow(), table.firstColumn(), table.lastRow(), table.lastColumn()));
             try (SheetReader rows = reader.worksheet("Sales")) {
-                assertEquals(0, rows.nextRow().index());
+                assertEquals(1, rows.nextRow().number());
             }
         }
     }
 
     @Test
     void readsTheMergedTitleSavedByNumbers() throws IOException {
-        assertEquals(List.of(new MergedRange(1, 0, 1, 4)), merged(testdata("numbers.xlsx")));
+        assertEquals(List.of(new MergedRange(2, 1, 2, 5)), merged(testdata("numbers.xlsx")));
     }
 
     @Test
@@ -92,7 +92,7 @@ class MergedRangesTest {
     void normalisesReversedAndSkipsSingleCellRanges() throws IOException {
         byte[] xlsx = sheetWithMerges("<mergeCell ref=\"C5:A1\"/><mergeCell ref=\"B7\"/><mergeCell ref=\"D9:D9\"/><mergeCell ref=\" $A$10:$B$10 \"/>"
                 + "<x:mergeCell xmlns:x=\"urn:x\" ref=\"A3:B2\"></x:mergeCell>", "<sheetData/>");
-        assertEquals(List.of(new MergedRange(0, 0, 4, 2), new MergedRange(1, 0, 2, 1), new MergedRange(9, 0, 9, 1)), merged(xlsx));
+        assertEquals(List.of(new MergedRange(1, 1, 5, 3), new MergedRange(2, 1, 3, 2), new MergedRange(10, 1, 10, 2)), merged(xlsx));
     }
 
     @ParameterizedTest
@@ -128,7 +128,7 @@ class MergedRangesTest {
     void rowsIgnoreMalformedMergeCells(String merges) throws IOException {
         String sheetData = "<sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c></row><row r=\"2\"><c r=\"A2\"><v>2</v></c></row></sheetData>";
         byte[] xlsx = sheetWithMerges(merges, sheetData);
-        assertEquals(List.of("0: [1]", "1: [2]"), dump(xlsx, "S"));
+        assertEquals(List.of("1: [1]", "2: [2]"), dump(xlsx, "S"));
         assertEquals(XlsxException.Kind.MALFORMED, mergedError(xlsx, ReadOptions.DEFAULT).kind());
     }
 
@@ -142,7 +142,7 @@ class MergedRangesTest {
         try (XlsxReader reader = XlsxReader.open(sheetWithMerges("", "<sheetData/>"))) {
             List<MergedRange> none = reader.mergedRanges(0);
             assertEquals(List.of(), none);
-            assertThrows(UnsupportedOperationException.class, () -> none.add(new MergedRange(0, 0, 1, 1)));
+            assertThrows(UnsupportedOperationException.class, () -> none.add(new MergedRange(1, 1, 2, 2)));
             assertEquals(XlsxException.Kind.SHEET_NOT_FOUND, assertThrows(XlsxException.class, () -> reader.mergedRanges("Missing")).kind());
             for (int index : new int[] {1, -1}) {
                 assertEquals(XlsxException.Kind.SHEET_NOT_FOUND, assertThrows(XlsxException.class, () -> reader.mergedRanges(index)).kind());
@@ -170,13 +170,13 @@ class MergedRangesTest {
     void skipsTheLargeCellDataOfAWrittenSheet() throws IOException {
         byte[] xlsx = Xlsx.write(writer -> {
             Worksheet sheet = writer.addWorksheet("Data");
-            sheet.mergeCells(0, 0, 0, 2);
+            sheet.mergeCells(1, 1, 1, 3);
             for (int i = 0; i < 20_000; i++) {
                 sheet.beginRow().write(i).write("text </sheetData> & <mergeCell ref=\"A1:Z9\"/>").write(i * 0.5).endRow();
             }
-            sheet.mergeCells(19_999, 1, 20_000, 2);
+            sheet.mergeCells(20_000, 2, 20_001, 3);
         });
-        assertEquals(List.of(new MergedRange(0, 0, 0, 2), new MergedRange(19_999, 1, 20_000, 2)), merged(xlsx));
+        assertEquals(List.of(new MergedRange(1, 1, 1, 3), new MergedRange(20_000, 2, 20_001, 3)), merged(xlsx));
     }
 
     @Test

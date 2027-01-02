@@ -59,7 +59,7 @@ func readAll(t *testing.T, data []byte, sheet string) [][]hypaxel.Value {
 	var out [][]hypaxel.Value
 	for row, err := range rows.All() {
 		check(t, err)
-		for len(out) < row.Index() {
+		for len(out) < row.Index()-1 {
 			out = append(out, nil)
 		}
 		out = append(out, row.AppendValues(nil))

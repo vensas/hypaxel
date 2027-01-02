@@ -77,10 +77,7 @@ final class MergedRangeParser {
         return Collections.unmodifiableList(ranges);
     }
 
-    /**
-     * Parses {@code A1:C3} or a single cell into 0-based indexes; a reversed range such as
-     * {@code C3:A1} is normalised. Null if invalid.
-     */
+    /** Parses {@code A1:C3} or a single cell; a reversed range such as {@code C3:A1} is normalised. Null if invalid. */
     static MergedRange parseRange(String ref) {
         String trimmed = ref.strip();
         int colon = trimmed.indexOf(':');
@@ -93,6 +90,6 @@ final class MergedRangeParser {
         int c1 = (int) first;
         int r2 = (int) (last >>> 32);
         int c2 = (int) last;
-        return new MergedRange(Math.min(r1, r2) - 1, Math.min(c1, c2) - 1, Math.max(r1, r2) - 1, Math.max(c1, c2) - 1);
+        return new MergedRange(Math.min(r1, r2), Math.min(c1, c2), Math.max(r1, r2), Math.max(c1, c2));
     }
 }

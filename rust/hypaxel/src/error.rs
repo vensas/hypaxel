@@ -14,13 +14,13 @@ pub enum Error {
     InvalidSheetName(String),
     /// Worksheet names are unique (case-insensitive).
     DuplicateSheetName(String),
-    /// Rows must be written in ascending order (0-based row indexes).
+    /// Rows must be written in ascending order.
     RowOrder { row: u32, previous: u32 },
-    /// Row indexes are limited to 0..1,048,576.
+    /// Row numbers are limited to 1..=1,048,576.
     RowOutOfRange(u64),
-    /// A row cannot have more than 16,384 columns (0-based row index).
+    /// A row cannot have more than 16,384 columns.
     TooManyColumns { row: u32 },
-    /// A cell's text exceeds Excel's limit of 32,767 characters (0-based row and column index).
+    /// A cell's text exceeds Excel's limit of 32,767 characters.
     TextTooLong { row: u32, column: u32, len: usize },
     /// Table names start with a letter, `_` or `\`, contain only letters, digits, `_` and `.`, and do
     /// not look like a cell reference.
@@ -60,14 +60,11 @@ impl fmt::Display for Error {
             Error::Io(e) => write!(f, "I/O error: {e}"),
             Error::InvalidSheetName(n) => write!(f, "invalid worksheet name {n:?}"),
             Error::DuplicateSheetName(n) => write!(f, "a worksheet named {n:?} already exists"),
-            Error::RowOrder { row, previous } => {
-                write!(f, "rows must ascend: row index {row} follows row index {previous}")
-            }
-            Error::RowOutOfRange(r) => write!(f, "row index {r} is outside 0..1048576"),
-            Error::TooManyColumns { row } => write!(f, "row index {row} exceeds 16384 columns"),
+            Error::RowOrder { row, previous } => write!(f, "rows must ascend: row {row} follows row {previous}"),
+            Error::RowOutOfRange(r) => write!(f, "row {r} is outside 1..=1048576"),
+            Error::TooManyColumns { row } => write!(f, "row {row} exceeds 16384 columns"),
             Error::TextTooLong { row, column, len } => {
-                let cell = crate::engine::cell_ref((*row).min(crate::MAX_ROWS - 1), (*column).min(crate::MAX_COLUMNS - 1));
-                write!(f, "cell {cell} has {len} characters; the limit is 32767")
+                write!(f, "cell at row {row}, column {column} has {len} characters; the limit is 32767")
             }
             Error::InvalidTableName(n) => write!(f, "invalid table name {n:?}"),
             Error::DuplicateTableName(n) => write!(f, "a table named {n:?} already exists"),

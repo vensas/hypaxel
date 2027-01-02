@@ -107,8 +107,7 @@ final class TableParser {
         if (range == null) {
             throw xml.malformed("the part is not a table");
         }
-        // The file's 1-based cell reference as the 0-based indexes of the public API.
-        ExcelTable.Builder builder = ExcelTable.builder(range[0] - 1, range[1] - 1, range[2] - 1, range[3] - 1)
+        ExcelTable.Builder builder = ExcelTable.builder(range[0], range[1], range[2], range[3])
                 .columns(columns)
                 .style(style)
                 .headerRow(headerRow)

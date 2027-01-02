@@ -182,10 +182,10 @@ impl Reader {
 #[pyclass(module = "hypaxel", frozen, eq)]
 #[derive(Clone, Copy, PartialEq)]
 pub struct ColumnWidth {
-    /// 0-based index of the first column of the run (0 = A).
+    /// 1-based first column of the run.
     #[pyo3(get)]
     first_column: u32,
-    /// 0-based index of the last column of the run, inclusive.
+    /// 1-based last column of the run.
     #[pyo3(get)]
     last_column: u32,
     /// Width in characters of the default font, or None if the file stores none.
@@ -340,7 +340,7 @@ impl Reader {
     }
 
     /// The merged ranges of a sheet (name or 0-based index) as ``(first_row, first_col, last_row,
-    /// last_col)`` tuples (0-based, inclusive), the arguments :meth:`Worksheet.merge_cells` takes, from top to
+    /// last_col)`` tuples (1-based), the arguments :meth:`Worksheet.merge_cells` takes, from top to
     /// bottom, then left to right. Each call reads the sheet once more, skipping the cell data.
     #[pyo3(signature = (sheet = None))]
     fn merged_ranges(&mut self, py: Python<'_>, sheet: Option<&Bound<'_, PyAny>>) -> PyResult<Vec<(u32, u32, u32, u32)>> {
@@ -363,7 +363,7 @@ impl Reader {
 
     /// Iterates over the rows of a sheet (name or 0-based index) as lists.
     ///
-    /// With ``with_properties=True`` each row is a :class:`Row` that carries its index, outline
+    /// With ``with_properties=True`` each row is a :class:`Row` that carries its number, outline
     /// level, hidden and collapsed flags and height along with its values, so collected rows keep
     /// them.
     #[pyo3(signature = (sheet = None, *, skip_empty = false, with_properties = false))]
@@ -416,14 +416,13 @@ struct RowProps {
 
 /// Rows of one sheet as lists. Created by :meth:`Reader.rows`.
 ///
-/// ``row_index``, ``outline_level``, ``hidden``, ``collapsed`` and ``height`` describe the row
+/// ``row_number``, ``outline_level``, ``hidden``, ``collapsed`` and ``height`` describe the row
 /// returned last.
 #[pyclass(module = "hypaxel")]
 pub(crate) struct RowIterator {
     rows: Rows<Source>,
     skip_empty: bool,
     with_properties: bool,
-    /// The number of rows returned so far, missing rows included: the index of the last one plus one.
     emitted: u32,
     pending: Option<(u32, Py<PyList>, RowProps)>,
     current: RowProps,
@@ -433,16 +432,16 @@ pub(crate) struct RowIterator {
 }
 
 /// A row with its properties, returned by :meth:`Reader.rows` and :func:`hypaxel.iter_rows` with
-/// ``with_properties=True``. ``values`` is the list of cell values (``row[i]`` is the column at
-/// 0-based index ``i``, 0 = A); the row also supports ``len()``, indexing and iteration over its values.
+/// ``with_properties=True``. ``values`` is the list of cell values (0-based, ``row[i]`` is column
+/// ``i + 1``); the row also supports ``len()``, indexing and iteration over its values.
 #[pyclass(module = "hypaxel", frozen)]
 pub(crate) struct Row {
     /// The cell values.
     #[pyo3(get)]
     values: Py<PyList>,
-    /// 0-based index of the row: Excel's row 1 is index 0.
+    /// 1-based row number.
     #[pyo3(get)]
-    row_index: u32,
+    row_number: u32,
     /// Outline (grouping) level, 0-7.
     #[pyo3(get)]
     outline_level: u8,
@@ -472,8 +471,8 @@ impl Row {
 
     fn __repr__(&self, py: Python<'_>) -> PyResult<String> {
         Ok(format!(
-            "Row(row_index={}, values={}, outline_level={}, hidden={}, collapsed={}, height={})",
-            self.row_index,
+            "Row(row_number={}, values={}, outline_level={}, hidden={}, collapsed={}, height={})",
+            self.row_number,
             self.values.bind(py).repr()?,
             self.outline_level,
             if self.hidden { "True" } else { "False" },
@@ -564,7 +563,7 @@ fn convert_row<'py>(
 }
 
 impl RowIterator {
-    /// The next row's values; updates the index and properties of the row returned last.
+    /// The next row's values; updates the number and properties of the row returned last.
     fn next_values(&mut self, py: Python<'_>) -> PyResult<Option<Py<PyList>>> {
         if let Some((number, _, props)) = &self.pending {
             let (number, props) = (*number, *props);
@@ -590,7 +589,7 @@ impl RowIterator {
                 }
             }
         };
-        let number = row.index() + 1;
+        let number = row.number();
         let props =
             RowProps { outline_level: row.outline_level(), hidden: row.is_hidden(), collapsed: row.is_collapsed(), height: row.height() };
         let list = convert_row(py, &row, &mut self.strings)?.unbind();
@@ -613,7 +612,7 @@ impl RowIterator {
         let p = self.current;
         let row = Row {
             values,
-            row_index: self.emitted - 1,
+            row_number: self.emitted,
             outline_level: p.outline_level,
             hidden: p.hidden,
             collapsed: p.collapsed,
@@ -622,10 +621,10 @@ impl RowIterator {
         Ok(Some(Py::new(py, row)?.into_any()))
     }
 
-    /// 0-based index of the row returned last, or None before the first row.
+    /// 1-based number of the row returned last (0 before the first row).
     #[getter]
-    fn row_index(&self) -> Option<u32> {
-        self.emitted.checked_sub(1)
+    fn row_number(&self) -> u32 {
+        self.emitted
     }
 
     /// Outline (grouping) level of the row returned last, 0-7.
@@ -651,7 +650,7 @@ impl RowIterator {
         self.current.height
     }
 
-    /// The column widths the sheet defines as :class:`ColumnWidth` runs (0-based, inclusive).
+    /// The column widths the sheet defines as :class:`ColumnWidth` runs (1-based, inclusive).
     /// Available before the first row is read.
     #[getter]
     fn column_widths(&mut self) -> PyResult<Vec<ColumnWidth>> {
@@ -669,17 +668,17 @@ impl RowIterator {
             .collect())
     }
 
-    /// True if the column at a 0-based index (0 = A) is hidden.
+    /// True if a 1-based column is hidden.
     fn column_hidden(&mut self, column: u32) -> PyResult<bool> {
         Ok(self.layout()?.is_column_hidden(column))
     }
 
-    /// False if the column at a 0-based index is hidden or has a width of 0; Excel shows neither.
+    /// False if a 1-based column is hidden or has a width of 0; Excel shows neither.
     fn column_visible(&mut self, column: u32) -> PyResult<bool> {
         Ok(self.layout()?.is_column_visible(column))
     }
 
-    /// The width of the column at a 0-based index, or None if the sheet leaves it at the default.
+    /// The width of a 1-based column, or None if the sheet leaves it at the default.
     fn column_width(&mut self, column: u32) -> PyResult<Option<f64>> {
         Ok(self.layout()?.column_width(column))
     }

@@ -50,7 +50,7 @@ async fn report_xlsx() -> Xlsx {
 
         let mut sheet = w.add_worksheet_with("Summary", &SheetOptions::new().freeze_rows(3).column_widths(&[18.0, 14.0, 10.0]))?;
         sheet.add_row((Styled("Quarterly revenue", title),))?;
-        sheet.merge_cells(0, 0, 0, 2)?;
+        sheet.merge_cells(1, 1, 1, 3)?;
         sheet.end_row()?; // blank row 2
         sheet.add_row((Styled("Region", header), Styled("Revenue", header), Styled("Share", header)))?;
         for (i, (region, revenue)) in

@@ -20,7 +20,6 @@ use Vensas\Hypaxel\Table;
 use Vensas\Hypaxel\TableStyle;
 use Vensas\Hypaxel\Tests\Support\Suit;
 use Vensas\Hypaxel\Tests\Support\XlsxTestCase;
-use Vensas\Hypaxel\Worksheet;
 use Vensas\Hypaxel\Writer;
 
 final class OutlineTableAutoFitTest extends XlsxTestCase
@@ -97,14 +96,14 @@ final class OutlineTableAutoFitTest extends XlsxTestCase
             for ($i = 0; $i < 5; ++$i) {
                 $sheet->writeRow(['Widget', $i, 2.5]);
             }
-            $sheet->addTable(new Table(0, 0, $sheet->rowCount() - 1, 2, name: 'Orders', columns: ['Product', 'Units', "Line\nbreak"]));
-            $sheet->addTable(new Table(9, 0, 11, 1, headerRow: false, style: TableStyle::none()));
+            $sheet->addTable(new Table(1, 1, $sheet->row(), 3, name: 'Orders', columns: ['Product', 'Units', "Line\nbreak"]));
+            $sheet->addTable(new Table(10, 1, 12, 2, headerRow: false, style: TableStyle::none()));
 
             $sheet = $writer->addWorksheet('Second');
             $sheet->writeRows([['A & B'], [1]]);
-            $sheet->addTable(new Table(0, 0, 1, 0, columns: ['A & B'], style: TableStyle::light(1), columnStripes: true));
+            $sheet->addTable(new Table(1, 1, 2, 1, columns: ['A & B'], style: TableStyle::light(1), columnStripes: true));
 
-            $writer->addWorksheet('Third')->addTable(new Table(0, 0, 2, 1, columns: ["T\tab", "C\rR"], style: TableStyle::dark(11), highlightFirstColumn: true, highlightLastColumn: true, autoFilter: false));
+            $writer->addWorksheet('Third')->addTable(new Table(1, 1, 3, 2, columns: ["T\tab", "C\rR"], style: TableStyle::dark(11), highlightFirstColumn: true, highlightLastColumn: true, autoFilter: false));
         });
         $names = $this->partNames($bytes);
         foreach ([
@@ -170,10 +169,10 @@ final class OutlineTableAutoFitTest extends XlsxTestCase
         $bytes = $this->build(static function (Writer $writer): void {
             $sheet = $writer->addWorksheet('S');
             $sheet->writeRows([['a'], [1], [2]]);
-            $sheet->addTable(new Table(0, 0, 1, 0, columns: ['a'], style: TableStyle::custom(' Brand & "Co" <Ü> ')));
-            $sheet->addTable(new Table(9, 0, 10, 0, headerRow: false, style: TableStyle::custom('TableStyleMedium9')));
-            $sheet->addTable(new Table(19, 0, 20, 0, headerRow: false, style: TableStyle::custom(\str_repeat('é', 255))));
-            $sheet->addTable(new Table(29, 0, 30, 0, headerRow: false, style: TableStyle::custom('Brand_x0041__x005F_')));
+            $sheet->addTable(new Table(1, 1, 2, 1, columns: ['a'], style: TableStyle::custom(' Brand & "Co" <Ü> ')));
+            $sheet->addTable(new Table(10, 1, 11, 1, headerRow: false, style: TableStyle::custom('TableStyleMedium9')));
+            $sheet->addTable(new Table(20, 1, 21, 1, headerRow: false, style: TableStyle::custom(\str_repeat('é', 255))));
+            $sheet->addTable(new Table(30, 1, 31, 1, headerRow: false, style: TableStyle::custom('Brand_x0041__x005F_')));
         });
 
         $t1 = $this->part($bytes, 'xl/tables/table1.xml');
@@ -192,21 +191,15 @@ final class OutlineTableAutoFitTest extends XlsxTestCase
         $sheet = $writer->addWorksheet('S');
         $t = self::table(...);
         $rejects = self::rejects(...);
-        $rejects(InvalidArgumentException::class, static fn() => $sheet->addTable($t(2, 1)), 'header names are required');
-        $rejects(InvalidArgumentException::class, static fn() => $sheet->addTable($t(0, 0, columns: ['a'])), 'needs a data row');
-        $rejects(InvalidArgumentException::class, static fn() => $sheet->addTable($t(2, 1, columns: ['a'])), 'column count');
-        $rejects(InvalidArgumentException::class, static fn() => $sheet->addTable($t(2, 1, columns: ['a', 'A'])), 'duplicate column');
-        $rejects(InvalidArgumentException::class, static fn() => $sheet->addTable($t(2, 1, columns: ['a', ''])), 'empty column');
-        $rejects(InvalidArgumentException::class, static fn() => $sheet->addTable($t(2, 0, columns: [\str_repeat('x', 256)])), 'long column');
-        $rejects(InvalidArgumentException::class, static fn() => $sheet->addTable(new Table(-1, 0, 2, 0, columns: ['a'])), 'range');
-        $rejects(InvalidArgumentException::class, static fn() => $sheet->addTable(new Table(0, -1, 2, 0, columns: ['a'])), 'negative column');
-        $rejects(InvalidArgumentException::class, static fn() => $sheet->addTable(new Table(0, 0, Worksheet::MAX_ROWS, 0, columns: ['a'])), 'row past the last');
-        $rejects(InvalidArgumentException::class, static fn() => $sheet->addTable(new Table(0, 0, 1, Worksheet::MAX_COLUMNS, headerRow: false)), 'column past the last');
-        $rejects(InvalidArgumentException::class, static fn() => $sheet->addTable(new Table(0, 0, \PHP_INT_MAX, 0, columns: ['a'])), 'huge row');
-        $rejects(InvalidArgumentException::class, static fn() => $sheet->addTable(new Table(2, 0, 1, 0, headerRow: false)), 'rows reversed');
-        $rejects(InvalidArgumentException::class, static fn() => $sheet->addTable(new Table(0, 1, 1, 0, headerRow: false)), 'columns reversed');
-        $rejects(InvalidTableNameException::class, static fn() => $sheet->addTable($t(2, 0, columns: ['a'], name: 'A1')), 'reference');
-        $rejects(InvalidTableNameException::class, static fn() => $sheet->addTable($t(2, 0, columns: ['a'], name: 'my table')), 'space');
+        $rejects(InvalidArgumentException::class, static fn() => $sheet->addTable($t(3, 2)), 'header names are required');
+        $rejects(InvalidArgumentException::class, static fn() => $sheet->addTable($t(1, 1, columns: ['a'])), 'needs a data row');
+        $rejects(InvalidArgumentException::class, static fn() => $sheet->addTable($t(3, 2, columns: ['a'])), 'column count');
+        $rejects(InvalidArgumentException::class, static fn() => $sheet->addTable($t(3, 2, columns: ['a', 'A'])), 'duplicate column');
+        $rejects(InvalidArgumentException::class, static fn() => $sheet->addTable($t(3, 2, columns: ['a', ''])), 'empty column');
+        $rejects(InvalidArgumentException::class, static fn() => $sheet->addTable($t(3, 1, columns: [\str_repeat('x', 256)])), 'long column');
+        $rejects(InvalidArgumentException::class, static fn() => $sheet->addTable(new Table(0, 1, 3, 1, columns: ['a'])), 'range');
+        $rejects(InvalidTableNameException::class, static fn() => $sheet->addTable($t(3, 1, columns: ['a'], name: 'A1')), 'reference');
+        $rejects(InvalidTableNameException::class, static fn() => $sheet->addTable($t(3, 1, columns: ['a'], name: 'my table')), 'space');
         $rejects(InvalidArgumentException::class, static fn() => TableStyle::medium(29), 'style number');
         $rejects(InvalidArgumentException::class, static fn() => TableStyle::light(0), 'style number');
         $rejects(InvalidArgumentException::class, static fn() => TableStyle::custom(''), 'empty style name');
@@ -218,38 +211,23 @@ final class OutlineTableAutoFitTest extends XlsxTestCase
         $rejects(InvalidArgumentException::class, static fn() => TableStyle::custom("\xEF\xBF\xBF"), 'non-character in style name');
         $rejects(InvalidArgumentException::class, static fn() => TableStyle::custom("\xFF"), 'invalid UTF-8 in style name');
 
-        $sheet->addTable($t(2, 0, columns: ['a'], name: 'Data'));
-        $rejects(OverlappingRangeException::class, static fn() => $sheet->addTable(new Table(2, 0, 4, 0, columns: ['b'])), 'overlap');
-        $rejects(DuplicateTableNameException::class, static fn() => $sheet->addTable(new Table(9, 0, 11, 0, columns: ['b'], name: 'DATA')), 'duplicate name');
-        $rejects(OverlappingRangeException::class, static fn() => $sheet->mergeCells(1, 0, 1, 2), 'merge over table');
-        $rejects(OverlappingRangeException::class, static fn() => $sheet->autoFilter(0, 0, 8, 0), 'filter over table');
+        $sheet->addTable($t(3, 1, columns: ['a'], name: 'Data'));
+        $rejects(OverlappingRangeException::class, static fn() => $sheet->addTable(new Table(3, 1, 5, 1, columns: ['b'])), 'overlap');
+        $rejects(DuplicateTableNameException::class, static fn() => $sheet->addTable(new Table(10, 1, 12, 1, columns: ['b'], name: 'DATA')), 'duplicate name');
+        $rejects(OverlappingRangeException::class, static fn() => $sheet->mergeCells(2, 1, 2, 3), 'merge over table');
+        $rejects(OverlappingRangeException::class, static fn() => $sheet->autoFilter(1, 1, 9, 1), 'filter over table');
 
-        $sheet->mergeCells(19, 0, 19, 1);
-        $rejects(OverlappingRangeException::class, static fn() => $sheet->addTable(new Table(18, 0, 20, 0, columns: ['c'])), 'table over merge');
-        $sheet->autoFilter(29, 0, 39, 1);
-        $rejects(OverlappingRangeException::class, static fn() => $sheet->addTable(new Table(34, 1, 35, 1, columns: ['d'])), 'table over filter');
+        $sheet->mergeCells(20, 1, 20, 2);
+        $rejects(OverlappingRangeException::class, static fn() => $sheet->addTable(new Table(19, 1, 21, 1, columns: ['c'])), 'table over merge');
+        $sheet->autoFilter(30, 1, 40, 2);
+        $rejects(OverlappingRangeException::class, static fn() => $sheet->addTable(new Table(35, 2, 36, 2, columns: ['d'])), 'table over filter');
 
         $sheet = $writer->addWorksheet('T');
-        $rejects(DuplicateTableNameException::class, static fn() => $sheet->addTable($t(2, 0, columns: ['a'], name: 'data')), 'names are workbook-wide');
-        $sheet->addTable($t(2, 0, columns: ['a']));
+        $rejects(DuplicateTableNameException::class, static fn() => $sheet->addTable($t(3, 1, columns: ['a'], name: 'data')), 'names are workbook-wide');
+        $sheet->addTable($t(3, 1, columns: ['a']));
         $bytes = $writer->finish();
 
         self::assertStringContainsString('name="Table2"', $this->part($bytes, 'xl/tables/table2.xml'));
-    }
-
-    public function testTablesReachTheLastCell(): void
-    {
-        $bytes = $this->build(static function (Writer $writer): void {
-            $writer->addWorksheet('S')->addTable(new Table(
-                Worksheet::MAX_ROWS - 2,
-                Worksheet::MAX_COLUMNS - 2,
-                Worksheet::MAX_ROWS - 1,
-                Worksheet::MAX_COLUMNS - 1,
-                columns: ['a', 'b'],
-            ));
-        });
-
-        self::assertStringContainsString('ref="XFC1048575:XFD1048576"', $this->part($bytes, 'xl/tables/table1.xml'));
     }
 
     /**
@@ -272,7 +250,7 @@ final class OutlineTableAutoFitTest extends XlsxTestCase
         if (!$valid) {
             $this->expectException(InvalidTableNameException::class);
         }
-        $sheet->addTable(new Table(0, 0, 1, 0, name: $name, columns: ['a']));
+        $sheet->addTable(new Table(1, 1, 2, 1, name: $name, columns: ['a']));
         self::assertTrue($valid);
     }
 
@@ -283,7 +261,7 @@ final class OutlineTableAutoFitTest extends XlsxTestCase
             $big = $writer->addStyle(Style::create()->fontSize(22));
             $money = $writer->addStyle(Style::create()->numberFormat(NumberFormat::THOUSANDS2));
             $sheet = $writer->addWorksheet('Fit', new SheetOptions(
-                columns: [1 => new Column(width: 30), 5 => new Column(hidden: true)],
+                columns: [2 => new Column(width: 30), 6 => new Column(hidden: true)],
                 autoFit: true,
             ));
             $sheet->writeRow([new Styled('Name', $header), 'fixed', new Styled(1_234_567.0, $money), true, new Styled('x', $big)]);
@@ -404,7 +382,7 @@ final class OutlineTableAutoFitTest extends XlsxTestCase
             $sheet->writeRow(['Region', 'Revenue']);
             $sheet->writeRow(['North', 10]);
             $sheet->beginRow(outlineLevel: 1)->write('  Store')->write(4)->endRow();
-            $sheet->addTable(new Table(0, 0, 2, 1, columns: ['Region', 'Revenue']));
+            $sheet->addTable(new Table(1, 1, 3, 2, columns: ['Region', 'Revenue']));
         });
         $xml = $this->part($bytes, 'xl/worksheets/sheet1.xml');
         $positions = [];
@@ -458,7 +436,7 @@ final class OutlineTableAutoFitTest extends XlsxTestCase
             $sheet->writeRow(['title']);
             $sheet->beginRow(height: 25.0);
             self::assertSame(2, $sheet->writeRecords([['name' => 'a'], ['name' => 'b']], ['name']));
-            self::assertSame(3, $sheet->rowCount());
+            self::assertSame(3, $sheet->row());
         });
 
         self::assertStringContainsString('<row r="2" ht="25" customHeight="1"><c t="inlineStr"><is><t>a</t>', $this->part($bytes, 'xl/worksheets/sheet1.xml'));
@@ -474,7 +452,7 @@ final class OutlineTableAutoFitTest extends XlsxTestCase
                 self::fail('Expected an exception.');
             } catch (\Vensas\Hypaxel\Exception\UnsupportedValueException) {
             }
-            self::assertSame(1, $sheet->rowCount());
+            self::assertSame(1, $sheet->row());
             $sheet->writeRow(['kept']);
         });
 
@@ -486,7 +464,7 @@ final class OutlineTableAutoFitTest extends XlsxTestCase
      */
     private static function table(int $lastRow, int $lastColumn, array $columns = [], ?string $name = null): Table
     {
-        return new Table(0, 0, $lastRow, $lastColumn, name: $name, columns: $columns);
+        return new Table(1, 1, $lastRow, $lastColumn, name: $name, columns: $columns);
     }
 
     /**

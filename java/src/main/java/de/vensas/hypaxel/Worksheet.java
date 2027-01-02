@@ -27,10 +27,6 @@ import java.util.stream.Stream;
  * methods that end rows hand buffered output to the destination and therefore declare
  * {@link IOException}. Reference-typed values may be null, which leaves the cell empty.
  *
- * <p>Row and column positions are 0-based: cell A1 is row 0, column 0, and the last cell of a
- * worksheet, XFD1048576, is row 1,048,575, column 16,383. Counts, such as those of
- * {@link #skipRows(int)} and {@link #skipCells(int)}, are not positions.
- *
  * <p>Instances are not thread-safe.
  */
 public final class Worksheet {
@@ -80,20 +76,13 @@ public final class Worksheet {
         return name;
     }
 
-    /**
-     * Returns the number of rows started so far, including rows left empty; 0 before the first
-     * row. This is also the 0-based index of the row the next {@link #beginRow()} starts, and
-     * {@code rowCount() - 1} is the index of the current (or last written) row.
-     */
-    public int rowCount() {
+    /** Returns the current (or last written) 1-based row number; 0 before the first row. */
+    public int rowNumber() {
         return engine.row();
     }
 
-    /**
-     * Returns the number of cells written or skipped in the current row so far; 0 at the start of a
-     * row. This is also the 0-based column index the next cell of the row goes to.
-     */
-    public int columnCount() {
+    /** Returns the 1-based column of the last written cell in the current row; 0 at the start of a row. */
+    public int columnNumber() {
         return engine.column();
     }
 
@@ -105,7 +94,7 @@ public final class Worksheet {
      * rather than starting another, as long as it has no cells yet.
      */
     public Worksheet beginRow() {
-        return beginRowAt(engine().row());
+        return beginRowAt(engine().row() + 1);
     }
 
     /** Starts the next row with a height in points, 0 to 409. */
@@ -140,31 +129,25 @@ public final class Worksheet {
      * @throws XlsxException if the outline level exceeds {@link SheetOptions#rowOutlineLevels()}
      */
     public Worksheet beginRow(RowOptions options) {
-        return beginRowAt(engine().row(), options);
+        return beginRowAt(engine().row() + 1, options);
     }
 
-    /**
-     * Starts the row with the given 0-based index (row 0 is Excel's row 1), which must be greater
-     * than the index of any row written so far, that is at least {@link #rowCount()}.
-     *
-     * @throws XlsxException {@link XlsxException.Kind#ROW_OUT_OF_RANGE} unless the index is within
-     *     0..1,048,575; {@link XlsxException.Kind#ROW_ORDER} if it is not after the last row
-     */
-    public Worksheet beginRowAt(int rowIndex) {
-        engine().beginRowAt(WorkbookEngine.rowNumber(rowIndex), Double.NaN, 0, 0, false, false);
+    /** Starts the row with the given 1-based number, which must be greater than any row written so far. */
+    public Worksheet beginRowAt(int rowNumber) {
+        engine().beginRowAt(rowNumber, Double.NaN, 0, 0, false, false);
         return this;
     }
 
-    /** Starts the row with the given 0-based index, a height in points and a format for its empty cells. */
-    public Worksheet beginRowAt(int rowIndex, double height, StyleId style) {
-        engine().beginRowAt(WorkbookEngine.rowNumber(rowIndex), checkHeight(height), style.index(), 0, false, false);
+    /** Starts the row with the given 1-based number, a height in points and a format for its empty cells. */
+    public Worksheet beginRowAt(int rowNumber, double height, StyleId style) {
+        engine().beginRowAt(rowNumber, checkHeight(height), style.index(), 0, false, false);
         return this;
     }
 
-    /** Like {@link #beginRow(RowOptions)} for the row with the given 0-based index. */
-    public Worksheet beginRowAt(int rowIndex, RowOptions options) {
+    /** Like {@link #beginRow(RowOptions)} for the row with the given 1-based number. */
+    public Worksheet beginRowAt(int rowNumber, RowOptions options) {
         Objects.requireNonNull(options, "options");
-        engine().beginRowAt(WorkbookEngine.rowNumber(rowIndex), options.height(), options.style().index(), options.outlineLevel(), options.hidden(),
+        engine().beginRowAt(rowNumber, options.height(), options.style().index(), options.outlineLevel(), options.hidden(),
                 options.collapsed());
         return this;
     }
@@ -197,34 +180,18 @@ public final class Worksheet {
         return this;
     }
 
-    /**
-     * Merges a range of cells; row and column indexes are 0-based and inclusive, so
-     * {@code mergeCells(0, 0, 0, 2)} merges A1:C1. The range cannot overlap a table.
-     *
-     * @throws XlsxException {@link XlsxException.Kind#INVALID_ARGUMENT} if an index is outside the
-     *     worksheet (rows 0..1,048,575, columns 0..16,383), a last index is before the first or the
-     *     range is a single cell; {@link XlsxException.Kind#OVERLAPPING_RANGE} if it overlaps a table
-     */
+    /** Merges a range of cells; row and column numbers are 1-based and inclusive. The range cannot overlap a table. */
     public Worksheet mergeCells(int firstRow, int firstColumn, int lastRow, int lastColumn) {
-        WorkbookEngine target = engine();
-        WorkbookEngine.checkRange(firstRow, firstColumn, lastRow, lastColumn);
-        target.merge(firstRow + 1, firstColumn + 1, lastRow + 1, lastColumn + 1);
+        engine().merge(firstRow, firstColumn, lastRow, lastColumn);
         return this;
     }
 
     /**
-     * Adds filter drop-downs to a range whose first row is the header; indexes are 0-based and
-     * inclusive, so {@code autoFilter(0, 0, 9, 3)} covers A1:D10. The range cannot overlap a table,
-     * which has its own filter.
-     *
-     * @throws XlsxException {@link XlsxException.Kind#INVALID_ARGUMENT} if an index is outside the
-     *     worksheet or a last index is before the first; {@link XlsxException.Kind#OVERLAPPING_RANGE}
-     *     if it overlaps a table
+     * Adds filter drop-downs to a range whose first row is the header; numbers are 1-based and
+     * inclusive. The range cannot overlap a table, which has its own filter.
      */
     public Worksheet autoFilter(int firstRow, int firstColumn, int lastRow, int lastColumn) {
-        WorkbookEngine target = engine();
-        WorkbookEngine.checkRange(firstRow, firstColumn, lastRow, lastColumn);
-        target.autoFilter(firstRow + 1, firstColumn + 1, lastRow + 1, lastColumn + 1);
+        engine().autoFilter(firstRow, firstColumn, lastRow, lastColumn);
         return this;
     }
 

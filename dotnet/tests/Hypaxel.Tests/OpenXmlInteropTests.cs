@@ -38,12 +38,12 @@ public class OpenXmlInteropTests
 
         Assert.Equal(
             [
-                (0, XlsxReaderTests.J("Name", "Amount")),
-                (1, XlsxReaderTests.J("Widget", "12.5")),
-                (2, XlsxReaderTests.J("", "", "", "TRUE")),
-                (3, XlsxReaderTests.J("2024-05-01T08:30:00")),
-                (4, XlsxReaderTests.J("2")),
-                (5, XlsxReaderTests.J("", "", "Widget")),
+                (1, XlsxReaderTests.J("Name", "Amount")),
+                (2, XlsxReaderTests.J("Widget", "12.5")),
+                (3, XlsxReaderTests.J("", "", "", "TRUE")),
+                (4, XlsxReaderTests.J("2024-05-01T08:30:00")),
+                (5, XlsxReaderTests.J("2")),
+                (6, XlsxReaderTests.J("", "", "Widget")),
             ],
             XlsxReaderTests.Dump(stream.ToArray(), "Report"));
 

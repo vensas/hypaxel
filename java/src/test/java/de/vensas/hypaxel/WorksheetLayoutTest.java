@@ -50,14 +50,14 @@ class WorksheetLayoutTest {
             StyleId bold = writer.addStyle(Style.builder().bold().build());
             SheetOptions options = SheetOptions.builder()
                     .columnWidths(20, 12.5)
-                    .column(3, Column.ofWidth(30).withStyle(bold))
-                    .column(4, Column.DEFAULT.withHidden(true))
-                    .column(0, Column.ofWidth(8))
+                    .column(4, Column.ofWidth(30).withStyle(bold))
+                    .column(5, Column.DEFAULT.withHidden(true))
+                    .column(1, Column.ofWidth(8))
                     .columnWidths(22)
                     .build();
             assertEquals(4, options.columns().size());
-            assertTrue(options.columns().get(3).hasWidth());
-            assertFalse(options.columns().get(4).hasWidth());
+            assertTrue(options.columns().get(4).hasWidth());
+            assertFalse(options.columns().get(5).hasWidth());
             writer.addWorksheet("S", options).write("x").endRow();
         })) {
             XSSFSheet sheet = workbook.getSheetAt(0);
@@ -81,10 +81,10 @@ class WorksheetLayoutTest {
             sheet.beginRow().endRow();
             sheet.endRow();
             sheet.skipRows(2).write("row 8").skipCells(2).write("D8");
-            assertEquals(8, sheet.rowCount());
-            assertEquals(4, sheet.columnCount());
-            sheet.beginRowAt(19).write("row 20").endRow();
-            sheet.beginRowAt(24, 12, fill).write("row 25");
+            assertEquals(8, sheet.rowNumber());
+            assertEquals(4, sheet.columnNumber());
+            sheet.beginRowAt(20).write("row 20").endRow();
+            sheet.beginRowAt(25, 12, fill).write("row 25");
             sheet.skipRows(0).skipCells(1).write("B26").endRow();
         })) {
             XSSFSheet sheet = workbook.getSheetAt(0);
@@ -137,8 +137,8 @@ class WorksheetLayoutTest {
             sheet.addRow("Title");
             sheet.addRow("a", "b", "c");
             sheet.addRow(1, 2, 3);
-            sheet.mergeCells(0, 0, 0, 2).mergeCells(4, 1, 8, 1).autoFilter(1, 0, 2, 2);
-            writer.addWorksheet("Other").autoFilter(0, 0, 0, 26);
+            sheet.mergeCells(1, 1, 1, 3).mergeCells(5, 2, 9, 2).autoFilter(2, 1, 3, 3);
+            writer.addWorksheet("Other").autoFilter(1, 1, 1, 27);
         });
         try (XSSFWorkbook workbook = Xlsx.read(xlsx)) {
             XSSFSheet sheet = workbook.getSheetAt(0);

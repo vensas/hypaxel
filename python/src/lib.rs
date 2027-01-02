@@ -559,11 +559,10 @@ fn style_of(style: Option<&Bound<'_, Style>>) -> StyleId {
 
 #[pymethods]
 impl Worksheet {
-    /// The number of rows started so far, skipped rows included: the index of the last written row
-    /// plus one, and the index the next row gets (0 before the first row).
+    /// 1-based number of the last written row (0 before the first row).
     #[getter]
-    fn row_count(&self, py: Python<'_>) -> PyResult<u32> {
-        self.with_sheet(py, |s| Ok(s.row_count()))
+    fn row(&self, py: Python<'_>) -> PyResult<u32> {
+        self.with_sheet(py, |s| Ok(s.row()))
     }
 
     /// Writes one row. ``values`` is any iterable; ``style`` applies to every cell without its own.
@@ -725,17 +724,17 @@ impl Worksheet {
         })
     }
 
-    /// Merges a range (0-based, inclusive: ``merge_cells(0, 0, 0, 3)`` merges A1:D1).
+    /// Merges a range (1-based, inclusive).
     fn merge_cells(&self, py: Python<'_>, first_row: u32, first_col: u32, last_row: u32, last_col: u32) -> PyResult<()> {
         self.with_sheet(py, |s| s.merge_cells(first_row, first_col, last_row, last_col).map(drop).map_err(to_py))
     }
 
-    /// Adds filter drop-downs to a range whose first row is the header (0-based, inclusive).
+    /// Adds filter drop-downs to a range whose first row is the header (1-based, inclusive).
     fn autofilter(&self, py: Python<'_>, first_row: u32, first_col: u32, last_row: u32, last_col: u32) -> PyResult<()> {
         self.with_sheet(py, |s| s.autofilter(first_row, first_col, last_row, last_col).map(drop).map_err(to_py))
     }
 
-    /// Turns a range (0-based, inclusive: ``add_table(0, 0, 9, 2, ...)`` is A1:C10) into an Excel table. With a header row, ``columns`` must
+    /// Turns a range (1-based, inclusive) into an Excel table. With a header row, ``columns`` must
     /// list the header texts exactly as written in the range's first row. ``totals_row`` exists so
     /// that a table from :meth:`Reader.tables` can be passed back; totals rows cannot be written.
     #[pyo3(signature = (first_row, first_col, last_row, last_col, *, columns=None, name=None, style=Some("TableStyleMedium2"),
@@ -802,11 +801,11 @@ fn write_iterable(s: &mut Sheet<'_, Sink>, values: &Bound<'_, PyAny>, style: Sty
     Ok(())
 }
 
-/// Returns the column letters for a 0-based column index (0 → "A", 26 → "AA").
+/// Returns the column letters for a 1-based column index (1 → "A", 27 → "AA").
 #[pyfunction]
 fn column_name(column: u32) -> PyResult<String> {
-    if column >= hypaxel::MAX_COLUMNS {
-        return Err(PyValueError::new_err("column index must be within 0..16384"));
+    if !(1..=hypaxel::MAX_COLUMNS).contains(&column) {
+        return Err(PyValueError::new_err("column must be within 1..=16384"));
     }
     Ok(hypaxel::column_name(column))
 }

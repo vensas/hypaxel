@@ -99,8 +99,8 @@ class LayoutFeaturesTest {
             assertEquals(XlsxException.Kind.INVALID_ARGUMENT, e.kind());
             assertTrue(e.getMessage().contains("SheetOptions.Builder.rowOutlineLevels"), e.getMessage());
             Worksheet plain = writer.addWorksheet("T");
-            assertKind(XlsxException.Kind.INVALID_ARGUMENT, () -> plain.beginRowAt(2, level(1)));
-            plain.beginRowAt(2, RowOptions.DEFAULT).write("x");
+            assertKind(XlsxException.Kind.INVALID_ARGUMENT, () -> plain.beginRowAt(3, level(1)));
+            plain.beginRowAt(3, RowOptions.DEFAULT).write("x");
         });
         assertKind(XlsxException.Kind.INVALID_ARGUMENT, () -> RowOptions.builder().outlineLevel(8));
         assertKind(XlsxException.Kind.INVALID_ARGUMENT, () -> RowOptions.builder().outlineLevel(-1));
@@ -183,14 +183,14 @@ class LayoutFeaturesTest {
             for (int i = 0; i < 5; i++) {
                 sheet.addRow("Widget", i, 2.5);
             }
-            int last = sheet.rowCount();
-            sheet.addTable(ExcelTable.builder(0, 0, last - 1, 2).name("Orders").columns("Product", "Units", "Line\nbreak").build());
-            sheet.addTable(ExcelTable.builder(9, 0, 11, 1).headerRow(false).style(TableStyle.NONE).build());
+            int last = sheet.rowNumber();
+            sheet.addTable(ExcelTable.builder(1, 1, last, 3).name("Orders").columns("Product", "Units", "Line\nbreak").build());
+            sheet.addTable(ExcelTable.builder(10, 1, 12, 2).headerRow(false).style(TableStyle.NONE).build());
 
             Worksheet second = writer.addWorksheet("Second");
             second.addRow("A & B");
             second.addRow(1);
-            second.addTable(ExcelTable.builder(0, 0, 1, 0).columns(List.of("A & B")).style(TableStyle.light(1)).columnStripes(true).build());
+            second.addTable(ExcelTable.builder(1, 1, 2, 1).columns(List.of("A & B")).style(TableStyle.light(1)).columnStripes(true).build());
             writer.addWorksheet("Third").addRow("no tables");
         });
 
@@ -245,48 +245,48 @@ class LayoutFeaturesTest {
         Xlsx.write(writer -> {
             Worksheet sheet = writer.addWorksheet("S");
             XlsxException.Kind invalid = XlsxException.Kind.INVALID_ARGUMENT;
-            assertKind(invalid, () -> sheet.addTable(ExcelTable.builder(0, 0, 2, 1).build()));
-            assertKind(invalid, () -> sheet.addTable(ExcelTable.builder(0, 0, 0, 0).columns("a").build()));
-            assertKind(invalid, () -> sheet.addTable(ExcelTable.builder(0, 0, 2, 1).columns("a").build()));
-            assertKind(invalid, () -> sheet.addTable(ExcelTable.builder(0, 0, 2, 1).columns("a", "A").build()));
-            assertKind(invalid, () -> sheet.addTable(ExcelTable.builder(0, 0, 2, 1).columns("a", "").build()));
-            assertKind(invalid, () -> sheet.addTable(ExcelTable.builder(0, 0, 2, 0).columns("x".repeat(256)).build()));
-            assertKind(invalid, () -> sheet.addTable(ExcelTable.builder(-1, 0, 2, 0).columns("a").build()));
-            assertKind(invalid, () -> sheet.addTable(ExcelTable.builder(2, 0, 0, 0).columns("a").build()));
-            assertKind(XlsxException.Kind.INVALID_TABLE_NAME, () -> sheet.addTable(ExcelTable.builder(0, 0, 2, 0).columns("a").name("A1").build()));
+            assertKind(invalid, () -> sheet.addTable(ExcelTable.builder(1, 1, 3, 2).build()));
+            assertKind(invalid, () -> sheet.addTable(ExcelTable.builder(1, 1, 1, 1).columns("a").build()));
+            assertKind(invalid, () -> sheet.addTable(ExcelTable.builder(1, 1, 3, 2).columns("a").build()));
+            assertKind(invalid, () -> sheet.addTable(ExcelTable.builder(1, 1, 3, 2).columns("a", "A").build()));
+            assertKind(invalid, () -> sheet.addTable(ExcelTable.builder(1, 1, 3, 2).columns("a", "").build()));
+            assertKind(invalid, () -> sheet.addTable(ExcelTable.builder(1, 1, 3, 1).columns("x".repeat(256)).build()));
+            assertKind(invalid, () -> sheet.addTable(ExcelTable.builder(0, 1, 3, 1).columns("a").build()));
+            assertKind(invalid, () -> sheet.addTable(ExcelTable.builder(3, 1, 1, 1).columns("a").build()));
+            assertKind(XlsxException.Kind.INVALID_TABLE_NAME, () -> sheet.addTable(ExcelTable.builder(1, 1, 3, 1).columns("a").name("A1").build()));
             assertKind(XlsxException.Kind.INVALID_TABLE_NAME,
-                    () -> sheet.addTable(ExcelTable.builder(0, 0, 2, 0).columns("a").name("my table").build()));
+                    () -> sheet.addTable(ExcelTable.builder(1, 1, 3, 1).columns("a").name("my table").build()));
             assertKind(invalid, () -> TableStyle.medium(29));
             assertKind(invalid, () -> TableStyle.light(0));
             assertKind(invalid, () -> TableStyle.dark(12));
 
-            sheet.addTable(ExcelTable.builder(0, 0, 2, 0).columns("a").name("Data").build());
+            sheet.addTable(ExcelTable.builder(1, 1, 3, 1).columns("a").name("Data").build());
             XlsxException.Kind overlap = XlsxException.Kind.OVERLAPPING_RANGE;
-            assertKind(overlap, () -> sheet.addTable(ExcelTable.builder(2, 0, 4, 0).columns("b").build()));
+            assertKind(overlap, () -> sheet.addTable(ExcelTable.builder(3, 1, 5, 1).columns("b").build()));
             assertKind(XlsxException.Kind.DUPLICATE_TABLE_NAME,
-                    () -> sheet.addTable(ExcelTable.builder(9, 0, 11, 0).columns("b").name("DATA").build()));
-            assertKind(overlap, () -> sheet.mergeCells(1, 0, 1, 2));
-            assertKind(overlap, () -> sheet.autoFilter(0, 0, 8, 0));
+                    () -> sheet.addTable(ExcelTable.builder(10, 1, 12, 1).columns("b").name("DATA").build()));
+            assertKind(overlap, () -> sheet.mergeCells(2, 1, 2, 3));
+            assertKind(overlap, () -> sheet.autoFilter(1, 1, 9, 1));
 
-            sheet.mergeCells(19, 0, 19, 1);
-            assertKind(overlap, () -> sheet.addTable(ExcelTable.builder(18, 0, 20, 0).columns("c").build()));
-            sheet.autoFilter(29, 0, 39, 1);
-            assertKind(overlap, () -> sheet.addTable(ExcelTable.builder(34, 1, 35, 1).columns("d").build()));
+            sheet.mergeCells(20, 1, 20, 2);
+            assertKind(overlap, () -> sheet.addTable(ExcelTable.builder(19, 1, 21, 1).columns("c").build()));
+            sheet.autoFilter(30, 1, 40, 2);
+            assertKind(overlap, () -> sheet.addTable(ExcelTable.builder(35, 2, 36, 2).columns("d").build()));
 
             Worksheet other = writer.addWorksheet("T");
             assertKind(XlsxException.Kind.DUPLICATE_TABLE_NAME,
-                    () -> other.addTable(ExcelTable.builder(0, 0, 2, 0).columns("a").name("data").build()));
-            other.addTable(ExcelTable.builder(0, 0, 2, 0).columns("a").build());
-            assertKind(XlsxException.Kind.INVALID_STATE, () -> sheet.addTable(ExcelTable.builder(49, 0, 51, 0).columns("a").build()));
+                    () -> other.addTable(ExcelTable.builder(1, 1, 3, 1).columns("a").name("data").build()));
+            other.addTable(ExcelTable.builder(1, 1, 3, 1).columns("a").build());
+            assertKind(XlsxException.Kind.INVALID_STATE, () -> sheet.addTable(ExcelTable.builder(50, 1, 52, 1).columns("a").build()));
         });
     }
 
     @Test
     void exposesTableSettings() {
-        ExcelTable table = ExcelTable.builder(1, 2, 3, 4).name("T").columns("a", "b", "c").style(TableStyle.dark(11))
+        ExcelTable table = ExcelTable.builder(2, 3, 4, 5).name("T").columns("a", "b", "c").style(TableStyle.dark(11))
                 .headerRow(true).autoFilter(false).rowStripes(false).columnStripes(true)
                 .highlightFirstColumn(true).highlightLastColumn(true).build();
-        assertEquals(List.of(1, 2, 3, 4), List.of(table.firstRow(), table.firstColumn(), table.lastRow(), table.lastColumn()));
+        assertEquals(List.of(2, 3, 4, 5), List.of(table.firstRow(), table.firstColumn(), table.lastRow(), table.lastColumn()));
         assertEquals("T", table.name());
         assertEquals(List.of("a", "b", "c"), table.columns());
         assertEquals(TableStyle.dark(11), table.style());
@@ -320,9 +320,9 @@ class LayoutFeaturesTest {
 
         byte[] xlsx = Xlsx.write(writer -> {
             Worksheet sheet = writer.addWorksheet("S");
-            sheet.addTable(ExcelTable.builder(0, 0, 1, 0).columns("a").style(custom).build());
-            sheet.addTable(ExcelTable.builder(0, 2, 1, 2).columns("b").style(TableStyle.custom("TableStyleMedium9")).build());
-            sheet.addTable(ExcelTable.builder(0, 4, 1, 4).columns("c").style(TableStyle.custom("x".repeat(255))).build());
+            sheet.addTable(ExcelTable.builder(1, 1, 2, 1).columns("a").style(custom).build());
+            sheet.addTable(ExcelTable.builder(1, 3, 2, 3).columns("b").style(TableStyle.custom("TableStyleMedium9")).build());
+            sheet.addTable(ExcelTable.builder(1, 5, 2, 5).columns("c").style(TableStyle.custom("x".repeat(255))).build());
         });
         assertTrue(Xlsx.part(xlsx, "xl/tables/table1.xml").contains(
                 "<tableStyleInfo name=\"Corporate &amp; &quot;Blue&quot; &lt;1&gt; _x0041_ \u00e9\ud83d\ude00\""));
@@ -344,11 +344,11 @@ class LayoutFeaturesTest {
             Worksheet sheet = writer.addWorksheet("S");
             for (String name : List.of("", "x".repeat(256), "a\tb", "a\nb", "a\rb", "a\u0001b", "a\ufffeb", "a\ud800b", "a\udc00")) {
                 XlsxException e = assertThrows(XlsxException.class,
-                        () -> sheet.addTable(ExcelTable.builder(0, 0, 1, 0).columns("a").style(TableStyle.custom(name)).build()));
+                        () -> sheet.addTable(ExcelTable.builder(1, 1, 2, 1).columns("a").style(TableStyle.custom(name)).build()));
                 assertEquals(XlsxException.Kind.INVALID_ARGUMENT, e.kind());
                 assertTrue(e.getMessage().contains("invalid table style name"), e.getMessage());
             }
-            sheet.addTable(ExcelTable.builder(0, 0, 1, 0).columns("a").style(TableStyle.custom("Fine")).build());
+            sheet.addTable(ExcelTable.builder(1, 1, 2, 1).columns("a").style(TableStyle.custom("Fine")).build());
         });
     }
 
@@ -362,8 +362,8 @@ class LayoutFeaturesTest {
             StyleId money = writer.addStyle(Style.builder().numberFormat(NumberFormats.THOUSANDS2).build());
             SheetOptions options = SheetOptions.builder()
                     .autoFitColumns()
-                    .column(1, Column.ofWidth(30))
-                    .column(5, Column.DEFAULT.withHidden(true))
+                    .column(2, Column.ofWidth(30))
+                    .column(6, Column.DEFAULT.withHidden(true))
                     .build();
             Worksheet sheet = writer.addWorksheet("Fit", options);
             sheet.write("Name", header).write("fixed").write(1_234_567.0, money).write(true).write("x", big).endRow();
@@ -523,7 +523,7 @@ class LayoutFeaturesTest {
             sheet.addRow("Region", "Revenue");
             sheet.addRow("North", 10);
             sheet.beginRow(level(1)).write("  Store").write(4).endRow();
-            sheet.addTable(ExcelTable.builder(0, 0, 2, 1).columns("Region", "Revenue").build());
+            sheet.addTable(ExcelTable.builder(1, 1, 3, 2).columns("Region", "Revenue").build());
         });
         String xml = Xlsx.part(xlsx, "xl/worksheets/sheet1.xml");
         List<Integer> positions = new ArrayList<>();
@@ -551,8 +551,8 @@ class LayoutFeaturesTest {
 
     @Test
     void describesTablesOutsideTheWorksheetWithoutThrowing() {
-        assertTrue(ExcelTable.builder(-1, 0, 1, 1).build().toString().startsWith("(unnamed) R-1C0:R1C1 "));
-        assertTrue(ExcelTable.builder(0, 0, 1_048_576, 16_384).name("T").build().toString().startsWith("T R0C0:R1048576C16384 "));
-        assertTrue(ExcelTable.builder(0, 0, 2, 1).name("T").build().toString().startsWith("T A1:B3 "));
+        assertTrue(ExcelTable.builder(0, 1, 2, 2).build().toString().startsWith("(unnamed) R0C1:R2C2 "));
+        assertTrue(ExcelTable.builder(1, 1, 1_048_577, 16_385).name("T").build().toString().startsWith("T R1C1:R1048577C16385 "));
+        assertTrue(ExcelTable.builder(1, 1, 3, 2).name("T").build().toString().startsWith("T A1:B3 "));
     }
 }

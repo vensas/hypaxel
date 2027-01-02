@@ -17,7 +17,7 @@ final readonly class SheetOptions
      * @param int                          $freezeRows          rows pinned at the top (1 pins a header row)
      * @param int                          $freezeColumns       columns pinned at the left
      * @param list<float|int|null>         $columnWidths        widths in characters from column A; `null` keeps the default
-     * @param array<int<0, 16383>, Column> $columns             column definitions keyed by 0-based column index (0 is column A)
+     * @param array<int<1, 16384>, Column> $columns             column definitions keyed by 1-based column number
      * @param int                          $rowOutlineLevels    deepest row outline level (0..7) that {@see Worksheet::beginRow()} will use;
      *                                                          Excel sizes the outline bar from it, so it is declared up front
      * @param bool                         $outlineSummaryAbove put the expand/collapse button of a row group on the summary row above it

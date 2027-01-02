@@ -148,7 +148,7 @@ class ObjectMappingTest {
         byte[] xlsx = Xlsx.write(writer -> {
             Worksheet sheet = writer.writeWorksheet("Orders", Order.class, ORDERS);
             assertEquals("Orders", sheet.name());
-            assertEquals(3, sheet.rowCount());
+            assertEquals(3, sheet.rowNumber());
         });
         try (XSSFWorkbook workbook = Xlsx.read(xlsx)) {
             XSSFSheet sheet = workbook.getSheet("Orders");

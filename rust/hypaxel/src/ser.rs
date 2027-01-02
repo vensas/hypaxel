@@ -141,8 +141,7 @@ impl RecordContext {
 
     pub fn end(&self, cells: &mut CellWriter) -> Result<()> {
         if self.autofilter && self.columns > 0 {
-            // `first_row` is 1-based, as the engine counts internally; the range is 0-based.
-            cells.autofilter(self.first_row - 1, 0, cells.row_count().max(self.first_row) - 1, self.columns - 1)?;
+            cells.autofilter(self.first_row, 1, cells.row().max(self.first_row), self.columns)?;
         }
         Ok(())
     }

@@ -13,17 +13,14 @@ namespace Vensas\Hypaxel;
  *
  *     $sheet->writeRow(['Product', 'Units']);
  *     $sheet->writeRows([['Widget', 3], ['Gadget', 5]]);
- *     $sheet->addTable(new Table(0, 0, $sheet->rowCount() - 1, 1, name: 'Orders', columns: ['Product', 'Units'])); // A1:B3
+ *     $sheet->addTable(new Table(1, 1, $sheet->row(), 2, name: 'Orders', columns: ['Product', 'Units']));
  */
 final readonly class Table
 {
     public TableStyle $style;
 
     /**
-     * @param int          $firstRow             0-based row index (0 is Excel row 1); all four corners are 0-based and inclusive
-     * @param int          $firstColumn          0-based column index (0 is column A)
-     * @param int          $lastRow              0-based row index, at most 1048575
-     * @param int          $lastColumn           0-based column index, at most 16383
+     * @param int          $firstRow             1-based and inclusive, like the other range corners
      * @param string|null  $name                 workbook-unique name used in structured references; `null` gives `Table1`, `Table2`, ...
      * @param list<string> $columns              column names; required with a header row, otherwise `Column1`, `Column2`, ... by default
      * @param bool         $headerRow            the first row of the range holds the column names

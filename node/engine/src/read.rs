@@ -6,12 +6,11 @@
 //! it one row follows another:
 //!
 //! - `LAYOUT` `u8` flags (bit 0: summary rows above their groups), `u8` row outline levels, `u32`
-//!   count, then per column width `u32` first column, `u32` last column (0-based), `f64` width (NaN if
+//!   count, then per column width `u32` first column, `u32` last column, `f64` width (NaN if
 //!   none), `u8` flags (bit 0 hidden, bit 1 visible)
 //! - `ROW_PROPS`, only before a row that is grouped, hidden, collapsed or has a height: `u8` flags
 //!   (bits 0–2 outline level, bit 3 hidden, bit 4 collapsed, bit 5 a height follows), `f64` height
-//! - `ROW` `u32` row index plus one (so 0 never names a row), `u32` width (the number of columns up
-//!   to the last cell with a value),
+//! - `ROW` `u32` row number, `u32` width (the 1-based column of the last cell with a value),
 //!   followed by cells until `width` columns are covered:
 //! - `SKIP` `u32` count of empty columns
 //! - `NUMBER` `f64`
@@ -510,7 +509,7 @@ impl RowStream {
             };
             put_row_props(out, &row);
             out.push(TAG_ROW);
-            put_u32(out, row.index() + 1);
+            put_u32(out, row.number());
             put_u32(out, row.width());
             self.row_shared.clear();
             self.row_columns.clear();
@@ -767,8 +766,8 @@ mod tests {
         sheet.add_row(("Name",)).unwrap();
         sheet.begin_row_with(&RowOptions::new().outline_level(2).hidden().collapsed().height(20.5)).unwrap().write(1).end_row().unwrap();
         sheet.begin_row_with(&RowOptions::new().outline_level(1)).unwrap().write(2).end_row().unwrap();
-        sheet.add_table(&Table::new(0, 0, 2, 0).name("People").columns(["Name"]).style(TableStyle::Light(4))).unwrap();
-        sheet.add_table(&Table::new(4, 0, 5, 0).header_row(false).style(TableStyle::None)).unwrap();
+        sheet.add_table(&Table::new(1, 1, 3, 1).name("People").columns(["Name"]).style(TableStyle::Light(4))).unwrap();
+        sheet.add_table(&Table::new(5, 1, 6, 1).header_row(false).style(TableStyle::None)).unwrap();
         let bytes = writer.finish().unwrap();
 
         let book = Workbook::open_bytes(bytes.clone(), &ReadConfig::default()).unwrap();
@@ -778,10 +777,10 @@ mod tests {
             tables[0],
             TableEntry {
                 name: "People".into(),
-                first_row: 0,
-                first_column: 0,
-                last_row: 2,
-                last_column: 0,
+                first_row: 1,
+                first_column: 1,
+                last_row: 3,
+                last_column: 1,
                 columns: vec!["Name".into()],
                 style: "TableStyleLight4".into(),
                 header_row: true,
@@ -799,7 +798,7 @@ mod tests {
         let out = batch(bytes);
         let mut c = Cursor { data: &out, pos: 0 };
         assert_eq!((c.u8(), c.u8(), c.u8(), c.u32()), (TAG_LAYOUT, 1, 2, 1));
-        assert_eq!((c.u32(), c.u32(), c.f64(), c.u8()), (0, 0, 12.5, COLUMN_VISIBLE));
+        assert_eq!((c.u32(), c.u32(), c.f64(), c.u8()), (1, 1, 12.5, COLUMN_VISIBLE));
         assert_eq!((c.u8(), c.u32(), c.u32()), (TAG_ROW, 1, 1));
         assert_eq!((c.u8(), c.str()), (TAG_STRING, "Name".to_string()));
         assert_eq!((c.u8(), c.u8(), c.f64()), (TAG_ROW_PROPS, 2 | PROP_HIDDEN | PROP_COLLAPSED | PROP_HEIGHT, 20.5));
@@ -814,12 +813,12 @@ mod tests {
         let mut writer = XlsxWriter::new(Vec::new());
         let mut sheet = writer.add_worksheet("Data").unwrap();
         sheet.add_row((1,)).unwrap();
-        sheet.merge_cells(3, 1, 4, 2).unwrap();
-        sheet.merge_cells(0, 0, 0, 3).unwrap();
+        sheet.merge_cells(4, 2, 5, 3).unwrap();
+        sheet.merge_cells(1, 1, 1, 4).unwrap();
         let bytes = writer.finish().unwrap();
 
         let book = Workbook::open_bytes(bytes.clone(), &ReadConfig::default()).unwrap();
-        assert_eq!(book.merged_ranges(0).unwrap(), vec![0, 0, 0, 3, 3, 1, 4, 2]);
+        assert_eq!(book.merged_ranges(0).unwrap(), vec![1, 1, 1, 4, 4, 2, 5, 3]);
         assert!(matches!(book.merged_ranges(1), Err(Error::Invalid(_))));
 
         let config = ReadConfig { max_merged_ranges: Some(1.0), ..Default::default() };

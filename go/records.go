@@ -421,7 +421,7 @@ func (t *rowSink) write(v reflect.Value) error {
 func (t *rowSink) finish() error {
 	s := t.sheet
 	if t.plan != nil && s.usable() {
-		return s.AutoFilter(0, 0, max(s.RowCount()-1, 0), len(t.plan.fields)-1)
+		return s.AutoFilter(1, 1, max(s.Row(), 1), len(t.plan.fields))
 	}
 	return s.w.err
 }

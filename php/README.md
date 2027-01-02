@@ -212,11 +212,11 @@ Worksheets are written one at a time: adding a worksheet completes the previous 
 | `writeRows(iterable $rows, ?StyleId $style): int` | Many rows from any iterable; returns the count |
 | `writeRecords(iterable $records, array $columns): int` | One row per array or object, taking `$columns` in order |
 | `write($value, ?StyleId $style)`, `endRow()` | Cell-by-cell writing (chainable) |
-| `beginRow(height:, style:, outlineLevel:, hidden:, collapsed:)`, `beginRowAt($row, ...)` | Start a row with a height, row format or outline level, or further down (`$row` is a 0-based index, at least `rowCount()`) |
+| `beginRow(height:, style:, outlineLevel:, hidden:, collapsed:)`, `beginRowAt($row, ...)` | Start a row with a height, row format or outline level, or further down |
 | `skipCells($n)`, `skipRows($n)` | Leave cells or rows empty |
-| `mergeCells($r1, $c1, $r2, $c2)`, `autoFilter($r1, $c1, $r2, $c2)` | Ranges, 0-based and inclusive: `mergeCells(0, 0, 0, 2)` merges A1:C1 |
+| `mergeCells($r1, $c1, $r2, $c2)`, `autoFilter($r1, $c1, $r2, $c2)` | Ranges, 1-based and inclusive |
 | `addTable(Table $table)` | An Excel table over a range, see [Excel tables](#excel-tables) |
-| `rowCount()`, `columnCount()` | Rows started so far / cells in the open row so far, which are also the 0-based index of the next row / cell |
+| `row()`, `column()` | Current position |
 
 **Cell values**
 
@@ -265,7 +265,7 @@ new SheetOptions(
     freezeRows: 1,                 // rows pinned at the top
     freezeColumns: 0,              // columns pinned at the left
     columnWidths: [20, null, 14],  // from column A; null keeps the default
-    columns: [4 => new Column(width: 30, style: $money, hidden: true)],  // by 0-based column index: 4 is column E
+    columns: [5 => new Column(width: 30, style: $money, hidden: true)],  // by 1-based column number
     showGridLines: true,
     hidden: false,
     tabColor: '#305496',
@@ -301,12 +301,8 @@ use Vensas\Hypaxel\{Table, TableStyle};
 
 $sheet->writeRow(['Product', 'Units']);
 $sheet->writeRows([['Widget', 3], ['Gadget', 5]]);
-$sheet->addTable(new Table(0, 0, $sheet->rowCount() - 1, 1, name: 'Orders', columns: ['Product', 'Units'], style: TableStyle::medium(9)));  // A1:B3
+$sheet->addTable(new Table(1, 1, $sheet->row(), 2, name: 'Orders', columns: ['Product', 'Units'], style: TableStyle::medium(9)));
 ```
-
-The first four arguments are the range's first row, first column, last row and last column:
-0-based and inclusive, like every row and column position in the API (row 0 is Excel row 1, column 0
-is column A). A1 references in formulas and file contents are unchanged.
 
 A table gives a range a name for structured references (`=SUM(Orders[Units])`), filter buttons
 and banded formatting. With a header row (the default), `columns` must repeat the header texts

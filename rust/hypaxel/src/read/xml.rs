@@ -985,7 +985,7 @@ mod tests {
         let plain = xml.replace("x:", "").replace("xmlns:x", "xmlns");
         for doc in [&xml, &plain] {
             for chunk in 1..=96 {
-                assert_eq!(merged_ranges(doc, chunk), Ok(vec![(1, 1, 2, 2)]), "chunk {chunk}");
+                assert_eq!(merged_ranges(doc, chunk), Ok(vec![(2, 2, 3, 3)]), "chunk {chunk}");
             }
         }
 

@@ -49,7 +49,7 @@ internal static class TableReader
                     throw xml.Malformed("The table has no valid cell range.");
                 }
 
-                table = new ExcelTable(r1 - 1, c1 - 1, r2 - 1, c2 - 1)   // the file is 1-based, ExcelTable 0-based
+                table = new ExcelTable(r1, c1, r2, c2)
                 {
                     // Excel escapes table names like other text: `T_x0041_` is stored as `T_x005f_x0041_`.
                     Name = Text(buffer, attributes, "displayName"u8) ?? Text(buffer, attributes, "name"u8),
@@ -172,7 +172,6 @@ internal static class TableReader
             && firstRow <= lastRow && firstColumn <= lastColumn;
     }
 
-    /// <summary>Parses a cell reference such as <c>$B$7</c> into a 1-based row and column number.</summary>
     internal static bool TryParseCell(ReadOnlySpan<byte> raw, out int row, out int column)
     {
         row = column = 0;

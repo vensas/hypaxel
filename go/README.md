@@ -199,12 +199,11 @@ Worksheets are written one at a time: adding a worksheet completes the previous 
 | `WriteRow(values...)`, `WriteRowStyled(style, values...)` | One row from values |
 | `WriteStrings(values, style?)` | One row of text, such as a header |
 | `WriteStruct(v)`, `WriteStructHeader(v, style?)` | One row from a struct, and its header row |
-| `BeginRow(RowOptions{Height, Style, OutlineLevel, Hidden, Collapsed})` | Start the next row with a height, a row style, a grouping level or a hidden state |
-| `BeginRowAt(index, RowOptions{...})` | The same for the row at a 0-based index further down (Excel's row 1 is 0) |
+| `BeginRow(RowOptions{Index, Height, Style, OutlineLevel, Hidden, Collapsed})` | Start a row with a height, a row style, a grouping level or a row number further down |
 | `SkipCells(n)`, `SkipRows(n)` | Leave cells or rows empty |
-| `MergeCells(r1, c1, r2, c2)`, `AutoFilter(r1, c1, r2, c2)` | Ranges of 0-based row and column indexes, inclusive: `A1:C5` is `(0, 0, 4, 2)` |
+| `MergeCells(r1, c1, r2, c2)`, `AutoFilter(r1, c1, r2, c2)` | Ranges, 1-based and inclusive |
 | `AddTable(Table{...})` | Turn a range into an Excel table |
-| `RowCount()`, `ColumnCount()` | Rows started so far and cells in the current row so far: the 0-based index of the next row and of the next cell |
+| `Row()`, `Column()` | Current position |
 
 **Package functions**
 
@@ -214,7 +213,7 @@ Worksheets are written one at a time: adding a worksheet completes the previous 
 | `Styled(v, style)`, `Formula("...")` | A value with its own style, and a formula, for `Write` and `WriteRow` |
 | `RGB(r, g, b)`, `ParseColor("#RRGGBB")` | Colors |
 | `BorderAll(style, color)`, `Widths(w...)` | Shorthands for borders and column widths |
-| `ColumnName(i)`, `CellRef(row, column)` | 0-based indexes to A1 notation: `26` to `"AA"`, `(6, 1)` to `"B7"` |
+| `ColumnName(n)`, `CellRef(row, column)` | `27` to `"AA"`, `(7, 2)` to `"B7"` |
 
 `Write`, `WriteRow` and struct fields accept strings, all integer and float types, `bool`,
 `time.Time`, `time.Duration`, `[]byte` (as text), `Formula`, `Cell`, `nil`, pointers to these
@@ -259,16 +258,15 @@ default), `Columns` must repeat the header texts exactly:
 sheet.WriteRow("Product", "Units")
 sheet.WriteRow("Widget", 3)
 sheet.WriteRow("Gadget", 5)
-err := sheet.AddTable(hypaxel.Table{ // A1:B3
-	FirstRow: 0, FirstColumn: 0, LastRow: sheet.RowCount() - 1, LastColumn: 1,
+err := sheet.AddTable(hypaxel.Table{
+	FirstRow: 1, FirstColumn: 1, LastRow: sheet.Row(), LastColumn: 2,
 	Name:    "Orders",
 	Columns: []string{"Product", "Units"},
 	Style:   hypaxel.TableStyleMedium(9),
 })
 ```
 
-The range is given by 0-based, inclusive row and column indexes and may include rows not
-written yet. Names are unique in the workbook and follow Excel's
+The range may include rows not written yet. Names are unique in the workbook and follow Excel's
 name rules; an empty `Name` gives `Table1`, `Table2`, ... `Style` defaults to Medium 2;
 `TableStyleNone` and `TableStyleLight(n)`, `TableStyleMedium(n)`, `TableStyleDark(n)` select the
 others, and `TableStyleCustom(name)` names a style defined in the workbook (1-255 characters on
@@ -356,12 +354,11 @@ if err != nil {
 defer rows.Close()
 for rows.Next() {
 	row := rows.Row()                          // reused by the next call to Next
-	// row.Index() is the 0-based row index (Excel's row 1 is 0); rows without values are
-	// skipped (see WithEmptyRows).
+	// row.Index() is the 1-based Excel row; rows without values are skipped (see WithEmptyRows).
 	for column, v := range row.Cells() {
 		switch v.Kind() {
 		case hypaxel.ValueString:
-			fmt.Println(hypaxel.CellRef(row.Index(), column), v.Text()) // "A1", "B1", ...
+			fmt.Println(hypaxel.CellRef(row.Index(), column+1), v.Text()) // column is 0-based
 		case hypaxel.ValueNumber:
 			n, _ := v.Float()
 			fmt.Println(n)
@@ -385,13 +382,12 @@ return rows.Err()
 `rows.All()` returns an `iter.Seq2[*Row, error]` for `for row, err := range rows.All()`; the loop
 closes the rows when it ends. `Row` also has `Len` and `Cell(i)` for index loops.
 
-Every row and column position is a 0-based index, in the reader as in the writer: cell A1 is
-row 0, column 0. The column that `Cells` and `Cell` report is the index `Get` takes, as in
-Python's and Node.js's `row[i]`, and `Width()` is the number of columns up to and including the
-last cell with a value (0 for a row without values), which is the length of `AppendValues`.
-`Index`, merged ranges, tables and column widths use the same indexes as `CellRef`,
-`MergeCells`, `AddTable` and `BeginRowAt`, so `CellRef(row.Index(), column)` names the cell.
-Counts such as `FrozenRows`, `SkipRows(n)` and `SkipCells(n)` stay counts.
+Columns of a row are 0-based column indexes (A = 0), as in Python's and Node.js's `row[i]`: the
+column that `Cells` and `Cell` report is the index `Get` takes, and `Width()` is the number of
+columns up to and including the last cell with a value (0 for a row without values), which is
+the length of `AppendValues`. Row numbers (`Index`), merged ranges, tables, column widths and all
+writer APIs (`CellRef`, `MergeCells`, `AddTable`, ...) stay 1-based, as Excel shows them; pass
+`column+1` to `CellRef`.
 
 ### Reading tables, merged ranges, row properties and column widths
 
@@ -422,7 +418,7 @@ layout, err := rows.Layout()                   // available before the first row
 if err != nil {
 	return err
 }
-width, ok := layout.ColumnWidth(1)             // column B; or layout.ColumnWidths: runs of columns with one width
+width, ok := layout.ColumnWidth(1)             // or layout.ColumnWidths: runs of columns with one width
 fmt.Println(width, ok, layout.OutlineSummaryAbove, layout.RowOutlineLevels)
 for rows.Next() {
 	row := rows.Row()
@@ -443,7 +439,7 @@ return rows.Err()
   tables are returned; a table part that exists but is damaged fails with `ErrMalformed` in a
   `*ReadError` whose `Part` names it.
 - **Merged ranges** come back as `MergedRange` values (`FirstRow`, `FirstColumn`, `LastRow`,
-  `LastColumn`, 0-based: `A1:C5` is `{0, 0, 4, 2}`), the arguments `MergeCells` takes, from top to bottom, then left to right.
+  `LastColumn`, 1-based), the arguments `MergeCells` takes, from top to bottom, then left to right.
   The file stores them after the rows, so each call decompresses the worksheet once more and skips
   the cell data without parsing it; reading rows does not look at them. Go's inflate is the floor
   for any pass over a sheet, so `MergedRanges` takes about as long as reading every row but uses
@@ -460,9 +456,7 @@ return rows.Err()
   explicit and auto-fitted widths alike, each with its `Hidden` flag, and hidden column ranges
   that store no width, with `HasWidth` false; columns that are not listed have the default width.
   `ColumnWidth(column)` reports no width for such a range, and `ColumnHidden(column)` tells
-  whether a column has the hidden flag. `FirstColumn`, `LastColumn` and the `column` these lookups
-  take are 0-based column indexes (A = 0); a column outside the sheet has the default width and
-  is visible. `ColumnVisible(column)` and `ColumnWidth.Visible()` are false
+  whether a column has the hidden flag. `ColumnVisible(column)` and `ColumnWidth.Visible()` are false
   for hidden and zero-width columns, which Excel does not show.
 
 **`Reader`**
@@ -559,7 +553,7 @@ Writer options:
 
 ## Errors
 
-Functions that validate their arguments (`AddSheet`, `BeginRow`, `BeginRowAt`, `MergeCells`, `AutoFilter`,
+Functions that validate their arguments (`AddSheet`, `BeginRow`, `MergeCells`, `AutoFilter`,
 `AddTable`, `SetProperties`) return the error and leave the workbook usable. The cell methods
 return nothing, so that hot loops stay cheap: a failed cell write or a failed write to the destination is recorded,
 and every later call (`EndRow`, `WriteRow`, `Close`, ...) returns it. After such an error the

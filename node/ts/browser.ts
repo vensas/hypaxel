@@ -224,7 +224,7 @@ export async function openWorkbook(source: WorkbookSource, options: ReadOptions 
 /**
  * Yields the rows of a sheet (name or 0-based index, default the first) as arrays: element `i`
  * is the value in column `i + 1`. Missing rows are yielded as `[]` unless `skipEmpty` is set.
- * With `withProperties: true` each row is a {@link ReadRow} that keeps its index and properties.
+ * With `withProperties: true` each row is a {@link ReadRow} that keeps its number and properties.
  */
 export function iterRows(
   source: WorkbookSource,
@@ -250,8 +250,8 @@ export async function readRows(source: WorkbookSource, sheet: SheetRef = 0, opti
 }
 
 /**
- * Yields one record per row below the header row (`headerRow`, a 0-based row index, default 0), keyed by its texts.
- * Empty header cells are named `column_<i>` after their 0-based column index, repeated names get `_2`, `_3`, …; rows without values
+ * Yields one record per row below the header row (`headerRow`, default 1), keyed by its texts.
+ * Empty header cells are named `column_<n>`, repeated names get `_2`, `_3`, …; rows without values
  * are skipped and missing cells are `null`.
  */
 export async function* iterRecords(

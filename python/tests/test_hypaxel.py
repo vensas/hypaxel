@@ -79,8 +79,8 @@ def test_styles_and_sheet_options():
     ws = w.add_worksheet("S", freeze_rows=1, freeze_columns=1, column_widths=[30, 10], tab_color="#0000FF", show_grid_lines=False)
     ws.write_row(["Header"], style=w.add_style(bold=True))
     ws.write_row(["x", Styled(1234.5, money)])
-    ws.merge_cells(2, 0, 2, 1)
-    ws.autofilter(0, 0, 1, 1)
+    ws.merge_cells(3, 1, 3, 2)
+    ws.autofilter(1, 1, 2, 2)
     w.add_worksheet("Hidden", hidden=True).write_row(["secret"])
     wb = load(w.finish())
     s = wb["S"]
@@ -107,7 +107,7 @@ def test_cell_by_cell_and_gaps():
     ws.begin_row(height=30)
     ws.write("row 4")  # rows 2 and 3 were skipped
     ws.end_row()
-    assert ws.row_count == 4
+    assert ws.row == 4
     wb = load(w.finish())
     assert wb.active["D1"].value == "d"
     assert wb.active["A4"].value == "row 4"
@@ -240,7 +240,7 @@ def test_records_with_formats():
     orders = [Order(i, f"Customer {i}", i * 1.5, dt.date(2024, 1, i)) for i in range(1, 6)]
     w = Writer()
     ws = hypaxel.write_records(w, "Orders", orders, column_formats={"amount": "#,##0.00", "placed": "yyyy-mm-dd"})
-    assert ws.row_count == 6
+    assert ws.row == 6
     wb = load(w.finish())
     s = wb["Orders"]
     assert rows(s)[0] == ("id", "customer", "amount", "placed")
@@ -412,9 +412,9 @@ def test_tables():
     w = Writer()
     ws = w.add_worksheet("Orders")
     ws.write_rows([["Product", "Units"], ["Widget", 3], ["Gadget", 5]])
-    ws.add_table(0, 0, ws.row_count - 1, 1, columns=["Product", "Units"], name="Orders", style="TableStyleLight9")
+    ws.add_table(1, 1, ws.row, 2, columns=["Product", "Units"], name="Orders", style="TableStyleLight9")
     ws.write_rows([["x", 1], ["y", 2]])
-    ws.add_table(3, 0, 4, 1, header_row=False, style=None)
+    ws.add_table(4, 1, 5, 2, header_row=False, style=None)
     data = w.finish()
 
     tables = load(data)["Orders"].tables
@@ -426,17 +426,17 @@ def test_tables():
 
     ws = Writer().add_worksheet("S")
     with pytest.raises(XlsxError, match="column names"):
-        ws.add_table(0, 0, 2, 1)
+        ws.add_table(1, 1, 3, 2)
     with pytest.raises(XlsxError, match="invalid table name"):
-        ws.add_table(0, 0, 2, 0, columns=["a"], name="A1")
+        ws.add_table(1, 1, 3, 1, columns=["a"], name="A1")
     with pytest.raises(XlsxError, match="invalid table style name"):
-        ws.add_table(0, 0, 2, 0, columns=["a"], style="two\nlines")
+        ws.add_table(1, 1, 3, 1, columns=["a"], style="two\nlines")
     for typo in ["TableStyleMedium29", "TableStyleMeduim2", "tablestylemedium2"]:
         with pytest.raises(ValueError, match=r"unknown built-in table style .*\(Light 1–21, Medium 1–28, Dark 1–11\)"):
-            ws.add_table(0, 0, 2, 0, columns=["a"], style=typo)
-    ws.add_table(0, 0, 2, 0, columns=["a"])
+            ws.add_table(1, 1, 3, 1, columns=["a"], style=typo)
+    ws.add_table(1, 1, 3, 1, columns=["a"])
     with pytest.raises(XlsxError, match="overlap"):
-        ws.add_table(1, 0, 3, 0, columns=["b"])
+        ws.add_table(2, 1, 4, 1, columns=["b"])
 
 
 def test_autofit():

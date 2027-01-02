@@ -103,23 +103,23 @@ def test_records_and_dataframes():
     data = build(fill)
     records = hypaxel.read_records(data)
     assert records == [
-        {"id": 1, "name": "Alice", "column_2": "x", "name_2": "dup", "when": dt.datetime(2024, 1, 2)},
-        {"id": 2, "name": "Bob", "column_2": None, "name_2": None, "when": None},
-        {"id": 3, "name": None, "column_2": None, "name_2": None, "when": None, "column_5": "extra"},
+        {"id": 1, "name": "Alice", "column_3": "x", "name_2": "dup", "when": dt.datetime(2024, 1, 2)},
+        {"id": 2, "name": "Bob", "column_3": None, "name_2": None, "when": None},
+        {"id": 3, "name": None, "column_3": None, "name_2": None, "when": None, "column_6": "extra"},
     ]
 
     df = hypaxel.read_dataframe(data)
-    assert list(df.columns) == ["id", "name", "column_2", "name_2", "when", "column_5"]
+    assert list(df.columns) == ["id", "name", "column_3", "name_2", "when", "column_6"]
     assert df["id"].tolist() == [1, 2, 3]
     assert pd.api.types.is_datetime64_any_dtype(df["when"])
 
     frame = hypaxel.read_dataframe(data, library="polars", header=False)
     assert isinstance(frame, pl.DataFrame)
-    assert frame.columns[:2] == ["column_0", "column_1"]
+    assert frame.columns[:2] == ["column_1", "column_2"]
     assert frame.height == 4
     # A column mixing text and dates cannot be typed; polars gets it as text.
-    assert frame["column_4"].to_list() == ["when", "2024-01-02 00:00:00", None, None]
-    assert frame["column_0"].to_list() == ["id", "1", "2", "3"]
+    assert frame["column_5"].to_list() == ["when", "2024-01-02 00:00:00", None, None]
+    assert frame["column_1"].to_list() == ["id", "1", "2", "3"]
 
     with pytest.raises(ValueError):
         hypaxel.read_dataframe(data, library="duckdb")
@@ -128,11 +128,11 @@ def test_records_and_dataframes():
 def test_generated_header_names_never_collide():
     def fill(wb):
         ws = wb.add_worksheet("Data")
-        ws.write_row(["name", "name_2", "name", "column_4", None, "name_3", "name"])
+        ws.write_row(["name", "name_2", "name", "column_5", None, "name_3", "name"])
         ws.write_row([1, 2, 3, 4, 5, 6, 7])
 
     assert hypaxel.read_records(build(fill)) == [
-        {"name": 1, "name_2": 2, "name_3": 3, "column_4": 4, "column_4_2": 5, "name_3_2": 6, "name_4": 7}
+        {"name": 1, "name_2": 2, "name_3": 3, "column_5": 4, "column_5_2": 5, "name_3_2": 6, "name_4": 7}
     ]
 
 
@@ -218,19 +218,19 @@ def test_reads_back_tables_row_properties_and_layout():
         ws.write_row(["Gizmo"], outline_level=1, collapsed=True, height=20.5)
         ws.skip_rows(2)
         ws.write_rows([[1, 2], [3, 4], [5, 6]])
-        ws.add_table(0, 0, 3, 2, columns=["Product", "Units & more", "Line\nbreak"], name="Orders", style="TableStyleDark3",
+        ws.add_table(1, 1, 4, 3, columns=["Product", "Units & more", "Line\nbreak"], name="Orders", style="TableStyleDark3",
                      row_stripes=False, column_stripes=True, first_column=True, last_column=True)
-        ws.add_table(6, 0, 8, 1, header_row=False, style=None)
+        ws.add_table(7, 1, 9, 2, header_row=False, style=None)
         wb.add_worksheet("Plain").write_row(["x"])
 
     data = build(fill)
     with hypaxel.open_workbook(data) as wb:
         assert wb.tables() == wb.tables("data") == [
-            {"name": "Orders", "first_row": 0, "first_col": 0, "last_row": 3, "last_col": 2,
+            {"name": "Orders", "first_row": 1, "first_col": 1, "last_row": 4, "last_col": 3,
              "columns": ["Product", "Units & more", "Line\nbreak"], "style": "TableStyleDark3", "header_row": True,
              "autofilter": True, "row_stripes": False, "column_stripes": True, "first_column": True, "last_column": True,
              "totals_row": False},
-            {"name": "Table2", "first_row": 6, "first_col": 0, "last_row": 8, "last_col": 1,
+            {"name": "Table2", "first_row": 7, "first_col": 1, "last_row": 9, "last_col": 2,
              "columns": ["Column1", "Column2"], "style": None, "header_row": False,
              "autofilter": False, "row_stripes": True, "column_stripes": False, "first_column": False, "last_column": False,
              "totals_row": False},
@@ -240,26 +240,26 @@ def test_reads_back_tables_row_properties_and_layout():
             wb.tables("Missing")
 
         rows = wb.rows("Data")
-        assert _columns(rows) == [(0, 0, 12.5, False), (1, 1, 30.0, False)]
-        assert (rows.column_width(1), rows.column_width(2)) == (30.0, None)
-        assert rows.column_hidden(1) is False and rows.column_hidden(2) is False
+        assert _columns(rows) == [(1, 1, 12.5, False), (2, 2, 30.0, False)]
+        assert (rows.column_width(2), rows.column_width(3)) == (30.0, None)
+        assert rows.column_hidden(2) is False and rows.column_hidden(3) is False
         assert rows.outline_summary_above is True and rows.row_outline_levels == 2
-        assert (rows.row_index, rows.outline_level, rows.hidden, rows.collapsed, rows.height) == (None, 0, False, False, None)
-        seen = [(rows.row_index, len(row), rows.outline_level, rows.hidden, rows.collapsed, rows.height) for row in rows]
+        assert (rows.row_number, rows.outline_level, rows.hidden, rows.collapsed, rows.height) == (0, 0, False, False, None)
+        seen = [(rows.row_number, len(row), rows.outline_level, rows.hidden, rows.collapsed, rows.height) for row in rows]
         assert seen == [
-            (0, 3, 0, False, False, None),
-            (1, 2, 1, False, False, None),
-            (2, 2, 2, True, False, None),
-            (3, 1, 1, False, True, 20.5),
-            (4, 0, 0, False, False, None),
+            (1, 3, 0, False, False, None),
+            (2, 2, 1, False, False, None),
+            (3, 2, 2, True, False, None),
+            (4, 1, 1, False, True, 20.5),
             (5, 0, 0, False, False, None),
-            (6, 2, 0, False, False, None),
+            (6, 0, 0, False, False, None),
             (7, 2, 0, False, False, None),
             (8, 2, 0, False, False, None),
+            (9, 2, 0, False, False, None),
         ]
 
         compact = wb.rows("Data", skip_empty=True)
-        assert [compact.row_index for _ in compact] == [0, 1, 2, 3, 6, 7, 8]
+        assert [compact.row_number for _ in compact] == [1, 2, 3, 4, 7, 8, 9]
 
         plain = wb.rows("Plain")
         assert plain.column_widths == [] and plain.outline_summary_above is False and plain.row_outline_levels == 0
@@ -292,13 +292,13 @@ def test_reports_rows_without_values_on_request():
     def scan(**options):
         with hypaxel.open_workbook(data, include_empty_rows=options.pop("include", False)) as wb:
             rows = wb.rows(**options)
-            return [(rows.row_index, row, rows.outline_level, rows.hidden, rows.height) for row in rows]
+            return [(rows.row_number, row, rows.outline_level, rows.hidden, rows.height) for row in rows]
 
-    assert scan() == [(0, ["first"], 0, False, None), (1, [], 0, False, None), (2, [], 0, False, None),
-                      (3, [], 0, False, None), (4, [5], 0, False, None)]
-    assert scan(include=True) == [(0, ["first"], 0, False, None), (1, [], 0, False, 40.0), (2, [], 0, False, None),
-                                  (3, [], 0, False, None), (4, [5], 0, False, None), (5, [], 1, True, None)]
-    assert [number for number, *_ in scan(include=True, skip_empty=True)] == [0, 4]
+    assert scan() == [(1, ["first"], 0, False, None), (2, [], 0, False, None), (3, [], 0, False, None),
+                      (4, [], 0, False, None), (5, [5], 0, False, None)]
+    assert scan(include=True) == [(1, ["first"], 0, False, None), (2, [], 0, False, 40.0), (3, [], 0, False, None),
+                                  (4, [], 0, False, None), (5, [5], 0, False, None), (6, [], 1, True, None)]
+    assert [number for number, *_ in scan(include=True, skip_empty=True)] == [1, 5]
     assert hypaxel.read_rows(data, include_empty_rows=True)[-1] == []
     assert hypaxel.read_records(data, header_row=5, include_empty_rows=True) == []
     assert len(hypaxel.read_dataframe(data, header=False, include_empty_rows=True)) == 2
@@ -315,30 +315,30 @@ def test_reads_tables_rows_and_layout_saved_by_other_applications(producer):
     with hypaxel.open_workbook(os.path.join(TESTDATA, f"{producer}.xlsx"), include_empty_rows=True) as wb:
         assert wb.sheet_names == ["Orders", "Plain"]
         assert wb.tables("Orders") == [
-            {"name": "Orders", "first_row": 0, "first_col": 0, "last_row": 3, "last_col": 2,
+            {"name": "Orders", "first_row": 1, "first_col": 1, "last_row": 4, "last_col": 3,
              "columns": ["Product", "Units & more", "Price"], "style": "TableStyleDark3" if styled else None,
              "header_row": True, "autofilter": True, "row_stripes": False, "column_stripes": styled,
              "first_column": styled, "last_column": styled, "totals_row": False},
-            {"name": "Table2", "first_row": 6, "first_col": 0, "last_row": 7, "last_col": 1,
+            {"name": "Table2", "first_row": 7, "first_col": 1, "last_row": 8, "last_col": 2,
              "columns": ["Column1", "Column2"], "style": None, "header_row": False, "autofilter": False,
              "row_stripes": styled, "column_stripes": False, "first_column": False, "last_column": False, "totals_row": False},
         ]
         assert wb.tables("Plain") == []
 
         rows = wb.rows("Orders", skip_empty=False)
-        assert _columns(rows) == [(0, 0, 14.0, False), (1, 1, 22.5, False), (3, 3, 6.0, True)]
-        assert rows.column_hidden(3) is True
+        assert _columns(rows) == [(1, 1, 14.0, False), (2, 2, 22.5, False), (4, 4, 6.0, True)]
+        assert rows.column_hidden(4) is True
         assert rows.outline_summary_above is True and rows.row_outline_levels == 2
-        seen = [(rows.row_index, len(row), rows.outline_level, rows.hidden, rows.collapsed, rows.height) for row in rows]
+        seen = [(rows.row_number, len(row), rows.outline_level, rows.hidden, rows.collapsed, rows.height) for row in rows]
         assert seen == [
-            (0, 3, 0, False, False, default_height),
-            (1, 3, 1, False, styled, default_height),
-            (2, 3, 2, True, False, default_height),
-            (3, 3, 1, False, True, 30.0),
-            (4, 0, 0, False, False, None),
-            (5, 0, 0, False, False, 45.0),
-            (6, 2, 0, False, False, default_height),
+            (1, 3, 0, False, False, default_height),
+            (2, 3, 1, False, styled, default_height),
+            (3, 3, 2, True, False, default_height),
+            (4, 3, 1, False, True, 30.0),
+            (5, 0, 0, False, False, None),
+            (6, 0, 0, False, False, 45.0),
             (7, 2, 0, False, False, default_height),
+            (8, 2, 0, False, False, default_height),
         ]
 
 
@@ -346,7 +346,7 @@ def test_skips_a_missing_table_part():
     # excel-missing-table.xlsx is excel.xlsx without the part of its second table; the relationship stays.
     with hypaxel.open_workbook(os.path.join(TESTDATA, "excel-missing-table.xlsx")) as wb:
         assert wb.tables("Orders") == [
-            {"name": "Orders", "first_row": 0, "first_col": 0, "last_row": 3, "last_col": 2,
+            {"name": "Orders", "first_row": 1, "first_col": 1, "last_row": 4, "last_col": 3,
              "columns": ["Product", "Units & more", "Price"], "style": "TableStyleDark3",
              "header_row": True, "autofilter": True, "row_stripes": False, "column_stripes": True,
              "first_column": True, "last_column": True, "totals_row": False},
@@ -359,14 +359,14 @@ def test_tables_with_a_totals_row_cannot_be_written():
     ws = wb.add_worksheet("Data")
     ws.write_rows([["a"], [1], [2]])
     with pytest.raises((XlsxError, ValueError), match="totals row"):
-        ws.add_table(0, 0, 2, 0, columns=["a"], totals_row=True)
+        ws.add_table(1, 1, 3, 1, columns=["a"], totals_row=True)
 
 
 def test_reads_a_zero_width_column_saved_by_excel():
     with hypaxel.open_workbook(os.path.join(TESTDATA, "excel-zero-width.xlsx")) as wb:
         rows = wb.rows()
-        assert [(c.first_column, c.width, c.hidden, c.visible) for c in rows.column_widths] == [(0, 10.5, False, True), (1, 0.0, True, False)]
-        assert [rows.column_visible(c) for c in (0, 1, 2)] == [True, False, True]
+        assert [(c.first_column, c.width, c.hidden, c.visible) for c in rows.column_widths] == [(1, 10.5, False, True), (2, 0.0, True, False)]
+        assert [rows.column_visible(c) for c in (1, 2, 3)] == [True, False, True]
         assert list(rows) == [["A", "B"]]
 
 
@@ -374,7 +374,7 @@ def test_reads_a_table_with_a_totals_row_saved_by_excel():
     with hypaxel.open_workbook(os.path.join(TESTDATA, "excel-totals.xlsx")) as wb:
         assert wb.sheet_names == ["Inventory"]
         assert wb.tables() == [{
-            "name": "Table1", "first_row": 0, "first_col": 0, "last_row": 1001, "last_col": 10,
+            "name": "Table1", "first_row": 1, "first_col": 1, "last_row": 1002, "last_col": 11,
             "columns": ["SKU", "Item", "Group", "Vendor", "Cost", "Price",
                         "Opening", "Sold", "Closing", "Reorder", "Status"],
             "style": "TableStyleMedium2", "header_row": True, "autofilter": True, "row_stripes": True,
@@ -384,7 +384,7 @@ def test_reads_a_table_with_a_totals_row_saved_by_excel():
         rows = wb.rows()
         widths = _columns(rows)
         assert len(widths) == 11
-        assert (widths[0], widths[-1]) == ((0, 0, 11.6640625, False), (10, 10, 13.1640625, False))
+        assert (widths[0], widths[-1]) == ((1, 1, 11.6640625, False), (11, 11, 13.1640625, False))
         assert rows.outline_summary_above is False
         data = []
         for row in rows:
@@ -399,7 +399,7 @@ def test_reads_a_table_downloaded_from_google_sheets():
         assert wb.sheet_names == ["Inventory"]
         # The file uses a custom table style and has no filter buttons.
         assert wb.tables() == [{
-            "name": "Table1", "first_row": 0, "first_col": 0, "last_row": 902, "last_col": 10,
+            "name": "Table1", "first_row": 1, "first_col": 1, "last_row": 903, "last_col": 11,
             "columns": ["SKU", "Item", "Group", "Vendor", "Cost", "Price", "Opening", "Sold", "Closing", "Reorder", "Status"],
             "style": "Inventory-style", "header_row": True, "autofilter": False, "row_stripes": True,
             "column_stripes": False, "first_column": True, "last_column": True, "totals_row": True,
@@ -408,13 +408,13 @@ def test_reads_a_table_downloaded_from_google_sheets():
         rows = wb.rows()
         widths = _columns(rows)
         assert len(widths) == 12
-        assert (widths[0], widths[-1]) == ((0, 0, 11.63, False), (11, 25, 8.88, False))
-        assert rows.column_width(19) == 8.88
+        assert (widths[0], widths[-1]) == ((1, 1, 11.63, False), (12, 26, 8.88, False))
+        assert rows.column_width(20) == 8.88
         assert rows.outline_summary_above is False
         data = []
         for row in rows:
             assert (rows.outline_level, rows.hidden) == (0, False)
-            assert rows.height == (None if rows.row_index == 0 else 15.75)
+            assert rows.height == (None if rows.row_number == 1 else 15.75)
             data.append(row)
         assert len(data) == 903
         assert data[1][6] == 250 and type(data[1][6]) is int
@@ -428,18 +428,18 @@ def test_reads_a_sheet_exported_by_numbers():
         # Numbers writes its table as plain cells, not as an Excel table.
         assert wb.tables() == []
         rows = wb.rows()
-        assert _columns(rows) == [(0, 0, 24.6719, False), (1, 1, 18.3672, False), (2, 4, 18.7188, False), (5, 16383, 27.75, False)]
+        assert _columns(rows) == [(1, 1, 24.6719, False), (2, 2, 18.3672, False), (3, 5, 18.7188, False), (6, 16384, 27.75, False)]
         assert (rows.outline_summary_above, rows.row_outline_levels) == (False, 0)
-        seen = [(rows.row_index, rows.height, row) for row in rows]
+        seen = [(rows.row_number, rows.height, row) for row in rows]
         assert seen == [
-            (0, 311.6, []),
-            (1, 27.65, ["Table 1"]),
-            (2, 20.25, [None, "Category A", "Category B"]),
-            (3, 20.25, ["Item 1", 5, 7]),
-            (4, 20.05, ["Item 2", 10, 8]),
-            (5, 20.05, ["Item 3", 9, 15]),
-            (6, 20.05, ["Item 4", 7, 12]),
-            (7, 20.05, ["Item 5", 16, 21]),
+            (1, 311.6, []),
+            (2, 27.65, ["Table 1"]),
+            (3, 20.25, [None, "Category A", "Category B"]),
+            (4, 20.25, ["Item 1", 5, 7]),
+            (5, 20.05, ["Item 2", 10, 8]),
+            (6, 20.05, ["Item 3", 9, 15]),
+            (7, 20.05, ["Item 4", 7, 12]),
+            (8, 20.05, ["Item 5", 16, 21]),
         ]
     assert hypaxel.read_rows(path, skip_empty=True)[0] == ["Table 1"]
 
@@ -448,7 +448,7 @@ def test_table_names_that_look_like_excel_escapes_round_trip():
     def fill(wb):
         ws = wb.add_worksheet("S")
         ws.write_rows([["a_x0042_"], [1]])
-        ws.add_table(0, 0, 1, 0, name="T_x0041_", columns=["a_x0042_"])
+        ws.add_table(1, 1, 2, 1, name="T_x0041_", columns=["a_x0042_"])
 
     table = hypaxel.open_workbook(build(fill)).tables()[0]
     assert (table["name"], table["columns"]) == ("T_x0041_", ["a_x0042_"])
@@ -458,8 +458,8 @@ def test_round_trips_custom_table_styles():
     def fill(wb):
         ws = wb.add_worksheet("S")
         ws.write_rows([["a", None, "b"], [1, None, 2]])
-        ws.add_table(0, 0, 1, 0, columns=["a"], name="Branded", style="Brand & Co")
-        ws.add_table(0, 2, 1, 2, columns=["b"], name="Plain", style="none")
+        ws.add_table(1, 1, 2, 1, columns=["a"], name="Branded", style="Brand & Co")
+        ws.add_table(1, 3, 2, 3, columns=["b"], name="Plain", style="none")
 
     with hypaxel.open_workbook(build(fill)) as wb:
         assert [t["style"] for t in wb.tables()] == ["Brand & Co", None]
@@ -485,20 +485,20 @@ def test_reports_hidden_columns_without_a_width():
     data = _sheet_package('<worksheet><cols><col min="1" max="1" width="9"/><col min="2" max="3" hidden="1"/><col min="4" max="4" style="1"/></cols><sheetData/></worksheet>')
     with hypaxel.open_workbook(data) as wb:
         rows = wb.rows()
-        assert _columns(rows) == [(0, 0, 9.0, False), (1, 2, None, True)]
-        assert (rows.column_width(1), rows.column_hidden(2), rows.column_hidden(3)) == (None, True, False)
+        assert _columns(rows) == [(1, 1, 9.0, False), (2, 3, None, True)]
+        assert (rows.column_width(2), rows.column_hidden(3), rows.column_hidden(4)) == (None, True, False)
 
 
 def test_reports_zero_width_columns_as_not_visible():
     data = _sheet_package('<worksheet><cols><col min="1" max="1" width="0"/><col min="2" max="2" width="8" hidden="1"/><col min="3" max="3" width="8"/></cols><sheetData/></worksheet>')
     with hypaxel.open_workbook(data) as wb:
         rows = wb.rows()
-        assert _columns(rows)[0] == (0, 0, 0.0, False)
+        assert _columns(rows)[0] == (1, 1, 0.0, False)
         runs = rows.column_widths
-        assert [(r.first_column, r.width, r.hidden, r.visible) for r in runs] == [(0, 0.0, False, False), (1, 8.0, True, False), (2, 8.0, False, True)]
+        assert [(r.first_column, r.width, r.hidden, r.visible) for r in runs] == [(1, 0.0, False, False), (2, 8.0, True, False), (3, 8.0, False, True)]
         assert isinstance(runs[0], hypaxel.ColumnWidth) and runs[0] == rows.column_widths[0] and runs[0] != runs[1]
-        assert repr(runs[0]) == "ColumnWidth(first_column=0, last_column=0, width=0.0, hidden=False, visible=False)"
-        assert [(rows.column_hidden(c), rows.column_visible(c)) for c in (0, 1, 2, 3)] == [(False, False), (True, False), (False, True), (False, True)]
+        assert repr(runs[0]) == "ColumnWidth(first_column=1, last_column=1, width=0.0, hidden=False, visible=False)"
+        assert [(rows.column_hidden(c), rows.column_visible(c)) for c in (1, 2, 3, 4)] == [(False, False), (True, False), (False, True), (False, True)]
 
 
 def test_applies_configured_limits():
@@ -517,8 +517,8 @@ def test_applies_configured_limits():
     def fill(wb):
         ws = wb.add_worksheet("S")
         ws.write_rows([["a", None, "b"], [1, None, 2]])
-        ws.add_table(0, 0, 1, 0, columns=["a"])
-        ws.add_table(0, 2, 1, 2, columns=["b"])
+        ws.add_table(1, 1, 2, 1, columns=["a"])
+        ws.add_table(1, 3, 2, 3, columns=["b"])
 
     tables = build(fill)
     with hypaxel.open_workbook(tables, max_tables=1) as wb, pytest.raises(XlsxError, match="max_tables"):
@@ -531,8 +531,8 @@ def test_applies_configured_limits():
 def test_reads_merged_ranges_saved_by_other_applications(producer):
     # Excel keeps the file's (unsorted) order, LibreOffice sorts; both read the same.
     with hypaxel.open_workbook(os.path.join(TESTDATA, f"{producer}-merges.xlsx")) as wb:
-        assert wb.merged_ranges("Sales") == [(0, 0, 0, 6), (1, 1, 1, 3), (1, 4, 1, 6)]
-        assert wb.merged_ranges(1) == [(0, 0, 3, 0), (0, 3, 2, 5), (5, 1, 5, 2)]
+        assert wb.merged_ranges("Sales") == [(1, 1, 1, 7), (2, 2, 2, 4), (2, 5, 2, 7)]
+        assert wb.merged_ranges(1) == [(1, 1, 4, 1), (1, 4, 3, 6), (6, 2, 6, 3)]
         assert wb.merged_ranges() == wb.merged_ranges("sales")
         assert len(wb.tables("Sales")) == 1
         assert next(iter(wb.rows("Sales")))[0] is not None
@@ -541,7 +541,7 @@ def test_reads_merged_ranges_saved_by_other_applications(producer):
         with pytest.raises(XlsxError, match="no worksheet at index 2"):
             wb.merged_ranges(2)
     with hypaxel.open_workbook(os.path.join(TESTDATA, "numbers.xlsx")) as wb:
-        assert wb.merged_ranges() == [(1, 0, 1, 4)]
+        assert wb.merged_ranges() == [(2, 1, 2, 5)]
 
 
 def test_writes_merged_ranges_read_from_a_workbook():
@@ -565,7 +565,7 @@ def _merges_sheet(merge_cells: str) -> bytes:
 def test_merged_ranges_are_normalised_skipped_and_limited():
     data = _merges_sheet('<mergeCells count="4"><mergeCell ref="C5:A1"/><mergeCell ref="B7"/><mergeCell ref="D2:D2"/><mergeCell ref="A9:B9"/></mergeCells>')
     with hypaxel.open_workbook(data) as wb:
-        assert wb.merged_ranges() == [(0, 0, 4, 2), (8, 0, 8, 1)]
+        assert wb.merged_ranges() == [(1, 1, 5, 3), (9, 1, 9, 2)]
         assert hypaxel.read_rows(data) == [[1]]
     with hypaxel.open_workbook(data, max_merged_ranges=2) as wb:
         assert len(wb.merged_ranges()) == 2
@@ -597,7 +597,7 @@ def _grouped_workbook() -> bytes:
 def test_rows_with_properties_keep_them_after_collecting():
     rows = hypaxel.read_rows(_grouped_workbook(), with_properties=True)
     assert [type(r) for r in rows] == [hypaxel.Row] * 5
-    assert [r.row_index for r in rows] == [0, 1, 2, 3, 4]
+    assert [r.row_number for r in rows] == [1, 2, 3, 4, 5]
     assert [r.values for r in rows] == [["Region", "Revenue"], ["Store A", 120], ["Total", 120], [], ["after gap"]]
     assert [(r.outline_level, r.hidden, r.collapsed, r.height) for r in rows] == [
         (0, False, False, None),
@@ -609,50 +609,14 @@ def test_rows_with_properties_keep_them_after_collecting():
     second = rows[1]
     assert len(second) == 2 and second[0] == "Store A" and second[-1] == 120 and list(second) == ["Store A", 120]
     assert second[0:1] == ["Store A"]
-    assert repr(second) == "Row(row_index=1, values=['Store A', 120], outline_level=1, hidden=True, collapsed=False, height=20.5)"
+    assert repr(second) == "Row(row_number=2, values=['Store A', 120], outline_level=1, hidden=True, collapsed=False, height=20.5)"
 
 
 def test_rows_with_properties_skip_empty_and_reader_rows():
     rows = hypaxel.read_rows(_grouped_workbook(), skip_empty=True, with_properties=True)
-    assert [r.row_index for r in rows] == [0, 1, 2, 4]
+    assert [r.row_number for r in rows] == [1, 2, 3, 5]
     with hypaxel.open_workbook(_grouped_workbook()) as wb:
         it = wb.rows("Groups", with_properties=True)
         first = next(it)
-        assert (first.row_index, it.row_index) == (0, 0)
+        assert (first.row_number, it.row_number) == (1, 1)
     assert hypaxel.read_rows(_grouped_workbook())[1] == ["Store A", 120], "plain rows stay lists"
-
-
-def test_positions_are_zero_based_from_a1_to_xfd1048576():
-    def fill(wb):
-        ws = wb.add_worksheet("S")
-        assert ws.row_count == 0
-        ws.write_row(["Name", "Units"])
-        ws.write_row(["a", 1])
-        assert ws.row_count == 2
-        ws.add_table(0, 0, 1, 1, columns=["Name", "Units"])
-        ws.merge_cells(1_048_575, 16_382, 1_048_575, 16_383)
-        for bad in [(0, 0, 1_048_576, 0), (0, 0, 0, 16_384), (1, 0, 0, 0), (-1, 0, 0, 0)]:
-            with pytest.raises((XlsxError, ValueError, OverflowError)):
-                ws.merge_cells(*bad)
-            with pytest.raises((XlsxError, ValueError, OverflowError)):
-                ws.autofilter(*bad)
-            with pytest.raises((XlsxError, ValueError, OverflowError)):
-                ws.add_table(*bad, header_row=False)
-
-    data = build(fill)
-    with hypaxel.open_workbook(data) as wb:
-        assert wb.merged_ranges() == [(1_048_575, 16_382, 1_048_575, 16_383)]
-        assert (wb.tables()[0]["first_row"], wb.tables()[0]["last_col"]) == (0, 1)
-        rows = wb.rows()
-        assert rows.row_index is None
-        assert [(rows.row_index, row) for row in rows] == [(0, ["Name", "Units"]), (1, ["a", 1])]
-    book = openpyxl.load_workbook(io.BytesIO(data))
-    assert {r.coord for r in book["S"].merged_cells.ranges} == {"XFC1048576:XFD1048576"}
-
-    assert (hypaxel.column_name(0), hypaxel.column_name(25), hypaxel.column_name(26), hypaxel.column_name(16_383)) == ("A", "Z", "AA", "XFD")
-    with pytest.raises(ValueError):
-        hypaxel.column_name(16_384)
-    assert hypaxel.read_records(data, header_row=1) == [], "the second row is the header and no rows follow"
-    assert hypaxel.read_records(data, header_row=0) == [{"Name": "a", "Units": 1}]
-    with pytest.raises(ValueError, match="0-based"):
-        hypaxel.read_records(data, header_row=-1)

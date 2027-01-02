@@ -118,8 +118,7 @@ func (t TableStyle) String() string {
 }
 
 // Table is an Excel table (a ListObject): a named, styled range with a header row and filter
-// buttons, added with [Sheet.AddTable]. FirstRow, FirstColumn, LastRow and LastColumn are
-// 0-based row and column indexes and inclusive: A1:B3 is 0, 0, 2, 1.
+// buttons, added with [Sheet.AddTable]. Ranges are 1-based and inclusive.
 //
 // With a header row (the default), Columns must list the header texts exactly as written in
 // the range's first row: Excel identifies table columns by those names and repairs the file
@@ -166,8 +165,8 @@ type tableMeta struct {
 //	sheet.WriteRow("Product", "Units")
 //	sheet.WriteRow("Widget", 3)
 //	sheet.WriteRow("Gadget", 5)
-//	err := sheet.AddTable(hypaxel.Table{ // A1:B3
-//		FirstRow: 0, FirstColumn: 0, LastRow: sheet.RowCount() - 1, LastColumn: 1,
+//	err := sheet.AddTable(hypaxel.Table{
+//		FirstRow: 1, FirstColumn: 1, LastRow: sheet.Row(), LastColumn: 2,
 //		Name: "Orders", Columns: []string{"Product", "Units"},
 //	})
 func (s *Sheet) AddTable(t Table) error {

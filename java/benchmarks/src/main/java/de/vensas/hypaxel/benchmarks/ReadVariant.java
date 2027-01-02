@@ -82,7 +82,7 @@ public enum ReadVariant {
                 org.dhatim.fastexcel.reader.Sheet sheet = workbook.getFirstSheet();
                 fastExcelRows(sheet, sum);
                 for (org.dhatim.fastexcel.reader.CellRangeAddress range : sheet.getMergedCells()) {
-                    sum.merged(range.getFirstRow(), range.getFirstColumn(), range.getLastRow(), range.getLastColumn());
+                    sum.merged(range.getFirstRow() + 1, range.getFirstColumn() + 1, range.getLastRow() + 1, range.getLastColumn() + 1);
                 }
             }
             return sum;

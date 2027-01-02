@@ -32,13 +32,9 @@ final class Checksum {
         }
     }
 
-    /**
-     * Adds a merged range given by 0-based indexes, as Hypaxel and FastExcel report them. The sum
-     * is taken over the 1-based row and column numbers, so it matches the recorded results.
-     */
     void merged(int firstRow, int firstColumn, int lastRow, int lastColumn) {
         mergedRanges++;
-        mergedSum += (firstRow + 1L) + 7L * (firstColumn + 1L) + 31L * (lastRow + 1L) + 127L * (lastColumn + 1L);
+        mergedSum += firstRow + 7L * firstColumn + 31L * lastRow + 127L * lastColumn;
     }
 
     @Override

@@ -154,8 +154,8 @@ func TestReadValueTypesInBothStringModes(t *testing.T) {
 			defer rows.Close()
 
 			row := mustNext(t, rows)
-			if row.Index() != 0 || row.Len() != 6 || row.Width() != 6 {
-				t.Fatalf("first row: index %d, len %d, width %d", row.Index(), row.Len(), row.Width())
+			if row.Index() != 1 || row.Len() != 6 || row.Width() != 6 {
+				t.Fatalf("row 1: index %d, len %d, width %d", row.Index(), row.Len(), row.Width())
 			}
 			wantValue(t, row.Get(0), ValueString, "text")
 			wantValue(t, row.Get(1), ValueNumber, "42")
@@ -211,7 +211,7 @@ func TestReadValueTypesInBothStringModes(t *testing.T) {
 
 			// A formula without a cached value and a styled blank have no value; "" is a string.
 			row = mustNext(t, rows)
-			if column, v := row.Cell(0); row.Index() != 3 || row.Len() != 1 || column != 2 || v.Kind() != ValueString || v.Text() != "" {
+			if column, v := row.Cell(0); row.Index() != 4 || row.Len() != 1 || column != 2 || v.Kind() != ValueString || v.Text() != "" {
 				t.Errorf("row %d: %d cells, first %d %v", row.Index(), row.Len(), column, v.Kind())
 			}
 			if rows.Next() || rows.Next() || rows.Err() != nil {
@@ -280,8 +280,8 @@ func TestReadListsSheetsAndFindsThemByName(t *testing.T) {
 	if sheets[1].Visibility != SheetHidden || sheets[0].Visibility != SheetVisible || sheets[0].Kind != SheetKindWorksheet {
 		t.Errorf("Sheets() = %+v", sheets)
 	}
-	wantRows(t, dump(t, data, "q&a <1>"), dr(0, "c", "3"))
-	wantRows(t, dump(t, data, "Secret"), dr(0, "b", "2"))
+	wantRows(t, dump(t, data, "q&a <1>"), dr(1, "c", "3"))
+	wantRows(t, dump(t, data, "Secret"), dr(1, "b", "2"))
 	_, err := r.Rows("Missing")
 	wantErr(t, err, ErrSheetNotFound)
 	_, err = r.RowsAt(3)
@@ -337,13 +337,13 @@ func TestReadSkipsMissingAndValuelessRows(t *testing.T) {
 	data := writeBook(t, func(w *Writer) {
 		s := mustSheet(t, w, "S")
 		noErr(t, s.WriteRow("first"))
-		noErr(t, s.BeginRowAt(4, RowOptions{Height: 30}))
+		noErr(t, s.BeginRow(RowOptions{Index: 5, Height: 30}))
 		noErr(t, s.EndRow())
-		noErr(t, s.BeginRowAt(999, RowOptions{}))
+		noErr(t, s.BeginRow(RowOptions{Index: 1000}))
 		s.SkipCells(2)
 		s.WriteString("C1000")
 		noErr(t, s.EndRow())
-		noErr(t, s.BeginRowAt(MaxRows-1, RowOptions{}))
+		noErr(t, s.BeginRow(RowOptions{Index: MaxRows}))
 		s.SkipCells(MaxColumns - 1)
 		s.WriteString("last")
 		noErr(t, s.EndRow())
@@ -358,7 +358,7 @@ func TestReadSkipsMissingAndValuelessRows(t *testing.T) {
 		seen = append(seen, [3]int{row.Index(), row.Width(), len(values)})
 	}
 	noErr(t, rows.Err())
-	want := [][3]int{{0, 1, 1}, {999, 3, 3}, {MaxRows - 1, MaxColumns, MaxColumns}}
+	want := [][3]int{{1, 1, 1}, {1000, 3, 3}, {MaxRows, MaxColumns, MaxColumns}}
 	if !reflect.DeepEqual(seen, want) {
 		t.Errorf("got %v, want %v", seen, want)
 	}
@@ -381,9 +381,9 @@ func TestReadXMLVariantsFromOtherProducers(t *testing.T) {
 		`<x:c t="d"><x:v>not a date</x:v></x:c><x:c s="1"><x:v>2&#46;5</x:v></x:c></x:row>` +
 		`</x:sheetData><x:mergeCells count="0"/></x:worksheet>`
 	wantRows(t, dump(t, singleSheet(t, sheet, ""), "S"),
-		dr(0, "1", "ab", "FALSE"),
-		dr(2, "1", "", "4"),
-		dr(3, "Tokyo & ", "2024-05-01T08:30:00", "<cdata> & A", "line1\nline2", "#N/A", "1500", "not a date", "2.5"),
+		dr(1, "1", "ab", "FALSE"),
+		dr(3, "1", "", "4"),
+		dr(4, "Tokyo & ", "2024-05-01T08:30:00", "<cdata> & A", "line1\nline2", "#N/A", "1500", "not a date", "2.5"),
 	)
 }
 
@@ -391,7 +391,7 @@ func TestReadAppliesCustomAndBuiltinDateFormats(t *testing.T) {
 	styles := `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="200" formatCode="[$-409]d\-mmm\-yy;@"/></numFmts><cellXfs count="4"><xf numFmtId="0"/><xf numFmtId="200"/><xf numFmtId="14"/><xf numFmtId="4"/></cellXfs></styleSheet>`
 	sheet := `<worksheet><sheetData><row r="1"><c r="A1" s="1"><v>45413</v></c><c r="B1" s="2"><v>45413</v></c><c r="C1" s="3"><v>45413</v></c><c r="D1" s="99"><v>1</v></c></row></sheetData></worksheet>`
 	rels := `<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="/xl/styles.xml"/>`
-	wantRows(t, dump(t, singleSheet(t, sheet, rels, "xl/styles.xml", styles), "S"), dr(0, "2024-05-01", "2024-05-01", "45413", "1"))
+	wantRows(t, dump(t, singleSheet(t, sheet, rels, "xl/styles.xml", styles), "S"), dr(1, "2024-05-01", "2024-05-01", "45413", "1"))
 }
 
 func TestReadStrictOpenXMLAndUnusualPartNames(t *testing.T) {
@@ -443,17 +443,17 @@ func TestReadReportsClearErrors(t *testing.T) {
 	if !errors.As(err, &re) || re.Part != "xl/worksheets/sheet1.xml" || !errors.Is(err, ErrMalformed) {
 		t.Errorf("bad shared string index: %v", err)
 	}
-	contains(t, err.Error(), `row index 0 has an invalid shared string index "7"`)
+	contains(t, err.Error(), `row 1 has an invalid shared string index "7"`)
 
 	for xml, message := range map[string]string{
 		`<worksheet><sheetData><row r="1"><c r="A1"><v>1,5</v></c></row></sheetData></worksheet>`:               `invalid number "1,5"`,
-		`<worksheet><sheetData><row r="2"><c r="A2"><v>NaN</v></c></row></sheetData></worksheet>`:               `row index 1 has an invalid number "NaN"`,
+		`<worksheet><sheetData><row r="2"><c r="A2"><v>NaN</v></c></row></sheetData></worksheet>`:               `row 2 has an invalid number "NaN"`,
 		`<worksheet><sheetData><row r="1"><c r="A1" t="b"><v>yes</v></c></row></sheetData></worksheet>`:         `invalid boolean "yes"`,
 		`<worksheet><sheetData><row r="1"><c r="1A"><v>1</v></c></row></sheetData></worksheet>`:                 `invalid reference`,
 		`<worksheet><sheetData><row r="1"><c r="XFE1"><v>1</v></c></row></sheetData></worksheet>`:               `invalid reference`,
 		`<worksheet><sheetData><row r="1"><c t="x"><v>1</v></c></row></sheetData></worksheet>`:                  `unknown type`,
 		`<worksheet><sheetData><row r="0"><c><v>1</v></c></row></sheetData></worksheet>`:                        `outside 1..1048576`,
-		`<worksheet><sheetData><row r="x"><c><v>1</v></c></row></sheetData></worksheet>`:                        `invalid r attribute`,
+		`<worksheet><sheetData><row r="x"><c><v>1</v></c></row></sheetData></worksheet>`:                        `invalid row number`,
 		`<!DOCTYPE lol [<!ENTITY a "aaaa">]><worksheet><sheetData/></worksheet>`:                                `document type`,
 		`<worksheet><sheetData><row r="1"><c r="A1"><v>1</v></c>`:                                               `unexpected end`,
 		`<worksheet><sheetData><row><c t="inlineStr"><is><t>&bogus;</t></is></c></row></sheetData></worksheet>`: `unknown entity`,
@@ -528,7 +528,7 @@ func TestReadSheetsConcurrently(t *testing.T) {
 					errs[i] = err
 					return
 				}
-				if row.Get(0).Text() != "in "+name || row.Index() != n {
+				if row.Get(0).Text() != "in "+name || row.Index() != n+1 {
 					errs[i] = fmt.Errorf("sheet %s row %d: %v", name, row.Index(), row.Get(0))
 					return
 				}
@@ -560,7 +560,7 @@ func TestReadStreamsLargeSheets(t *testing.T) {
 	n, sum, want := 0, 0.0, 0.0
 	for rows.Next() {
 		row := rows.Row()
-		if row.Index() != n {
+		if row.Index() != n+1 {
 			t.Fatalf("row %d at position %d", row.Index(), n)
 		}
 		v, _ := row.Get(2).Float()
@@ -585,7 +585,7 @@ func TestReadIteratorStopsEarlyAndCloses(t *testing.T) {
 	noErr(t, err)
 	for row, err := range rows.All() {
 		noErr(t, err)
-		if row.Index() == 2 {
+		if row.Index() == 3 {
 			break
 		}
 	}
@@ -652,8 +652,8 @@ func readEverything(data []byte, opts ...ReadOption) error {
 			continue
 		}
 		if layout, err := rows.Layout(); err == nil {
-			layout.ColumnWidth(0)
-			layout.ColumnHidden(MaxColumns - 1)
+			layout.ColumnWidth(1)
+			layout.ColumnHidden(MaxColumns)
 		}
 		for row, err := range rows.All() {
 			if err != nil {

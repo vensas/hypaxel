@@ -76,7 +76,7 @@ export interface RowsOptions {
    */
   skipEmpty?: boolean
   /**
-   * Return each row as a {@link ReadRow} that carries its index, outline level, hidden and
+   * Return each row as a {@link ReadRow} that carries its number, outline level, hidden and
    * collapsed flags and height along with its values, so collected rows keep them.
    */
   withProperties?: boolean
@@ -89,8 +89,8 @@ export type RowsWithPropertiesOptions = RowsOptions & { withProperties: true }
 export interface ReadRow {
   /** The cell values: element `i` is the value in column `i + 1`. */
   readonly values: ReadValue[]
-  /** 0-based index of the row: Excel's row 1 is index 0. */
-  readonly rowIndex: number
+  /** 1-based row number. */
+  readonly rowNumber: number
   /** Outline (grouping) level, 0–7. */
   readonly outlineLevel: number
   readonly hidden: boolean
@@ -102,7 +102,7 @@ export interface ReadRow {
 
 
 export interface RecordsOptions {
-  /** 0-based index of the row that holds the column names. Default 0, the first row. */
+  /** 1-based row that holds the column names. Default 1. */
   headerRow?: number
 }
 
@@ -119,7 +119,7 @@ export interface ReadTable {
   readonly options: Readonly<Required<TableOptions>>
 }
 
-/** A range of merged cells (0-based, inclusive: A1:C5 is rows 0–4, columns 0–2): the arguments of the writer's `mergeCells`. */
+/** A range of merged cells (1-based, inclusive): the arguments of the writer's `mergeCells`. */
 export interface MergedRange {
   readonly firstRow: number
   readonly firstColumn: number
@@ -127,7 +127,7 @@ export interface MergedRange {
   readonly lastColumn: number
 }
 
-/** A run of adjacent columns (0-based, inclusive; 0 = A) that share one width and hidden flag. */
+/** A run of adjacent columns (1-based, inclusive) that share one width and hidden flag. */
 export interface ColumnWidth {
   readonly firstColumn: number
   readonly lastColumn: number
@@ -151,17 +151,17 @@ export class SheetLayout {
     readonly rowOutlineLevels: number,
   ) {}
 
-  /** The width of the column at a 0-based index (0 = A), or `undefined` if the sheet leaves it at the default. */
+  /** The width of a 1-based column, or `undefined` if the sheet leaves it at the default. */
   columnWidth(column: number): number | undefined {
     return this.columnWidths.find((c) => c.firstColumn <= column && column <= c.lastColumn)?.width
   }
 
-  /** True if the column at a 0-based index is hidden. */
+  /** True if a 1-based column is hidden. */
   columnHidden(column: number): boolean {
     return this.columnWidths.find((c) => c.firstColumn <= column && column <= c.lastColumn)?.hidden ?? false
   }
 
-  /** False if the column at a 0-based index is hidden or has a width of 0. */
+  /** False if a 1-based column is hidden or has a width of 0. */
   columnVisible(column: number): boolean {
     return this.columnWidths.find((c) => c.firstColumn <= column && column <= c.lastColumn)?.visible ?? true
   }
@@ -214,7 +214,7 @@ function localDate(wallClock: number): Date {
  * The rows of one sheet, read lazily. Iterate it with `for...of` (synchronous) or `for await...of`
  * (on Node.js, batches are then read on the libuv thread pool and the event loop stays free). Each
  * row is an array whose element `i` is the value in column `i + 1`; it ends at the row's last value.
- * {@link rowIndex}, {@link outlineLevel}, {@link hidden}, {@link collapsed} and {@link height}
+ * {@link rowNumber}, {@link outlineLevel}, {@link hidden}, {@link collapsed} and {@link height}
  * describe the row returned last.
  *
  * Memory stays bounded by the workbook's shared string table and one batch of rows, however long
@@ -264,9 +264,9 @@ export class SheetRows<T = ReadValue[]> implements IterableIterator<T>, AsyncIte
     }
   }
 
-  /** 0-based index of the row returned last, or `undefined` before the first row. */
-  get rowIndex(): number | undefined {
-    return this.#emitted === 0 ? undefined : this.#emitted - 1
+  /** 1-based number of the row returned last (0 before the first row). */
+  get rowNumber(): number {
+    return this.#emitted
   }
 
   /** Outline (grouping) level of the row returned last, 0–7. */
@@ -362,7 +362,7 @@ export class SheetRows<T = ReadValue[]> implements IterableIterator<T>, AsyncIte
     const props = this.#props
     return Object.freeze({
       values,
-      rowIndex: this.#emitted - 1,
+      rowNumber: this.#emitted,
       outlineLevel: props & PROP_LEVEL,
       hidden: (props & PROP_HIDDEN) !== 0,
       collapsed: (props & PROP_COLLAPSED) !== 0,
@@ -571,20 +571,19 @@ function headerName(value: ReadValue, column: number): string {
 }
 
 /**
- * Builds records from rows. Empty header cells are named `column_<i>` after their 0-based column
- * index (`column_0` for A), repeated names get `_2`, `_3`, … and cells beyond the header get
- * `column_<i>` keys. Rows without values are skipped.
+ * Builds records from rows. Empty header cells are named `column_<n>`, repeated names get `_2`,
+ * `_3`, … and cells beyond the header get `column_<n>` keys. Rows without values are skipped.
  */
 class RecordBuilder {
   #names: string[] | undefined
-  #index = -1
+  #number = 0
 
   constructor(private readonly headerRow: number) {
-    if (!Number.isInteger(headerRow) || headerRow < 0) throw new XlsxError('headerRow is a 0-based row index and cannot be negative')
+    if (!Number.isInteger(headerRow) || headerRow < 1) throw new XlsxError('headerRow is a 1-based row number')
   }
 
   push(row: ReadValue[]): ReadRecord | undefined {
-    if (++this.#index < this.headerRow) return undefined
+    if (++this.#number < this.headerRow) return undefined
     const names = this.#names
     if (names === undefined) {
       this.#names = this.#header(row)
@@ -607,7 +606,7 @@ class RecordBuilder {
     const taken = new Set<string>()
     const suffixes = new Map<string, number>()
     row.forEach((value, i) => {
-      const base = headerName(value, i)
+      const base = headerName(value, i + 1)
       let name = base
       if (taken.has(name)) {
         let suffix = suffixes.get(base) ?? 1
@@ -623,7 +622,7 @@ class RecordBuilder {
 
   #extend(names: string[], width: number): void {
     const taken = new Set(names)
-    for (let i = names.length; i < width; i++) {
+    for (let i = names.length + 1; i <= width; i++) {
       let name = `column_${i}`
       while (taken.has(name)) name += '_'
       taken.add(name)
@@ -822,11 +821,10 @@ export class Workbook {
 
   /**
    * The rows below the header row as records keyed by its texts. Empty header cells are named
-   * `column_<i>` after their 0-based column index, repeated names get `_2`, `_3`, …, and rows
-   * without values are skipped. `headerRow` is a 0-based row index (default 0).
+   * `column_<n>`, repeated names get `_2`, `_3`, …, and rows without values are skipped.
    */
   records(sheet: SheetRef = 0, options: RecordsOptions = {}): SheetRecords {
-    const headerRow = options.headerRow ?? 0
+    const headerRow = options.headerRow ?? 1
     return new SheetRecords(this.rows(sheet), headerRow)
   }
 

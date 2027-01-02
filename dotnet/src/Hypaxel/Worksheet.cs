@@ -55,17 +55,11 @@ public sealed partial class Worksheet
 
     internal bool Hidden { get; }
 
-    /// <summary>
-    /// The number of rows started (or skipped) so far, 0 before the first row. It is also the 0-based index the
-    /// next row gets; the current row, if one is open, has index <c>RowCount - 1</c>.
-    /// </summary>
-    public int RowCount => _row;
+    /// <summary>1-based number of the current (or last written) row; 0 before the first row.</summary>
+    public int RowNumber => _row;
 
-    /// <summary>
-    /// The number of cells written (or skipped) in the current row so far, 0 at the start of a row. It is also the
-    /// 0-based column index the next cell gets.
-    /// </summary>
-    public int ColumnCount => _column;
+    /// <summary>1-based column of the last written cell in the current row; 0 at the start of a row.</summary>
+    public int ColumnNumber => _column;
 
     internal (int FirstRow, int FirstColumn, int LastRow, int LastColumn)? AutoFilter => _autoFilter;
 
@@ -76,16 +70,11 @@ public sealed partial class Worksheet
     /// <summary>Starts the next row. Any open row is ended first. A following <c>AddRow</c> fills this row rather than starting another.</summary>
     /// <param name="height">Row height in points, or null for the default height.</param>
     /// <param name="style">Default format for the row's empty cells.</param>
-    public void BeginRow(double? height = null, StyleId style = default) => BeginRowCore(_row + 1, height, style, 0, false, false);
+    public void BeginRow(double? height = null, StyleId style = default) => BeginRow(_row + 1, height, style);
 
-    /// <summary>
-    /// Starts the row with the given 0-based index (0 is Excel's row 1), which must be at least <see cref="RowCount"/>:
-    /// rows are written top to bottom. Any open row is ended first.
-    /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="rowIndex"/> is outside 0 to 1048575.</exception>
-    /// <exception cref="InvalidOperationException"><paramref name="rowIndex"/> is below <see cref="RowCount"/>.</exception>
-    public void BeginRow(int rowIndex, double? height = null, StyleId style = default) =>
-        BeginRowCore(ToRowNumber(rowIndex), height, style, 0, false, false);
+    /// <summary>Starts the row with the given 1-based number, which must be greater than any row written so far.</summary>
+    public void BeginRow(int rowNumber, double? height = null, StyleId style = default) =>
+        BeginRowCore(rowNumber, height, style, 0, false, false);
 
     /// <summary>Starts the next row with a height, style, outline (grouping) level or hidden state. Any open row is ended first; a following <c>AddRow</c> fills this row.</summary>
     /// <example>
@@ -96,18 +85,10 @@ public sealed partial class Worksheet
     /// await sheet.AddRowAsync("Store A", 120);
     /// </code>
     /// </example>
-    public void BeginRow(RowOptions options) => BeginRowWithOptions(_row + 1, options);
+    public void BeginRow(RowOptions options) => BeginRow(_row + 1, options);
 
-    /// <summary>Like <see cref="BeginRow(RowOptions)"/> for the row with the given 0-based index, which must be at least <see cref="RowCount"/>.</summary>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="rowIndex"/> is outside 0 to 1048575.</exception>
-    /// <exception cref="InvalidOperationException"><paramref name="rowIndex"/> is below <see cref="RowCount"/>.</exception>
-    public void BeginRow(int rowIndex, RowOptions options)
-    {
-        ArgumentNullException.ThrowIfNull(options);
-        BeginRowWithOptions(ToRowNumber(rowIndex), options);
-    }
-
-    private void BeginRowWithOptions(int rowNumber, RowOptions options)
+    /// <summary>Like <see cref="BeginRow(RowOptions)"/> for the row with the given 1-based number.</summary>
+    public void BeginRow(int rowNumber, RowOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
         if (options.OutlineLevel is < 0 or > 7)
@@ -126,29 +107,13 @@ public sealed partial class Worksheet
         BeginRowCore(rowNumber, options.Height, options.Style, options.OutlineLevel, options.Hidden, options.Collapsed);
     }
 
-    /// <summary>Validates a 0-based row index from the public API and converts it to the 1-based number used internally.</summary>
-    private static int ToRowNumber(int rowIndex)
-    {
-        CellReference.ValidateRowIndex(rowIndex, nameof(rowIndex));
-        return rowIndex + 1;
-    }
-
-    private static ArgumentOutOfRangeException TooManyRows() =>
-        new("row", $"A worksheet cannot have more than {CellReference.MaxRows} rows (row indexes 0 to {CellReference.MaxRows - 1}).");
-
-    /// <summary>Starts the row with the 1-based <paramref name="rowNumber"/>.</summary>
     private void BeginRowCore(int rowNumber, double? height, StyleId style, int outlineLevel, bool hidden, bool collapsed)
     {
         EnsureWritable();
-        if ((uint)(rowNumber - 1) >= CellReference.MaxRows)
-        {
-            throw TooManyRows();
-        }
-
+        CellReference.ValidateRow(rowNumber);
         if (rowNumber <= _row)
         {
-            throw new InvalidOperationException(
-                $"Rows must be written in ascending order. Row index {rowNumber - 1} cannot follow row index {_row - 1}; the next row index is at least {_row}.");
+            throw new InvalidOperationException($"Rows must be written in ascending order. Row {rowNumber} follows row {_row}.");
         }
 
         if (height is < 0 or > 409)
@@ -233,11 +198,7 @@ public sealed partial class Worksheet
             CloseRow();
         }
 
-        if ((uint)(_row + count) > CellReference.MaxRows)
-        {
-            throw TooManyRows();
-        }
-
+        CellReference.ValidateRow(_row + count == 0 ? 1 : _row + count);
         _row += count;
     }
 
@@ -289,11 +250,7 @@ public sealed partial class Worksheet
         if (!_rowOpen)
         {
             // An empty row: emit nothing, but advance the row counter so the next row lands below it.
-            if (_row >= CellReference.MaxRows)
-            {
-                throw TooManyRows();
-            }
-
+            CellReference.ValidateRow(_row + 1);
             _row++;
             return;
         }
@@ -708,17 +665,11 @@ public sealed partial class Worksheet
 
     // ------------------------------------------------------------------ sheet features
 
-    /// <summary>
-    /// Merges a rectangular range of cells given by 0-based, inclusive positions: <c>MergeCells(0, 0, 0, 2)</c> merges
-    /// A1:C1. Ranges must not overlap a table. The range may include rows that are written later.
-    /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">A row is outside 0 to 1048575 or a column outside 0 to 16383.</exception>
-    /// <exception cref="ArgumentException">The range end precedes its start, or the range is a single cell.</exception>
-    /// <exception cref="InvalidOperationException">The range overlaps a table.</exception>
+    /// <summary>Merges a rectangular range of cells. Ranges must not overlap each other or a table.</summary>
     public void MergeCells(int firstRow, int firstColumn, int lastRow, int lastColumn)
     {
         EnsureNotCompleted();
-        var range = CellRange.FromIndexes(firstRow, firstColumn, lastRow, lastColumn);
+        var range = CellRange.Create(firstRow, firstColumn, lastRow, lastColumn);
         if (firstRow == lastRow && firstColumn == lastColumn)
         {
             throw new ArgumentException("A merged range must span more than one cell.");
@@ -733,27 +684,19 @@ public sealed partial class Worksheet
     }
 
     /// <summary>
-    /// Adds an auto filter (drop-down filter buttons) to a range, given by 0-based, inclusive positions, whose first
-    /// row is the header: <c>SetAutoFilter(0, 0, 99, 3)</c> filters A1:D100. The range cannot overlap a table, which
-    /// has its own filter.
+    /// Adds an auto filter (drop-down filter buttons) to a range whose first row is the header. The range
+    /// cannot overlap a table, which has its own filter.
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">A row is outside 0 to 1048575 or a column outside 0 to 16383.</exception>
-    /// <exception cref="ArgumentException">The range end precedes its start.</exception>
-    /// <exception cref="InvalidOperationException">The range overlaps a table.</exception>
     public void SetAutoFilter(int firstRow, int firstColumn, int lastRow, int lastColumn)
     {
         EnsureNotCompleted();
-        SetAutoFilterCore(CellRange.FromIndexes(firstRow, firstColumn, lastRow, lastColumn));
-    }
-
-    private void SetAutoFilterCore(CellRange range)
-    {
+        var range = CellRange.Create(firstRow, firstColumn, lastRow, lastColumn);
         if (OverlapsTable(range))
         {
             throw new InvalidOperationException("A worksheet auto filter cannot overlap a table (tables have their own filter).");
         }
 
-        _autoFilter = (range.FirstRow, range.FirstColumn, range.LastRow, range.LastColumn);
+        _autoFilter = (firstRow, firstColumn, lastRow, lastColumn);
     }
 
     /// <summary>
@@ -887,13 +830,7 @@ public sealed partial class Worksheet
         if (options?.AutoFit is { } autoFit)
         {
             // <cols> is inserted here once the sample has been measured.
-            // ColumnFit works with 1-based column numbers, like the rest of the writer's internals.
-            SortedDictionary<int, ColumnDefinition>? columns = null;
-            foreach (var (column, definition) in options.Columns)
-            {
-                (columns ??= [])[column + 1] = definition;
-            }
-
+            var columns = options.Columns.Count > 0 ? new SortedDictionary<int, ColumnDefinition>(options.Columns) : null;
             _fit = new ColumnFit(_writer.Styles, autoFit, columns, x.Length);
         }
         else if (options is { Columns.Count: > 0 })
@@ -901,7 +838,7 @@ public sealed partial class Worksheet
             x.WriteRaw("<cols>"u8);
             foreach (var (column, definition) in options.Columns)
             {
-                WriteColumn(x, column + 1, definition.Width, definition.Style, definition.Hidden);
+                WriteColumn(x, column, definition.Width, definition.Style, definition.Hidden);
             }
 
             x.WriteRaw("</cols>"u8);
@@ -910,7 +847,6 @@ public sealed partial class Worksheet
         x.WriteRaw("<sheetData>"u8);
     }
 
-    /// <summary>Writes a <c>&lt;col&gt;</c> element for the 1-based <paramref name="column"/>.</summary>
     internal static void WriteColumn(Utf8XmlBuffer x, int column, double? width, StyleId style, bool hidden)
     {
         x.WriteRaw("<col min=\""u8);
@@ -974,7 +910,7 @@ public sealed partial class Worksheet
         if (_autoFilter is { } f)
         {
             x.WriteRaw("<autoFilter ref=\""u8);
-            x.WriteEscaped(CellReference.FormatRange(f.FirstRow, f.FirstColumn, f.LastRow, f.LastColumn));
+            x.WriteEscaped(CellReference.ToRange(f.FirstRow, f.FirstColumn, f.LastRow, f.LastColumn));
             x.WriteRaw("\"/>"u8);
         }
 

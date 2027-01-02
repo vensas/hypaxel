@@ -28,7 +28,6 @@ internal sealed class ColumnFit
 
     private readonly StyleRegistry _styles;
     private readonly AutoFitOptions _settings;
-    // Explicit column definitions keyed by 1-based column number.
     private readonly SortedDictionary<int, ColumnDefinition>? _columns;
     private float[] _widths = [];
     private StyleFit?[] _styleFits = [];

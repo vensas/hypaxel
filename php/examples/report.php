@@ -30,7 +30,7 @@ $total = $writer->addStyle(Style::create()->bold()->numberFormat(NumberFormat::T
 
 $sheet = $writer->addWorksheet('Sales', new SheetOptions(freezeRows: 2, columnWidths: [20, 14, 14], tabColor: '#305496'));
 $sheet->beginRow(height: 24.0)->write('Sales report', $title)->endRow();
-$sheet->mergeCells(0, 0, 0, 2); // A1:C1 (0-based, inclusive)
+$sheet->mergeCells(1, 1, 1, 3);
 $sheet->writeRow(['Product', 'Date', 'Revenue'], $header);
 $sheet->writeRows([
     ['Widget', new DateTimeImmutable('2024-05-01'), new Styled(1234.5, $money)],

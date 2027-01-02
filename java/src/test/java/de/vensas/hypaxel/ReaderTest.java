@@ -93,7 +93,7 @@ class ReaderTest {
             try (XlsxReader reader = XlsxReader.open(xlsx); SheetReader rows = reader.worksheet("Data")) {
                 assertEquals(storage == StringStorage.SHARED, reader.sharedStringCount() > 0);
                 Row row = rows.nextRow();
-                assertEquals(0, row.index());
+                assertEquals(1, row.number());
                 assertEquals(Value.of("text"), row.getValue(0));
                 assertEquals(Value.of(42), row.getValue(1));
                 assertEquals(Value.of(-1_234_567_890_123.0), row.getValue(2));
@@ -129,7 +129,7 @@ class ReaderTest {
 
                 // A formula without a cached value and a styled blank have no value; "" is a string.
                 row = rows.nextRow();
-                assertEquals(3, row.index());
+                assertEquals(4, row.number());
                 assertEquals(List.of(new CellValue(2, Value.of(""))), row.cells());
 
                 assertNull(rows.nextRow());
@@ -180,8 +180,8 @@ class ReaderTest {
             assertEquals(XlsxException.Kind.SHEET_NOT_FOUND, assertThrows(XlsxException.class, () -> reader.worksheet(3)).kind());
             assertEquals(XlsxException.Kind.SHEET_NOT_FOUND, assertThrows(XlsxException.class, () -> reader.worksheet(-1)).kind());
         }
-        assertEquals(List.of("0: [c, 3]"), dump(xlsx, "q&a <1>"));
-        assertEquals(List.of("0: [b, 2]"), dump(xlsx, "Secret"));
+        assertEquals(List.of("1: [c, 3]"), dump(xlsx, "q&a <1>"));
+        assertEquals(List.of("1: [b, 2]"), dump(xlsx, "Secret"));
     }
 
     @Test
@@ -226,21 +226,21 @@ class ReaderTest {
     }
 
     @Test
-    void skipsMissingAndValuelessRowsAndReportsRowIndexes() throws IOException {
+    void skipsMissingAndValuelessRowsAndReportsRowNumbers() throws IOException {
         byte[] xlsx = Xlsx.write(writer -> {
             Worksheet s = writer.addWorksheet("S");
             s.addRow("first");
-            s.beginRowAt(4, 30.0, StyleId.DEFAULT).endRow();
-            s.beginRowAt(999).skipCells(2).write("C1000").endRow();
-            s.beginRowAt(XlsxWriter.MAX_ROWS - 1).skipCells(XlsxWriter.MAX_COLUMNS - 1).write("last").endRow();
+            s.beginRowAt(5, 30.0, StyleId.DEFAULT).endRow();
+            s.beginRowAt(1_000).skipCells(2).write("C1000").endRow();
+            s.beginRowAt(XlsxWriter.MAX_ROWS).skipCells(XlsxWriter.MAX_COLUMNS - 1).write("last").endRow();
         });
         List<String> seen = new ArrayList<>();
         try (XlsxReader reader = XlsxReader.open(xlsx); SheetReader rows = reader.worksheet("S")) {
             for (Row row = rows.nextRow(); row != null; row = rows.nextRow()) {
-                seen.add(row.index() + ":" + row.width() + ":" + row.values().size() + ":" + row.cellCount());
+                seen.add(row.number() + ":" + row.width() + ":" + row.values().size() + ":" + row.cellCount());
             }
         }
-        assertEquals(List.of("0:1:1:1", "999:3:3:1", "1048575:16384:16384:1"), seen);
+        assertEquals(List.of("1:1:1:1", "1000:3:3:1", "1048576:16384:16384:1"), seen);
     }
 
     @Test
@@ -270,8 +270,8 @@ class ReaderTest {
             workbook.write(out);
             xlsx = out.toByteArray();
         }
-        assertEquals(List.of("0: [Name, Amount]", "1: [Widget, 12.5]", "2: [, , , TRUE]", "3: [2024-05-01T08:30:00]", "4: [2]",
-                "5: [, , Widget]", "6: [#N/A]"), dump(xlsx, "Report"));
+        assertEquals(List.of("1: [Name, Amount]", "2: [Widget, 12.5]", "3: [, , , TRUE]", "4: [2024-05-01T08:30:00]", "5: [2]",
+                "6: [, , Widget]", "7: [#N/A]"), dump(xlsx, "Report"));
         assertEquals(List.of(), dump(xlsx, "Second"));
     }
 
@@ -291,7 +291,7 @@ class ReaderTest {
         }
         List<String> rows = dump(xlsx, "Big");
         assertEquals(100, rows.size());
-        assertEquals("99: [row 99, 99]", rows.get(99));
+        assertEquals("100: [row 99, 99]", rows.get(99));
     }
 
     @Test
@@ -307,7 +307,7 @@ class ReaderTest {
                 + "<x:c t=\"d\"><x:v>2024-05-01T08:30:00</x:v></x:c><x:c t=\"inlineStr\"><x:is><x:t><![CDATA[<cdata> & _x0041_]]></x:t></x:is></x:c>"
                 + "<x:c t=\"inlineStr\"><x:is><x:t>line1\r\nline2</x:t></x:is></x:c><x:c t=\"e\"><x:v>#N/A</x:v></x:c><x:c t=\"n\"><x:v> 1.5E3 </x:v></x:c></x:row>"
                 + "</x:sheetData><x:mergeCells count=\"0\"/></x:worksheet>";
-        assertEquals(List.of("0: [1, ab, FALSE]", "2: [1, , 4]", "3: [Tokyo & , 2024-05-01T08:30:00, <cdata> & A, line1\nline2, #N/A, 1500]"),
+        assertEquals(List.of("1: [1, ab, FALSE]", "3: [1, , 4]", "4: [Tokyo & , 2024-05-01T08:30:00, <cdata> & A, line1\nline2, #N/A, 1500]"),
                 dump(singleSheet(sheet, ""), "S"));
     }
 
@@ -325,7 +325,7 @@ class ReaderTest {
         String sst = "<sst><si><t>shared</t></si><si><r><t>ri</t></r><r><t>ch</t></r></si></sst>";
         String rels = "<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings\" Target=\"sharedStrings.xml\"/>";
         byte[] xlsx = singleSheet(sheet, rels, "xl/sharedStrings.xml", sst);
-        assertEquals(List.of("0: [shared,  a<b , 2.5, rich, xB, , , , , , v as text, 7, not a date, 06:00:00, 2024-05-01, TRUE]", "1: [1, 2, 3]"),
+        assertEquals(List.of("1: [shared,  a<b , 2.5, rich, xB, , , , , , v as text, 7, not a date, 06:00:00, 2024-05-01, TRUE]", "2: [1, 2, 3]"),
                 dump(xlsx, "S"));
         try (XlsxReader reader = XlsxReader.open(xlsx); SheetReader rows = reader.worksheet(0)) {
             Row row = rows.nextRow();
@@ -344,7 +344,7 @@ class ReaderTest {
         String sheet = "<worksheet><sheetData><row r=\"1\"><c r=\"A1\" s=\"1\"><v>45413</v></c><c r=\"B1\" s=\"2\"><v>45413</v></c>"
                 + "<c r=\"C1\" s=\"3\"><v>45413</v></c><c r=\"D1\" s=\"99\"><v>1</v></c></row></sheetData></worksheet>";
         String rels = "<Relationship Id=\"rId9\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"/xl/styles.xml\"/>";
-        assertEquals(List.of("0: [2024-05-01, 2024-05-01, 45413, 1]"), dump(singleSheet(sheet, rels, "xl/styles.xml", styles), "S"));
+        assertEquals(List.of("1: [2024-05-01, 2024-05-01, 45413, 1]"), dump(singleSheet(sheet, rels, "xl/styles.xml", styles), "S"));
     }
 
     @Test
@@ -418,21 +418,21 @@ class ReaderTest {
             XlsxException e = assertThrows(XlsxException.class, rows::nextRow);
             assertEquals(XlsxException.Kind.MALFORMED, e.kind());
             assertEquals("xl/worksheets/sheet1.xml", e.part());
-            assertTrue(e.getMessage().contains("row index 0 has an invalid shared string index \"7\""), e.getMessage());
+            assertTrue(e.getMessage().contains("row 1 has an invalid shared string index \"7\""), e.getMessage());
             assertNull(rows.nextRow(), "a failed reader stays at its end");
         }
 
         assertTrue(rowsError(singleSheet("<worksheet><sheetData><row r=\"1\"><c r=\"A1\"><v>1,5</v></c></row></sheetData></worksheet>", ""))
                 .contains("invalid number \"1,5\""));
         assertTrue(rowsError(singleSheet("<worksheet><sheetData><row r=\"2\"><c t=\"b\"><v>yes</v></c></row></sheetData></worksheet>", ""))
-                .contains("row index 1 has an invalid boolean \"yes\""));
+                .contains("row 2 has an invalid boolean \"yes\""));
         assertTrue(rowsError(singleSheet("<worksheet><sheetData><row r=\"1\"><c r=\"1A\"><v>1</v></c></row></sheetData></worksheet>", ""))
                 .contains("invalid reference"));
         assertTrue(rowsError(singleSheet("<worksheet><sheetData><row r=\"1\"><c r=\"XFE1\"><v>1</v></c></row></sheetData></worksheet>", ""))
                 .contains("invalid reference"));
         assertTrue(rowsError(singleSheet("<worksheet><sheetData><row r=\"1\"><c t=\"x\"><v>1</v></c></row></sheetData></worksheet>", ""))
                 .contains("unknown type"));
-        assertTrue(rowsError(singleSheet("<worksheet><sheetData><row r=\"x\"/></sheetData></worksheet>", "")).contains("invalid r attribute"));
+        assertTrue(rowsError(singleSheet("<worksheet><sheetData><row r=\"x\"/></sheetData></worksheet>", "")).contains("invalid row number"));
         assertTrue(rowsError(singleSheet("<worksheet><sheetData><row r=\"1048577\"/></sheetData></worksheet>", "")).contains("outside"));
         assertTrue(rowsError(singleSheet("<worksheet><sheetData><row><c><v>1&bogus;</v></c></row></sheetData></worksheet>", ""))
                 .contains("unknown entity"));
@@ -529,7 +529,7 @@ class ReaderTest {
         double expected = 0;
         try (XlsxReader reader = XlsxReader.open(xlsx); SheetReader rows = reader.worksheet("Big")) {
             for (Row row = rows.nextRow(); row != null; row = rows.nextRow()) {
-                assertEquals(count, row.index());
+                assertEquals(count + 1, row.number());
                 sum += row.getNumber(2);
                 expected += count * 0.5;
                 count++;
@@ -600,7 +600,7 @@ class ReaderTest {
                 assertEquals(List.of("a", 1.5, true, LocalDateTime.of(2024, 5, 1, 0, 0)), rows.get(0).toList());
                 assertEquals(java.util.Arrays.asList(null, null, "c"), rows.get(1).toList());
                 assertEquals(List.of(Value.EMPTY, Value.EMPTY, Value.of("c")), rows.get(1).values());
-                assertEquals("1: [, , c]", rows.get(1).toString());
+                assertEquals("2: [, , c]", rows.get(1).toString());
                 assertEquals(2.25, rows.get(2).getNumber(0));
             }
             try (SheetReader rows = reader.worksheet("S")) {
@@ -630,11 +630,11 @@ class ReaderTest {
                 Row copy = row.copy();
                 rows.nextRow();
                 assertEquals("a", copy.getString(0));
-                assertEquals(0, copy.index());
+                assertEquals(1, copy.number());
                 assertEquals(rows.sheet(), reader.sheets().get(0));
                 java.util.Iterator<Row> it = rows.iterator();
                 assertTrue(it.hasNext());
-                assertEquals(2, it.next().index());
+                assertEquals(3, it.next().number());
                 assertFalse(it.hasNext());
                 assertThrows(java.util.NoSuchElementException.class, it::next);
             }

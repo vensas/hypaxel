@@ -311,10 +311,10 @@ impl NativeWriter {
         self.engine.autofilter(first_row, first_col, last_row, last_col).map_err(to_napi)
     }
 
-    /// The number of rows started in the current worksheet: the index the next row gets.
+    /// 1-based number of the last written row of the current worksheet (0 before the first row).
     #[napi]
-    pub fn row_count(&mut self) -> Result<u32> {
-        self.engine.row_count().map_err(to_napi)
+    pub fn row(&mut self) -> Result<u32> {
+        self.engine.row().map_err(to_napi)
     }
 
     /// Number of compressed bytes waiting to be drained.
@@ -354,7 +354,7 @@ impl NativeWriter {
     }
 }
 
-/// Returns the column letters for a 0-based column index (0 → "A", 26 → "AA").
+/// Returns the column letters for a 1-based column index (1 → "A", 27 → "AA").
 #[napi]
 pub fn column_name(column: u32) -> Result<String> {
     hypaxel_js_engine::column_name(column).map_err(to_napi)

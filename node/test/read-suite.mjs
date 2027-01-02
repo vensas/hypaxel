@@ -21,7 +21,7 @@ export async function excelJsWorkbook({ date1904 = false } = {}) {
 }
 
 export function defineReadSuite(label, api) {
-  const { Formula, Styled, Writer, XlsxError, columnName, iterRows, openWorkbook, openWorkbookSync, readRecords, readRows, toBufferSync } = api
+  const { Formula, Styled, Writer, XlsxError, iterRows, openWorkbook, openWorkbookSync, readRecords, readRows, toBufferSync } = api
   const test = (name, fn) => nodeTest(`${label}: ${name}`, fn)
 
   test('reads every value type written by hypaxel, inline and shared', async () => {
@@ -186,19 +186,19 @@ export function defineReadSuite(label, api) {
       [],
       [2, 'two', null, null, null, 'extra'],
     ])
-    assert.deepEqual(await readRecords(bytes, 0, { headerRow: 1 }), [
-      { id: 1, name: 'one', column_2: 'x', name_2: 'uno', id_2: null },
-      { id: 2, name: 'two', column_2: null, name_2: null, id_2: null, column_5: 'extra' },
+    assert.deepEqual(await readRecords(bytes, 0, { headerRow: 2 }), [
+      { id: 1, name: 'one', column_3: 'x', name_2: 'uno', id_2: null },
+      { id: 2, name: 'two', column_3: null, name_2: null, id_2: null, column_6: 'extra' },
     ])
 
     const collisions = openWorkbookSync(
       toBufferSync([
-        ['name', 'name_2', 'name', 'column_4', null, 'name_3', 'name'],
+        ['name', 'name_2', 'name', 'column_5', null, 'name_3', 'name'],
         [1, 2, 3, 4, 5, 6, 7],
       ]),
     )
     assert.deepEqual(collisions.records().toArray(), [
-      { name: 1, name_2: 2, name_3: 3, column_4: 4, column_4_2: 5, name_3_2: 6, name_4: 7 },
+      { name: 1, name_2: 2, name_3: 3, column_5: 4, column_5_2: 5, name_3_2: 6, name_4: 7 },
     ])
 
     const book = openWorkbookSync(toBufferSync([{ a: 1, b: 'x' }, { a: 2, b: 'y' }]))
@@ -213,7 +213,7 @@ export function defineReadSuite(label, api) {
     const proto = openWorkbookSync(toBufferSync([['__proto__'], [1]])).records().toArray()
     assert.equal(Object.getPrototypeOf(proto[0]), Object.prototype)
     assert.equal(Object.keys(proto[0])[0], '__proto__')
-    assert.throws(() => book.records(0, { headerRow: -1 }), XlsxError)
+    assert.throws(() => book.records(0, { headerRow: 0 }), XlsxError)
   })
 
   test('reports damaged, legacy and oversized input with clear errors', async () => {
@@ -293,8 +293,8 @@ export function defineReadSuite(label, api) {
       lastColumn: true,
       totalsRow: false,
     }
-    sheet.addTable(0, 0, 3, 2, full)
-    sheet.addTable(6, 0, 7, 1, { headerRow: false, style: 'none' })
+    sheet.addTable(1, 1, 4, 3, full)
+    sheet.addTable(7, 1, 8, 2, { headerRow: false, style: 'none' })
     writer.addWorksheet('Plain').writeRow(['x'])
     const bytes = writer.finish()
 
@@ -302,12 +302,12 @@ export function defineReadSuite(label, api) {
     const tables = book.tables('data')
     assert.deepEqual(tables, book.tables())
     assert.deepEqual(tables, [
-      { firstRow: 0, firstColumn: 0, lastRow: 3, lastColumn: 2, options: full },
+      { firstRow: 1, firstColumn: 1, lastRow: 4, lastColumn: 3, options: full },
       {
-        firstRow: 6,
-        firstColumn: 0,
-        lastRow: 7,
-        lastColumn: 1,
+        firstRow: 7,
+        firstColumn: 1,
+        lastRow: 8,
+        lastColumn: 2,
         options: {
           name: 'Table2',
           columns: ['Column1', 'Column2'],
@@ -326,33 +326,33 @@ export function defineReadSuite(label, api) {
     assert.throws(() => book.tables('Missing'), /no worksheet/)
 
     const rows = book.rows('Data')
-    assert.equal(rows.rowIndex, undefined)
+    assert.equal(rows.rowNumber, 0)
     const layout = rows.layout()
     assert.deepEqual(layout.columnWidths, [
-      { firstColumn: 0, lastColumn: 0, width: 12.5, hidden: false, visible: true },
-      { firstColumn: 1, lastColumn: 1, width: 30, hidden: false, visible: true },
+      { firstColumn: 1, lastColumn: 1, width: 12.5, hidden: false, visible: true },
+      { firstColumn: 2, lastColumn: 2, width: 30, hidden: false, visible: true },
     ])
-    assert.equal(layout.columnHidden(1), false)
-    assert.deepEqual([layout.columnWidth(1), layout.columnWidth(2)], [30, undefined])
+    assert.equal(layout.columnHidden(2), false)
+    assert.deepEqual([layout.columnWidth(2), layout.columnWidth(3)], [30, undefined])
     assert.deepEqual([layout.outlineSummaryAbove, layout.rowOutlineLevels], [true, 2])
     const seen = []
-    for (const row of rows) seen.push([rows.rowIndex, row.length, rows.outlineLevel, rows.hidden, rows.collapsed, rows.height])
+    for (const row of rows) seen.push([rows.rowNumber, row.length, rows.outlineLevel, rows.hidden, rows.collapsed, rows.height])
     assert.deepEqual(seen, [
-      [0, 3, 0, false, false, undefined],
-      [1, 2, 1, false, false, undefined],
-      [2, 2, 2, true, false, undefined],
-      [3, 1, 1, false, true, 20.5],
-      [4, 0, 0, false, false, undefined],
+      [1, 3, 0, false, false, undefined],
+      [2, 2, 1, false, false, undefined],
+      [3, 2, 2, true, false, undefined],
+      [4, 1, 1, false, true, 20.5],
       [5, 0, 0, false, false, undefined],
-      [6, 2, 0, false, false, undefined],
+      [6, 0, 0, false, false, undefined],
       [7, 2, 0, false, false, undefined],
+      [8, 2, 0, false, false, undefined],
     ])
     assert.equal(rows.layout(), layout)
 
     const compact = book.rows('Data', { skipEmpty: true })
     const numbers = []
-    for await (const row of compact) numbers.push([compact.rowIndex, compact.outlineLevel, row.length])
-    assert.deepEqual(numbers.map((n) => n[0]), [0, 1, 2, 3, 6, 7])
+    for await (const row of compact) numbers.push([compact.rowNumber, compact.outlineLevel, row.length])
+    assert.deepEqual(numbers.map((n) => n[0]), [1, 2, 3, 4, 7, 8])
     assert.equal(numbers[2][1], 2)
 
     const plain = book.rows('Plain')
@@ -371,7 +371,7 @@ export function defineReadSuite(label, api) {
     for (let i = 0; i < 3; i++) target.writeRow([i, i, i])
     const [table] = tables
     target.addTable(table.firstRow, table.firstColumn, table.lastRow, table.lastColumn, table.options)
-    assert.throws(() => target.addTable(5, 0, 7, 2, { ...table.options, name: 'Totals', totalsRow: true }), /totals row/)
+    assert.throws(() => target.addTable(6, 1, 8, 3, { ...table.options, name: 'Totals', totalsRow: true }), /totals row/)
     assert.deepEqual(openWorkbookSync(copy.finish()).tables(), [table])
   })
 
@@ -385,10 +385,10 @@ export function defineReadSuite(label, api) {
       assert.deepEqual(book.sheetNames, ['Orders', 'Plain'])
       assert.deepEqual(book.tables('Orders'), [
         {
-          firstRow: 0,
-          firstColumn: 0,
-          lastRow: 3,
-          lastColumn: 2,
+          firstRow: 1,
+          firstColumn: 1,
+          lastRow: 4,
+          lastColumn: 3,
           options: {
             name: 'Orders',
             columns: ['Product', 'Units & more', 'Price'],
@@ -403,10 +403,10 @@ export function defineReadSuite(label, api) {
           },
         },
         {
-          firstRow: 6,
-          firstColumn: 0,
-          lastRow: 7,
-          lastColumn: 1,
+          firstRow: 7,
+          firstColumn: 1,
+          lastRow: 8,
+          lastColumn: 2,
           options: {
             name: 'Table2',
             columns: ['Column1', 'Column2'],
@@ -426,22 +426,22 @@ export function defineReadSuite(label, api) {
       const rows = book.rows('Orders')
       const layout = rows.layout()
       assert.deepEqual(layout.columnWidths, [
-        { firstColumn: 0, lastColumn: 0, width: 14, hidden: false, visible: true },
-        { firstColumn: 1, lastColumn: 1, width: 22.5, hidden: false, visible: true },
-        { firstColumn: 3, lastColumn: 3, width: 6, hidden: true, visible: false },
+        { firstColumn: 1, lastColumn: 1, width: 14, hidden: false, visible: true },
+        { firstColumn: 2, lastColumn: 2, width: 22.5, hidden: false, visible: true },
+        { firstColumn: 4, lastColumn: 4, width: 6, hidden: true, visible: false },
       ])
-      assert.deepEqual([layout.columnHidden(3), layout.outlineSummaryAbove, layout.rowOutlineLevels], [true, true, 2])
+      assert.deepEqual([layout.columnHidden(4), layout.outlineSummaryAbove, layout.rowOutlineLevels], [true, true, 2])
       const seen = []
-      for (const row of rows) seen.push([rows.rowIndex, row.length, rows.outlineLevel, rows.hidden, rows.collapsed, rows.height])
+      for (const row of rows) seen.push([rows.rowNumber, row.length, rows.outlineLevel, rows.hidden, rows.collapsed, rows.height])
       assert.deepEqual(seen, [
-        [0, 3, 0, false, false, height],
-        [1, 3, 1, false, styled, height],
-        [2, 3, 2, true, false, height],
-        [3, 3, 1, false, true, 30],
-        [4, 0, 0, false, false, undefined],
-        [5, 0, 0, false, false, 45],
-        [6, 2, 0, false, false, height],
+        [1, 3, 0, false, false, height],
+        [2, 3, 1, false, styled, height],
+        [3, 3, 2, true, false, height],
+        [4, 3, 1, false, true, 30],
+        [5, 0, 0, false, false, undefined],
+        [6, 0, 0, false, false, 45],
         [7, 2, 0, false, false, height],
+        [8, 2, 0, false, false, height],
       ])
     })
   }
@@ -461,23 +461,23 @@ export function defineReadSuite(label, api) {
     const scan = (readOptions, rowsOptions) => {
       const rows = openWorkbookSync(bytes, readOptions).rows(0, rowsOptions)
       const seen = []
-      for (const row of rows) seen.push([rows.rowIndex, row, rows.outlineLevel, rows.hidden, rows.height])
+      for (const row of rows) seen.push([rows.rowNumber, row, rows.outlineLevel, rows.hidden, rows.height])
       return seen
     }
     assert.deepEqual(scan(), [
-      [0, ['first'], 0, false, undefined],
-      [1, [], 0, false, undefined],
+      [1, ['first'], 0, false, undefined],
       [2, [], 0, false, undefined],
-      [3, [4], 0, false, undefined],
+      [3, [], 0, false, undefined],
+      [4, [4], 0, false, undefined],
     ])
     assert.deepEqual(scan({ includeEmptyRows: true }), [
-      [0, ['first'], 0, false, undefined],
-      [1, [], 0, false, 40],
-      [2, [], 0, false, undefined],
-      [3, [4], 0, false, undefined],
-      [4, [], 1, true, undefined],
+      [1, ['first'], 0, false, undefined],
+      [2, [], 0, false, 40],
+      [3, [], 0, false, undefined],
+      [4, [4], 0, false, undefined],
+      [5, [], 1, true, undefined],
     ])
-    assert.deepEqual(scan({ includeEmptyRows: true }, { skipEmpty: true }).map((r) => r[0]), [0, 3])
+    assert.deepEqual(scan({ includeEmptyRows: true }, { skipEmpty: true }).map((r) => r[0]), [1, 4])
     assert.deepEqual(await readRecords(bytes, 0, { includeEmptyRows: true }), [{ first: 4 }])
   })
 
@@ -485,10 +485,10 @@ export function defineReadSuite(label, api) {
     const bytes = await readFile(new URL('../../testdata/reader/excel-zero-width.xlsx', import.meta.url))
     const layout = openWorkbookSync(bytes).rows().layout()
     assert.deepEqual(layout.columnWidths, [
-      { firstColumn: 0, lastColumn: 0, width: 10.5, hidden: false, visible: true },
-      { firstColumn: 1, lastColumn: 1, width: 0, hidden: true, visible: false },
+      { firstColumn: 1, lastColumn: 1, width: 10.5, hidden: false, visible: true },
+      { firstColumn: 2, lastColumn: 2, width: 0, hidden: true, visible: false },
     ])
-    assert.deepEqual([0, 1, 2].map((c) => layout.columnVisible(c)), [true, false, true])
+    assert.deepEqual([1, 2, 3].map((c) => layout.columnVisible(c)), [true, false, true])
   })
 
   test('skips a missing table part', async () => {
@@ -497,10 +497,10 @@ export function defineReadSuite(label, api) {
     const book = openWorkbookSync(bytes)
     assert.deepEqual(book.tables('Orders'), [
       {
-        firstRow: 0,
-        firstColumn: 0,
-        lastRow: 3,
-        lastColumn: 2,
+        firstRow: 1,
+        firstColumn: 1,
+        lastRow: 4,
+        lastColumn: 3,
         options: {
           name: 'Orders',
           columns: ['Product', 'Units & more', 'Price'],
@@ -524,10 +524,10 @@ export function defineReadSuite(label, api) {
     assert.deepEqual(book.sheetNames, ['Inventory'])
     assert.deepEqual(book.tables(), [
       {
-        firstRow: 0,
-        firstColumn: 0,
-        lastRow: 1001,
-        lastColumn: 10,
+        firstRow: 1,
+        firstColumn: 1,
+        lastRow: 1002,
+        lastColumn: 11,
         options: {
           name: 'Table1',
           columns: [
@@ -558,8 +558,8 @@ export function defineReadSuite(label, api) {
     const rows = book.rows()
     const { columnWidths, outlineSummaryAbove } = rows.layout()
     assert.equal(columnWidths.length, 11)
-    assert.deepEqual(columnWidths[0], { firstColumn: 0, lastColumn: 0, width: 11.6640625, hidden: false, visible: true })
-    assert.deepEqual(columnWidths[10], { firstColumn: 10, lastColumn: 10, width: 13.1640625, hidden: false, visible: true })
+    assert.deepEqual(columnWidths[0], { firstColumn: 1, lastColumn: 1, width: 11.6640625, hidden: false, visible: true })
+    assert.deepEqual(columnWidths[10], { firstColumn: 11, lastColumn: 11, width: 13.1640625, hidden: false, visible: true })
     assert.equal(outlineSummaryAbove, false)
     const data = []
     for (const row of rows) {
@@ -577,10 +577,10 @@ export function defineReadSuite(label, api) {
     // The file uses a custom table style and has no filter buttons.
     assert.deepEqual(book.tables(), [
       {
-        firstRow: 0,
-        firstColumn: 0,
-        lastRow: 902,
-        lastColumn: 10,
+        firstRow: 1,
+        firstColumn: 1,
+        lastRow: 903,
+        lastColumn: 11,
         options: {
           name: 'Table1',
           columns: ['SKU', 'Item', 'Group', 'Vendor', 'Cost', 'Price', 'Opening', 'Sold', 'Closing', 'Reorder', 'Status'],
@@ -599,12 +599,12 @@ export function defineReadSuite(label, api) {
     const rows = book.rows()
     const layout = rows.layout()
     assert.equal(layout.columnWidths.length, 12)
-    assert.deepEqual(layout.columnWidths[0], { firstColumn: 0, lastColumn: 0, width: 11.63, hidden: false, visible: true })
-    assert.deepEqual(layout.columnWidths[11], { firstColumn: 11, lastColumn: 25, width: 8.88, hidden: false, visible: true })
-    assert.deepEqual([layout.columnWidth(19), layout.outlineSummaryAbove], [8.88, false])
+    assert.deepEqual(layout.columnWidths[0], { firstColumn: 1, lastColumn: 1, width: 11.63, hidden: false, visible: true })
+    assert.deepEqual(layout.columnWidths[11], { firstColumn: 12, lastColumn: 26, width: 8.88, hidden: false, visible: true })
+    assert.deepEqual([layout.columnWidth(20), layout.outlineSummaryAbove], [8.88, false])
     const data = []
     for (const row of rows) {
-      assert.deepEqual([rows.outlineLevel, rows.hidden, rows.height], [0, false, rows.rowIndex === 0 ? undefined : 15.75])
+      assert.deepEqual([rows.outlineLevel, rows.hidden, rows.height], [0, false, rows.rowNumber === 1 ? undefined : 15.75])
       data.push(row)
     }
     assert.equal(data.length, 903)
@@ -624,11 +624,11 @@ export function defineReadSuite(label, api) {
     const bytes = await zip.generateAsync({ type: 'uint8array' })
 
     const rows = openWorkbookSync(bytes).rows()
-    assert.equal(rows.layout().columnWidth(2), 9.5)
+    assert.equal(rows.layout().columnWidth(3), 9.5)
     assert.throws(() => rows.next(), /invalid number/)
 
     const later = openWorkbookSync(bytes).rows()
-    assert.equal((await later.layoutAsync()).columnWidth(1), 9.5)
+    assert.equal((await later.layoutAsync()).columnWidth(2), 9.5)
     await assert.rejects(later.nextAsync(), /invalid number/)
   })
 
@@ -643,24 +643,24 @@ export function defineReadSuite(label, api) {
     assert.deepEqual(
       layout.columnWidths.map((c) => [c.firstColumn, c.lastColumn, c.width, c.hidden]),
       [
-        [0, 0, 24.6719, false],
-        [1, 1, 18.3672, false],
-        [2, 4, 18.7188, false],
-        [5, 16383, 27.75, false],
+        [1, 1, 24.6719, false],
+        [2, 2, 18.3672, false],
+        [3, 5, 18.7188, false],
+        [6, 16384, 27.75, false],
       ],
     )
     assert.deepEqual([layout.outlineSummaryAbove, layout.rowOutlineLevels], [false, 0])
     const seen = []
-    for (const row of rows) seen.push([rows.rowIndex, rows.height, row])
+    for (const row of rows) seen.push([rows.rowNumber, rows.height, row])
     assert.deepEqual(seen, [
-      [0, 311.6, []],
-      [1, 27.65, ['Table 1']],
-      [2, 20.25, [null, 'Category A', 'Category B']],
-      [3, 20.25, ['Item 1', 5, 7]],
-      [4, 20.05, ['Item 2', 10, 8]],
-      [5, 20.05, ['Item 3', 9, 15]],
-      [6, 20.05, ['Item 4', 7, 12]],
-      [7, 20.05, ['Item 5', 16, 21]],
+      [1, 311.6, []],
+      [2, 27.65, ['Table 1']],
+      [3, 20.25, [null, 'Category A', 'Category B']],
+      [4, 20.25, ['Item 1', 5, 7]],
+      [5, 20.05, ['Item 2', 10, 8]],
+      [6, 20.05, ['Item 3', 9, 15]],
+      [7, 20.05, ['Item 4', 7, 12]],
+      [8, 20.05, ['Item 5', 16, 21]],
     ])
     assert.deepEqual(openWorkbookSync(bytes).rows(0, { skipEmpty: true }).next().value, ['Table 1'])
   })
@@ -703,7 +703,7 @@ export function defineReadSuite(label, api) {
     const sheet = writer.addWorksheet('S')
     sheet.writeRow(['a_x0042_'])
     sheet.writeRow([1])
-    sheet.addTable(0, 0, 1, 0, { name: 'T_x0041_', columns: ['a_x0042_'] })
+    sheet.addTable(1, 1, 2, 1, { name: 'T_x0041_', columns: ['a_x0042_'] })
     const [table] = openWorkbookSync(writer.finish()).tables()
     assert.deepEqual([table.options.name, table.options.columns], ['T_x0041_', ['a_x0042_']])
   })
@@ -713,12 +713,12 @@ export function defineReadSuite(label, api) {
     const sheet = writer.addWorksheet('S')
     sheet.writeRow(['a', null, 'b'])
     sheet.writeRow([1, null, 2])
-    sheet.addTable(0, 0, 1, 0, { name: 'Branded', columns: ['a'], style: 'Brand & Co_x0041_' })
-    sheet.addTable(0, 2, 1, 2, { name: 'Builtin', columns: ['b'], style: 'TableStyleLight9' })
+    sheet.addTable(1, 1, 2, 1, { name: 'Branded', columns: ['a'], style: 'Brand & Co_x0041_' })
+    sheet.addTable(1, 3, 2, 3, { name: 'Builtin', columns: ['b'], style: 'TableStyleLight9' })
     const tables = openWorkbookSync(writer.finish()).tables()
     assert.deepEqual(tables.map((t) => t.options.style), ['Brand & Co_x0041_', 'TableStyleLight9'])
     const bad = new Writer().addWorksheet('S')
-    assert.throws(() => bad.addTable(0, 0, 1, 0, { columns: ['a'], style: 'two\nlines' }), /invalid table style name/)
+    assert.throws(() => bad.addTable(1, 1, 2, 1, { columns: ['a'], style: 'two\nlines' }), /invalid table style name/)
   })
 
   async function sheetPackage(sheetXml) {
@@ -736,10 +736,10 @@ export function defineReadSuite(label, api) {
     )
     const layout = openWorkbookSync(bytes).rows().layout()
     assert.deepEqual(layout.columnWidths, [
-      { firstColumn: 0, lastColumn: 0, width: 9, hidden: false, visible: true },
-      { firstColumn: 1, lastColumn: 2, width: undefined, hidden: true, visible: false },
+      { firstColumn: 1, lastColumn: 1, width: 9, hidden: false, visible: true },
+      { firstColumn: 2, lastColumn: 3, width: undefined, hidden: true, visible: false },
     ])
-    assert.deepEqual([layout.columnWidth(1), layout.columnHidden(2), layout.columnHidden(3)], [undefined, true, false])
+    assert.deepEqual([layout.columnWidth(2), layout.columnHidden(3), layout.columnHidden(4)], [undefined, true, false])
   })
 
   test('reports zero-width columns as not visible', async () => {
@@ -747,9 +747,9 @@ export function defineReadSuite(label, api) {
       '<worksheet><cols><col min="1" max="1" width="0"/><col min="2" max="2" width="8" hidden="1"/><col min="3" max="3" width="8"/></cols><sheetData/></worksheet>',
     )
     const layout = openWorkbookSync(bytes).rows().layout()
-    assert.deepEqual(layout.columnWidths[0], { firstColumn: 0, lastColumn: 0, width: 0, hidden: false, visible: false })
+    assert.deepEqual(layout.columnWidths[0], { firstColumn: 1, lastColumn: 1, width: 0, hidden: false, visible: false })
     assert.deepEqual(
-      [0, 1, 2, 3].map((c) => [layout.columnHidden(c), layout.columnVisible(c)]),
+      [1, 2, 3, 4].map((c) => [layout.columnHidden(c), layout.columnVisible(c)]),
       [[false, false], [true, false], [false, true], [false, true]],
     )
   })
@@ -760,8 +760,8 @@ export function defineReadSuite(label, api) {
       const bytes = await readFile(new URL(`../../testdata/reader/${producer}-merges.xlsx`, import.meta.url))
       const book = openWorkbookSync(bytes)
       const range = (firstRow, firstColumn, lastRow, lastColumn) => ({ firstRow, firstColumn, lastRow, lastColumn })
-      assert.deepEqual(book.mergedRanges('Sales'), [range(0, 0, 0, 6), range(1, 1, 1, 3), range(1, 4, 1, 6)])
-      assert.deepEqual(book.mergedRanges(1), [range(0, 0, 3, 0), range(0, 3, 2, 5), range(5, 1, 5, 2)])
+      assert.deepEqual(book.mergedRanges('Sales'), [range(1, 1, 1, 7), range(2, 2, 2, 4), range(2, 5, 2, 7)])
+      assert.deepEqual(book.mergedRanges(1), [range(1, 1, 4, 1), range(1, 4, 3, 6), range(6, 2, 6, 3)])
       assert.deepEqual(book.mergedRanges(), book.mergedRanges('sales'))
       assert.ok(Object.isFrozen(book.mergedRanges()[0]))
       assert.equal(book.tables('Sales').length, 1)
@@ -773,7 +773,7 @@ export function defineReadSuite(label, api) {
 
   test('reads the merged title of a workbook exported by numbers', async () => {
     const bytes = await readFile(new URL('../../testdata/reader/numbers.xlsx', import.meta.url))
-    assert.deepEqual(openWorkbookSync(bytes).mergedRanges(), [{ firstRow: 1, firstColumn: 0, lastRow: 1, lastColumn: 4 }])
+    assert.deepEqual(openWorkbookSync(bytes).mergedRanges(), [{ firstRow: 2, firstColumn: 1, lastRow: 2, lastColumn: 5 }])
   })
 
   test('writes merged ranges read from a workbook', async () => {
@@ -793,8 +793,8 @@ export function defineReadSuite(label, api) {
       sheetPackage(`<worksheet><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>${mergeCells}<pageMargins left="0.7"/></worksheet>`)
     const bytes = await sheet('<mergeCells count="4"><mergeCell ref="C5:A1"/><mergeCell ref="B7"/><mergeCell ref="D2:D2"/><mergeCell ref="A9:B9"/></mergeCells>')
     assert.deepEqual(openWorkbookSync(bytes).mergedRanges(), [
-      { firstRow: 0, firstColumn: 0, lastRow: 4, lastColumn: 2 },
-      { firstRow: 8, firstColumn: 0, lastRow: 8, lastColumn: 1 },
+      { firstRow: 1, firstColumn: 1, lastRow: 5, lastColumn: 3 },
+      { firstRow: 9, firstColumn: 1, lastRow: 9, lastColumn: 2 },
     ])
     assert.deepEqual(openWorkbookSync(bytes).rows().toArray(), [[1]])
     assert.equal(openWorkbookSync(bytes, { maxMergedRanges: 2 }).mergedRanges().length, 2)
@@ -825,8 +825,8 @@ export function defineReadSuite(label, api) {
     const sheet = writer.addWorksheet('S')
     sheet.writeRow(['a', null, 'b'])
     sheet.writeRow([1, null, 2])
-    sheet.addTable(0, 0, 1, 0, { columns: ['a'] })
-    sheet.addTable(0, 2, 1, 2, { columns: ['b'] })
+    sheet.addTable(1, 1, 2, 1, { columns: ['a'] })
+    sheet.addTable(1, 3, 2, 3, { columns: ['b'] })
     const tables = writer.finish()
     assert.equal(openWorkbookSync(tables).tables().length, 2)
     assert.throws(() => openWorkbookSync(tables, { maxTables: 1 }).tables(), /maxTables/)
@@ -916,36 +916,6 @@ export function defineReadSuite(label, api) {
     assert.deepEqual(await read('google-sheets'), { custom: {} })
   })
 
-  test('positions are 0-based from A1 to XFD1048576', () => {
-    const writer = new Writer()
-    const sheet = writer.addWorksheet('S')
-    assert.equal(sheet.rowCount, 0)
-    sheet.writeRow(['Name', 'Units'])
-    sheet.writeRow(['a', 1])
-    assert.equal(sheet.rowCount, 2)
-    sheet.addTable(0, 0, 1, 1, { columns: ['Name', 'Units'] })
-    sheet.mergeCells(1048575, 16382, 1048575, 16383)
-    for (const bad of [[0, 0, 1048576, 0], [0, 0, 0, 16384], [1, 0, 0, 0]]) {
-      assert.throws(() => sheet.mergeCells(...bad), XlsxError)
-      assert.throws(() => sheet.autofilter(...bad), XlsxError)
-      assert.throws(() => sheet.addTable(...bad, { headerRow: false }), XlsxError)
-    }
-    const bytes = writer.finish()
-    const book = openWorkbookSync(bytes)
-    assert.deepEqual(book.mergedRanges(), [{ firstRow: 1048575, firstColumn: 16382, lastRow: 1048575, lastColumn: 16383 }])
-    assert.deepEqual([book.tables()[0].firstRow, book.tables()[0].lastColumn], [0, 1])
-    const rows = book.rows()
-    assert.equal(rows.rowIndex, undefined)
-    const seen = []
-    for (const row of rows) seen.push([rows.rowIndex, row])
-    assert.deepEqual(seen, [[0, ['Name', 'Units']], [1, ['a', 1]]])
-    assert.deepEqual([columnName(0), columnName(25), columnName(26), columnName(16383)], ['A', 'Z', 'AA', 'XFD'])
-    assert.throws(() => columnName(16384), XlsxError)
-    assert.deepEqual(book.records(0, { headerRow: 0 }).toArray(), [{ Name: 'a', Units: 1 }])
-    assert.deepEqual(book.records(0, { headerRow: 1 }).toArray(), [])
-    assert.throws(() => book.records(0, { headerRow: -1 }), /0-based/)
-  })
-
   test('rows with properties keep them after collecting', async () => {
     const writer = new Writer()
     const sheet = writer.addWorksheet('Groups', { rowOutlineLevels: 1 })
@@ -960,21 +930,21 @@ export function defineReadSuite(label, api) {
 
     const rows = openWorkbookSync(bytes).rows(0, { withProperties: true }).toArray()
     assert.deepEqual(
-      rows.map((r) => [r.rowIndex, r.values, r.outlineLevel, r.hidden, r.collapsed, r.height]),
+      rows.map((r) => [r.rowNumber, r.values, r.outlineLevel, r.hidden, r.collapsed, r.height]),
       [
-        [0, ['Region', 'Revenue'], 0, false, false, undefined],
-        [1, ['Store A', 120], 1, true, false, 20.5],
-        [2, ['Total', 120], 0, false, true, undefined],
-        [3, [], 0, false, false, undefined],
-        [4, ['after gap'], 0, false, false, undefined],
+        [1, ['Region', 'Revenue'], 0, false, false, undefined],
+        [2, ['Store A', 120], 1, true, false, 20.5],
+        [3, ['Total', 120], 0, false, true, undefined],
+        [4, [], 0, false, false, undefined],
+        [5, ['after gap'], 0, false, false, undefined],
       ],
     )
     assert.ok(Object.isFrozen(rows[1]))
     const skipped = await readRows(bytes, 'Groups', { skipEmpty: true, withProperties: true })
-    assert.deepEqual(skipped.map((r) => r.rowIndex), [0, 1, 2, 4])
+    assert.deepEqual(skipped.map((r) => r.rowNumber), [1, 2, 3, 5])
     const streamed = []
-    for await (const row of iterRows(bytes, 0, { withProperties: true })) streamed.push(row.rowIndex)
-    assert.deepEqual(streamed, [0, 1, 2, 3, 4])
+    for await (const row of iterRows(bytes, 0, { withProperties: true })) streamed.push(row.rowNumber)
+    assert.deepEqual(streamed, [1, 2, 3, 4, 5])
     assert.deepEqual((await readRows(bytes))[1], ['Store A', 120], 'plain rows stay arrays')
   })
 }

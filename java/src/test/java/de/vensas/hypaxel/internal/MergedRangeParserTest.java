@@ -48,7 +48,7 @@ class MergedRangeParserTest {
                 + "<?pi </x:sheetData>?><sheetDataX/><row/></sheetDataX><x:sheetDatum/></x:sheetDat></sheetDataY ></a</sheetData</b>";
         String xml = "<?xml version=\"1.0\"?><x:worksheet xmlns:x=\"" + MAIN_NS + "\"><x:dimension ref=\"A1\"/><x:sheetData>" + tricky + tricky
                 + "</x:sheetData ><x:mergeCells><x:mergeCell ref=\"B2:C3\"/></x:mergeCells><x:extLst><x:ext/></x:extLst></x:worksheet>";
-        List<MergedRange> expected = List.of(new MergedRange(1, 1, 2, 2));
+        List<MergedRange> expected = List.of(new MergedRange(2, 2, 3, 3));
         for (int chunk = 1; chunk <= 96; chunk++) {
             assertEquals(expected, parse(xml, chunk), "chunk " + chunk);
         }
@@ -77,7 +77,7 @@ class MergedRangeParserTest {
                     + "</sheetData><mergeCells><mergeCell ref=\"A1:B1\"/></mergeCells></worksheet>";
             byte[] data = xml.getBytes(StandardCharsets.UTF_8);
             XmlReader reader = new XmlReader(ByteInput.of(data), "test.xml");
-            assertEquals(List.of(new MergedRange(0, 0, 0, 1)), MergedRangeParser.parse(reader, 1 << 30), c[0]);
+            assertEquals(List.of(new MergedRange(1, 1, 1, 2)), MergedRangeParser.parse(reader, 1 << 30), c[0]);
             assertTrue(reader.skipScanned > 0 && reader.skipScanned <= 3L * data.length,
                     c[0] + ": the skip looked at " + reader.skipScanned + " bytes of " + data.length);
         }

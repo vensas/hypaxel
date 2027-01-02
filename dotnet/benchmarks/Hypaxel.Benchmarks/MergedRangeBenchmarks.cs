@@ -34,10 +34,9 @@ public static class MergedRangeCases
                 sheet.AddRow(r.Id, r.Name, r.Category, r.Price, r.Amount, r.Created, r.Active, r.Quantity, r.Comment, r.Ratio);
             }
 
-            // A1:B1, A11:B11, ... (0-based row and column indexes).
-            for (var row = 0; row < rows; row += 10)
+            for (var row = 1; row <= rows; row += 10)
             {
-                sheet.MergeCells(row, 0, row, 1);
+                sheet.MergeCells(row, 1, row, 2);
             }
 
             writer.Complete();

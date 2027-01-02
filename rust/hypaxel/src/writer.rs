@@ -143,16 +143,14 @@ impl<W> Sheet<'_, W> {
         &mut self.writer.cells
     }
 
-    /// The number of rows started so far, skipped rows included: the index of the current (or
-    /// last written) row plus one, and the index the next row gets. 0 before the first row.
-    pub fn row_count(&self) -> u32 {
-        self.writer.cells.row_count()
+    /// Current (or last written) 1-based row number; 0 before the first row.
+    pub fn row(&self) -> u32 {
+        self.writer.cells.row()
     }
 
-    /// The number of cells in the current row so far, skipped cells included: the index of the
-    /// next cell. 0 at the start of a row.
-    pub fn column_count(&self) -> u32 {
-        self.writer.cells.column_count()
+    /// 1-based column of the last written cell; 0 at the start of a row.
+    pub fn column(&self) -> u32 {
+        self.writer.cells.column()
     }
 
     /// Starts the next row explicitly (cells start one implicitly), e.g. to set a height or style.
@@ -161,8 +159,7 @@ impl<W> Sheet<'_, W> {
         self.begin_row_with(&RowOptions { height, style, ..RowOptions::default() })
     }
 
-    /// Starts the row at a 0-based index, which must be greater than that of any row written so
-    /// far: `begin_row_at(0, ..)` starts row 1 of the sheet.
+    /// Starts the row with the given 1-based number, which must be greater than any row written so far.
     pub fn begin_row_at(&mut self, row: u32, height: Option<f64>, style: StyleId) -> Result<&mut Self> {
         self.begin_row_at_with(row, &RowOptions { height, style, ..RowOptions::default() })
     }
@@ -182,11 +179,11 @@ impl<W> Sheet<'_, W> {
     /// # Ok::<(), hypaxel::Error>(())
     /// ```
     pub fn begin_row_with(&mut self, options: &RowOptions) -> Result<&mut Self> {
-        let next = self.row_count();
+        let next = self.row() + 1;
         self.begin_row_at_with(next, options)
     }
 
-    /// Like [`begin_row_with`](Self::begin_row_with) for the row at a 0-based index.
+    /// Like [`begin_row_with`](Self::begin_row_with) for the row with the given 1-based number.
     pub fn begin_row_at_with(&mut self, row: u32, options: &RowOptions) -> Result<&mut Self> {
         self.cells().begin_row_at(row, options)?;
         Ok(self)
@@ -220,13 +217,13 @@ impl<W> Sheet<'_, W> {
         self
     }
 
-    /// Merges a range of cells (0-based, inclusive: `merge_cells(0, 0, 0, 3)` merges A1:D1).
+    /// Merges a range of cells (1-based, inclusive).
     pub fn merge_cells(&mut self, first_row: u32, first_col: u32, last_row: u32, last_col: u32) -> Result<&mut Self> {
         self.cells().merge(first_row, first_col, last_row, last_col)?;
         Ok(self)
     }
 
-    /// Adds filter drop-downs to a range whose first row is the header (0-based, inclusive).
+    /// Adds filter drop-downs to a range whose first row is the header (1-based, inclusive).
     pub fn autofilter(&mut self, first_row: u32, first_col: u32, last_row: u32, last_col: u32) -> Result<&mut Self> {
         self.cells().autofilter(first_row, first_col, last_row, last_col)?;
         Ok(self)

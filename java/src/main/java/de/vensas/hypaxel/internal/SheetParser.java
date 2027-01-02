@@ -176,7 +176,7 @@ public final class SheetParser {
                     numbered = true;
                     number = attributeDigits();
                     if (number < 0) {
-                        throw xml.malformed("a row has an invalid r attribute");
+                        throw xml.malformed("a row has an invalid row number");
                     }
                 } else if (xml.attributeIs(OUTLINE_LEVEL)) {
                     outlineLevel = attributeOutlineLevel();
@@ -189,7 +189,7 @@ public final class SheetParser {
                 }
             }
             if (number < 1 || number > MAX_ROWS) {
-                throw xml.malformed("a row has r=\"" + number + "\", outside 1..1048576");
+                throw xml.malformed("row number " + number + " is outside 1..1048576");
             }
             previousRow = number;
             if (!start && !includeEmptyRows) {
@@ -296,8 +296,7 @@ public final class SheetParser {
         if (columnWidths.size() >= MAX_COLUMNS) {
             throw xml.malformed("the sheet defines more than 16384 column ranges");
         }
-        // The file's 1-based min and max as the 0-based indexes of the public API.
-        columnWidths.add(new ColumnWidth((int) first - 1, (int) last - 1,
+        columnWidths.add(new ColumnWidth((int) first, (int) last,
                 Double.isNaN(width) ? OptionalDouble.empty() : OptionalDouble.of(width), hidden));
     }
 
@@ -422,7 +421,7 @@ public final class SheetParser {
             readCell(type, style, column);
             if (row.text.length() > maxRowText) {
                 throw new XlsxException(XlsxException.Kind.LIMIT_EXCEEDED, xml.part(),
-                        "row index " + (row.number - 1) + " holds more than " + maxRowText + " bytes of text (ReadOptions.maxRowTextBytes)");
+                        "row " + row.number + " holds more than " + maxRowText + " bytes of text (ReadOptions.maxRowTextBytes)");
             }
         }
         if (!sorted) {
@@ -471,7 +470,7 @@ public final class SheetParser {
         }
         if (row.text.length() > maxRowText || scratch.length() > maxRowText) {
             throw new XlsxException(XlsxException.Kind.LIMIT_EXCEEDED, xml.part(),
-                    "row index " + (row.number - 1) + " holds more than " + maxRowText + " bytes of text (ReadOptions.maxRowTextBytes)");
+                    "row " + row.number + " holds more than " + maxRowText + " bytes of text (ReadOptions.maxRowTextBytes)");
         }
 
         if (type == TYPE_FORMULA_STRING || type == TYPE_INLINE_STRING || type == TYPE_ERROR) {
@@ -485,10 +484,10 @@ public final class SheetParser {
 
     private void checkCell(int column, int type) {
         if (column < 1 || column > MAX_COLUMNS) {
-            throw xml.malformed("row index " + (row.number - 1) + " has a cell with an invalid reference");
+            throw xml.malformed("row " + row.number + " has a cell with an invalid reference");
         }
         if (type < 0) {
-            throw xml.malformed("row index " + (row.number - 1) + " has a cell with an unknown type");
+            throw xml.malformed("row " + row.number + " has a cell with an unknown type");
         }
     }
 
@@ -501,7 +500,7 @@ public final class SheetParser {
         }
         if (row.text.length() > maxRowText) {
             throw new XlsxException(XlsxException.Kind.LIMIT_EXCEEDED, xml.part(),
-                    "row index " + (row.number - 1) + " holds more than " + maxRowText + " bytes of text (ReadOptions.maxRowTextBytes)");
+                    "row " + row.number + " holds more than " + maxRowText + " bytes of text (ReadOptions.maxRowTextBytes)");
         }
         int i = add(column, type);
         row.starts[i] = start;
@@ -588,7 +587,7 @@ public final class SheetParser {
 
     private int add(int column, byte type) {
         if (row.count >= MAX_COLUMNS) {
-            throw xml.malformed("row index " + (row.number - 1) + " has more than 16384 cells");
+            throw xml.malformed("row " + row.number + " has more than 16384 cells");
         }
         return row.add(column, type);
     }
@@ -618,7 +617,7 @@ public final class SheetParser {
         if (shown.length() > 40) {
             shown = shown.substring(0, 40);
         }
-        return xml.malformed("row index " + (row.number - 1) + " has an invalid " + what + " \"" + shown + "\"");
+        return xml.malformed("row " + row.number + " has an invalid " + what + " \"" + shown + "\"");
     }
 
     private static String latin1(byte[] raw, int from, int to) {

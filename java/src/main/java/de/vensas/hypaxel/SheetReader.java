@@ -25,10 +25,9 @@ import java.util.stream.StreamSupport;
  * }
  * }</pre>
  *
- * <p>Rows that are missing from the file or only carry formatting are skipped; {@link Row#index()}
- * tells where a row is (0-based: Excel's row 1 is index 0). With
- * {@link ReadOptions.Builder#includeEmptyRows(boolean)}, rows that the file stores without values
- * are returned as well, with no cells. The worksheet is decompressed and parsed as it is read, so memory stays
+ * <p>Rows that are missing from the file or only carry formatting are skipped; {@link Row#number()}
+ * tells where a row is. With {@link ReadOptions.Builder#includeEmptyRows(boolean)}, rows that the
+ * file stores without values are returned as well, with no cells. The worksheet is decompressed and parsed as it is read, so memory stays
  * bounded by the widest row. Close the reader (or read it to the end) to release the decompressor
  * early. Instances are not thread-safe.
  */
@@ -67,10 +66,7 @@ public final class SheetReader implements Closeable, Iterable<Row> {
         return parser.columnWidths();
     }
 
-    /**
-     * Returns the width of the column at a 0-based index (A = 0); empty if the sheet leaves it at
-     * the default or stores no width for it, or the index is outside the sheet.
-     */
+    /** Returns the width of a 1-based column; empty if the sheet leaves it at the default or stores no width for it. */
     public OptionalDouble columnWidth(int column) throws IOException {
         for (ColumnWidth width : columnWidths()) {
             if (column >= width.firstColumn() && column <= width.lastColumn()) {
@@ -80,7 +76,7 @@ public final class SheetReader implements Closeable, Iterable<Row> {
         return OptionalDouble.empty();
     }
 
-    /** Returns whether the column at a 0-based index (A = 0) is hidden. */
+    /** Returns whether a 1-based column is hidden. */
     public boolean columnHidden(int column) throws IOException {
         for (ColumnWidth width : columnWidths()) {
             if (column >= width.firstColumn() && column <= width.lastColumn()) {
@@ -90,7 +86,7 @@ public final class SheetReader implements Closeable, Iterable<Row> {
         return false;
     }
 
-    /** Returns false if the column at a 0-based index (A = 0) is hidden or has a width of 0. */
+    /** Returns false if a 1-based column is hidden or has a width of 0. */
     public boolean columnVisible(int column) throws IOException {
         for (ColumnWidth width : columnWidths()) {
             if (column >= width.firstColumn() && column <= width.lastColumn()) {

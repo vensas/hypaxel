@@ -87,8 +87,8 @@ public sealed record ColumnDefinition
 public sealed class WorksheetOptions
 {
     /// <summary>
-    /// Column definitions keyed by 0-based column index (A = 0, XFD = 16383). Use <see cref="SetColumn"/> or
-    /// <see cref="SetColumnWidths"/> for convenience; a key outside 0 to 16383 is rejected when the worksheet is added.
+    /// Column definitions keyed by 1-based column index. Use <see cref="SetColumn"/> or
+    /// <see cref="SetColumnWidths"/> for convenience.
     /// </summary>
     public SortedDictionary<int, ColumnDefinition> Columns { get; } = [];
 
@@ -130,30 +130,24 @@ public sealed class WorksheetOptions
         return this;
     }
 
-    /// <summary>Defines the column with the given 0-based index (A = 0).</summary>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="column"/> is outside 0 to 16383.</exception>
+    /// <summary>Defines a column.</summary>
     public WorksheetOptions SetColumn(int column, ColumnDefinition definition)
     {
-        CellReference.ValidateColumnIndex(column, nameof(column));
+        CellReference.ValidateColumn(column);
         ArgumentNullException.ThrowIfNull(definition);
         Columns[column] = definition;
         return this;
     }
 
-    /// <summary>Sets the widths of the first columns: entry <c>i</c> is the width of column index <c>i</c> (entry 0 is column A).</summary>
-    /// <exception cref="ArgumentOutOfRangeException">More than 16384 widths are given.</exception>
+    /// <summary>Sets the widths of columns 1..n.</summary>
     public WorksheetOptions SetColumnWidths(params ReadOnlySpan<double> widths)
     {
-        if (widths.Length > CellReference.MaxColumns)
+        for (var i = 0; i < widths.Length; i++)
         {
-            throw new ArgumentOutOfRangeException(nameof(widths), widths.Length, $"A worksheet has at most {CellReference.MaxColumns} columns.");
-        }
-
-        for (var column = 0; column < widths.Length; column++)
-        {
+            var column = i + 1;
             Columns[column] = Columns.TryGetValue(column, out var existing)
-                ? existing with { Width = widths[column] }
-                : ColumnDefinition.WithWidth(widths[column]);
+                ? existing with { Width = widths[i] }
+                : ColumnDefinition.WithWidth(widths[i]);
         }
 
         return this;
@@ -171,10 +165,8 @@ public sealed class WorksheetOptions
             throw new ArgumentOutOfRangeException(nameof(FrozenColumns), FrozenColumns, "FrozenColumns is out of range.");
         }
 
-        foreach (var (column, definition) in Columns)
+        foreach (var definition in Columns.Values)
         {
-            CellReference.ValidateColumnIndex(column, nameof(Columns));
-            ArgumentNullException.ThrowIfNull(definition, nameof(Columns));
             if (!definition.Style.IsDefault)
             {
                 styles.Validate(definition.Style);
