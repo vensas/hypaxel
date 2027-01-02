@@ -38,7 +38,7 @@ def generate(path: str, n: int) -> None:
                 [i, f"Customer {i % 5000}", CATEGORIES[i % 6], i * 1.25, i * 0.01, start + dt.timedelta(minutes=i), i % 2 == 0, i * 3, f"Unique comment #{i}", i / 7]
             )
             if i % 10 == 0:
-                ws.merge_cells(i + 2, 1, i + 2, 2)
+                ws.merge_cells(i + 1, 0, i + 1, 1)
         w.finish()
 
 
@@ -50,7 +50,8 @@ def hypaxel_merged_ranges(path):
     import hypaxel
 
     with hypaxel.open_workbook(path) as wb:
-        return checksum(wb.merged_ranges(0))
+        # merged_ranges is 0-based; the checksum sums Excel's 1-based numbers, as recorded.
+        return checksum([(r1 + 1, c1 + 1, r2 + 1, c2 + 1) for r1, c1, r2, c2 in wb.merged_ranges(0)])
 
 
 def hypaxel_rows(path):

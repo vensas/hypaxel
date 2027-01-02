@@ -199,7 +199,7 @@ def write_records(
     styles = _column_styles(writer, recs.headers, column_formats)
     _write_record_rows(ws, recs, styles)
     if header and autofilter and recs.headers:
-        ws.autofilter(1, 1, max(ws.row, 1), len(recs.headers))
+        ws.autofilter(0, 0, max(ws.row_count, 1) - 1, len(recs.headers) - 1)
     return ws
 
 
@@ -274,7 +274,7 @@ def write_dataframe(
     for columns in chunks:
         ws.write_columns(columns, styles)
     if header and autofilter and headers:
-        ws.autofilter(1, 1, max(ws.row, 1), len(headers))
+        ws.autofilter(0, 0, max(ws.row_count, 1) - 1, len(headers) - 1)
     return ws
 
 
@@ -338,7 +338,7 @@ def stream_rows(
             if written < _BATCH_ROWS:
                 break
         if header:
-            ws.autofilter(1, 1, max(ws.row, 1), len(header))
+            ws.autofilter(0, 0, max(ws.row_count, 1) - 1, len(header) - 1)
 
     return _stream(build, writer_options)
 
@@ -361,7 +361,7 @@ def stream_records(
         while _write_record_rows(ws, recs, styles, _BATCH_ROWS) == _BATCH_ROWS:
             yield
         if recs.headers:
-            ws.autofilter(1, 1, max(ws.row, 1), len(recs.headers))
+            ws.autofilter(0, 0, max(ws.row_count, 1) - 1, len(recs.headers) - 1)
         yield
 
     return _stream(build, writer_options)
@@ -378,7 +378,7 @@ def stream_dataframe(df: Any, *, sheet_name: str = "Sheet1", index: bool = False
         for columns in chunks:
             ws.write_columns(columns, styles)
             yield
-        ws.autofilter(1, 1, max(ws.row, 1), len(headers))
+        ws.autofilter(0, 0, max(ws.row_count, 1) - 1, len(headers) - 1)
         yield
 
     return _stream(build, writer_options)
@@ -427,7 +427,7 @@ async def astream_rows(
         if chunk:
             yield chunk
     if header:
-        ws.autofilter(1, 1, max(ws.row, 1), len(header))
+        ws.autofilter(0, 0, max(ws.row_count, 1) - 1, len(header) - 1)
     yield writer.finish() or b""
 
 
@@ -460,7 +460,7 @@ async def astream_records(
     if ws is None:
         ws = writer.add_worksheet(sheet_name)
     elif recs is not None and recs.headers:
-        ws.autofilter(1, 1, max(ws.row, 1), len(recs.headers))
+        ws.autofilter(0, 0, max(ws.row_count, 1) - 1, len(recs.headers) - 1)
     yield writer.finish() or b""
 
 
@@ -536,14 +536,14 @@ def iter_rows(
 ) -> Iterator[Any]:
     """Yields the rows of a sheet (name or 0-based index) as lists.
 
-    ``row[i]`` is the value in column ``i + 1``; rows end at their last non-empty cell. Values are
+    ``row[i]`` is the value in the column at 0-based index ``i`` (0 = A); rows end at their last non-empty cell. Values are
     ``str``, ``int`` (integral numbers), ``float``, ``bool``, ``datetime.datetime`` (dates),
     ``datetime.time``, ``datetime.timedelta`` (``[h]:mm`` durations), error strings such as
     ``"#N/A"`` and ``None``. Formulas yield their cached result. Missing rows are yielded as ``[]``
-    so that ``enumerate(rows, 1)`` gives Excel row numbers, unless ``skip_empty`` is set.
+    so that ``enumerate(rows)`` gives 0-based row indexes, unless ``skip_empty`` is set.
 
     With ``with_properties=True`` each row is a :class:`Row` instead: its ``values`` plus
-    ``row_number``, ``outline_level``, ``hidden``, ``collapsed`` and ``height``, which stay with the
+    ``row_index``, ``outline_level``, ``hidden``, ``collapsed`` and ``height``, which stay with the
     row after it is collected. ``len()``, indexing and iteration work on its values.
     """
     with Reader(source, **options) as reader:
@@ -569,7 +569,7 @@ def _header_names(row: Sequence[Any]) -> list[str]:
     names: list[str] = []
     taken: set[str] = set()
     suffixes: dict[str, int] = {}
-    for i, value in enumerate(row, 1):
+    for i, value in enumerate(row):
         base = f"column_{i}" if value is None or value == "" else str(value)
         name = base
         if name in taken:
@@ -585,7 +585,7 @@ def _header_names(row: Sequence[Any]) -> list[str]:
 
 def _extend_names(names: list[str], width: int) -> None:
     taken = set(names)
-    for i in range(len(names) + 1, width + 1):
+    for i in range(len(names), width):
         name = f"column_{i}"
         while name in taken:
             name += "_"
@@ -593,18 +593,20 @@ def _extend_names(names: list[str], width: int) -> None:
         names.append(name)
 
 
-def iter_records(source: Source, sheet: SheetRef = 0, *, header_row: int = 1, **options: Any) -> Iterator[dict[str, Any]]:
-    """Yields one dict per row, keyed by the header row (default: row 1).
+def iter_records(source: Source, sheet: SheetRef = 0, *, header_row: int = 0, **options: Any) -> Iterator[dict[str, Any]]:
+    """Yields one dict per row, keyed by the header row (a 0-based row index; default: 0, the
+    first row).
 
-    Empty header cells are named ``column_<n>``, repeated names get a ``_2``, ``_3``, ... suffix
-    and cells beyond the header get ``column_<n>`` keys. Rows without values are skipped; missing
-    cells are ``None``.
+    Empty header cells are named ``column_<i>`` after their 0-based column index (``column_0`` for
+    column A, so the key matches ``row[i]``), repeated names get a ``_2``, ``_3``, ... suffix and
+    cells beyond the header get ``column_<i>`` keys. Rows without values are skipped; missing cells
+    are ``None``.
     """
-    if header_row < 1:
-        raise ValueError("header_row is 1-based")
+    if header_row < 0:
+        raise ValueError("header_row is a 0-based row index and cannot be negative")
     names: Optional[list[str]] = None
-    for number, row in enumerate(iter_rows(source, sheet, **options), 1):
-        if number < header_row:
+    for index, row in enumerate(iter_rows(source, sheet, **options)):
+        if index < header_row:
             continue
         if names is None:
             names = _header_names(row)
@@ -619,7 +621,7 @@ def iter_records(source: Source, sheet: SheetRef = 0, *, header_row: int = 1, **
         yield record
 
 
-def read_records(source: Source, sheet: SheetRef = 0, *, header_row: int = 1, **options: Any) -> list[dict[str, Any]]:
+def read_records(source: Source, sheet: SheetRef = 0, *, header_row: int = 0, **options: Any) -> list[dict[str, Any]]:
     """Reads all rows below the header row as dicts. See :func:`iter_records`."""
     return list(iter_records(source, sheet, header_row=header_row, **options))
 
@@ -628,7 +630,7 @@ def read_dataframe(source: Source, sheet: SheetRef = 0, *, header: bool = True, 
     """Reads a sheet into a pandas (default) or polars DataFrame.
 
     With ``header`` the first row supplies the column names (see :func:`iter_records` for how
-    empty and repeated names are handled); otherwise columns are named ``column_1``, ... Rows
+    empty and repeated names are handled); otherwise columns are named ``column_0``, ``column_1``, ... after their 0-based index. Rows
     without values are skipped. polars needs one type per column: a column mixing types (e.g.
     text and dates) becomes a text column.
     """

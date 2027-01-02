@@ -78,8 +78,13 @@ with hypaxel.open_workbook(upload_bytes) as wb:             # path, bytes or bin
         ...
 ```
 
-- **Rows** are lists: `row[i]` is column `i + 1`, and a row ends at its last non-empty cell.
-  Missing rows come back as `[]`, so `enumerate(rows, 1)` gives Excel row numbers (pass
+- **Positions are 0-based** in every Hypaxel API, reading and writing alike: cell A1 is row 0,
+  column 0. That covers `row[i]`, row indexes, merged ranges, tables, column-width runs and
+  lookups, `header_row`, `column_name` and the writer's `merge_cells`, `autofilter` and
+  `add_table`. Counts such as `freeze_rows` or `skip_rows(n)` are counts, and A1 references such
+  as `"A1:C5"` are unchanged.
+- **Rows** are lists: `row[i]` is the column at index `i` (0 = A), and a row ends at its last
+  non-empty cell. Missing rows come back as `[]`, so `enumerate(rows)` gives row indexes (pass
   `skip_empty=True` to drop them).
 - **Values** are `str`, `int` (integral numbers, as openpyxl returns them), `float`, `bool`,
   `datetime.datetime` for dates, `datetime.time` for times of day, `datetime.timedelta` for
@@ -98,16 +103,16 @@ with hypaxel.open_workbook(upload_bytes) as wb:             # path, bytes or bin
   skipped and the sheet's other tables are returned; a table part that exists but is damaged
   raises `XlsxError` naming the part.
 - **Merged ranges:** `wb.merged_ranges("Orders")` returns the sheet's merged ranges as
-  `(first_row, first_col, last_row, last_col)` tuples (1-based), the arguments `merge_cells`
+  `(first_row, first_col, last_row, last_col)` tuples (0-based, inclusive), the arguments `merge_cells`
   takes, from top to bottom, then left to right, so `ws.merge_cells(*r)` writes one back. The file
   stores them after the rows, so each call reads the sheet once more and skips the cell data
   without parsing it; reading rows does not look at them, and a damaged merge list does not stop
-  rows from being read. A range stored reversed (`C5:A1`) is returned as `(1, 1, 5, 3)`, and a
+  rows from being read. A range stored reversed (`C5:A1`) is returned as `(0, 0, 4, 2)`, and a
   range of a single cell is left out. A reference that cannot be parsed or lies outside the sheet
   raises `XlsxError`. A chart sheet has none.
 - **Rows and columns:** the iterator returned by `wb.rows()` describes the row it returned last:
-  `row_number`, `outline_level`, `hidden`, `collapsed` and `height` (`None` when the row stores no
-  height). Rows that the file stores without values (a spacer row with a height, an empty hidden
+  `row_index` (`None` before the first row), `outline_level`, `hidden`, `collapsed` and `height`
+  (`None` when the row stores no height). Rows that the file stores without values (a spacer row with a height, an empty hidden
   row) come back as `[]` with default properties; open the workbook with
   `include_empty_rows=True` to get their properties as well (such rows after the last value are
   then returned too, and `skip_empty=True` still drops them). Before the first row it already has the sheet's `column_widths` (a list of
@@ -120,21 +125,21 @@ with hypaxel.open_workbook(upload_bytes) as wb:             # path, bytes or bin
   ```python
   with hypaxel.open_workbook("orders.xlsx") as wb:
       table = wb.tables("Orders")[0]                       # table["name"], table["columns"], ...
-      merged = wb.merged_ranges("Orders")                  # [(1, 1, 1, 4), ...]
+      merged = wb.merged_ranges("Orders")                  # [(0, 0, 0, 3), ...] is A1:D1
       rows = wb.rows("Orders")
-      width = rows.column_width(2)                         # None = default width
+      width = rows.column_width(2)                         # column C; None = default width
       for row in rows:
           level, hidden = rows.outline_level, rows.hidden
   ```
 - **Rows with their properties:** pass `with_properties=True` to `iter_rows`, `read_rows` or
-  `wb.rows()` to get each row as a `Row` that keeps its `row_number`, `outline_level`, `hidden`,
+  `wb.rows()` to get each row as a `Row` that keeps its `row_index`, `outline_level`, `hidden`,
   `collapsed` and `height` next to its `values`, so the properties survive `list(...)`.
   `len(row)`, `row[i]` and iteration work on the values. Plain rows stay lists and read as fast
   as before.
 
   ```python
   rows = hypaxel.read_rows("orders.xlsx", "Orders", with_properties=True)
-  hidden = [r.row_number for r in rows if r.hidden]
+  hidden = [r.row_index for r in rows if r.hidden]
   ```
 - **Document properties:** `wb.properties` returns a dict with `title`, `subject`, `author`,
   `keywords`, `description`, `category`, `status`, `last_modified_by`, `company`, `manager`,
@@ -142,11 +147,11 @@ with hypaxel.open_workbook(upload_bytes) as wb:             # path, bytes or bin
   set, and `custom`, a dict of the custom properties in file order (text, `float`, `bool` or
   `datetime`; other types are left out). See [Document properties](#document-properties) for
   writing them.
-- **Records:** `iter_records` / `read_records` use a header row (`header_row=1`). Empty header
-  cells become `column_<n>`, repeated names get the first free suffix of `_2`, `_3`, ... and rows without values are
+- **Records:** `iter_records` / `read_records` use a header row (`header_row=0`, a row index).
+  Empty header cells become `column_<i>` after their column index (`column_0` for A), repeated names get the first free suffix of `_2`, `_3`, ... and rows without values are
   skipped.
-- **DataFrames:** `read_dataframe(source, sheet=0, *, header=True, library="pandas")`. polars needs
-  one type per column, so a column mixing text and dates arrives as text.
+- **DataFrames:** `read_dataframe(source, sheet=0, *, header=True, library="pandas")`. Without a header
+  the columns are named `column_0`, `column_1`, ... polars needs one type per column, so a column mixing text and dates arrives as text.
 - **Memory:** rows are streamed. A path is read straight from disk; bytes and file objects are held
   in memory once. Beyond that, memory is bounded by the workbook's shared string table and one
   row. For untrusted uploads, `open_workbook` caps what a workbook can make the reader hold:
@@ -274,15 +279,15 @@ def export():
 | `Writer.add_worksheet(name, *, freeze_rows=, freeze_columns=, column_widths=, hidden=, show_grid_lines=, tab_color=, autofit=, autofit_sample_rows=, autofit_max_width=, row_outline_levels=, outline_summary_above=)` | returns a `Worksheet`. The previous sheet is completed |
 | `Writer.drain()` / `Writer.finish()` | in-memory chunks / complete the workbook |
 | `Worksheet.write_row(values, style=None, *, height=, outline_level=, hidden=, collapsed=)`, `write_rows(rows)`, `write_columns(columns)`, `write_dicts(records, keys)` | bulk writers, with the loops running in Rust |
-| `Worksheet.write(value)`, `skip_cells(n)`, `end_row()`, `begin_row(height=, style=, *, outline_level=, hidden=, collapsed=)`, `skip_rows(n)` | cell-by-cell control. A begun row is filled by the next write |
-| `Worksheet.merge_cells(r1, c1, r2, c2)`, `autofilter(r1, c1, r2, c2)` | ranges (1-based, inclusive) |
+| `Worksheet.write(value)`, `skip_cells(n)`, `end_row()`, `begin_row(height=, style=, *, outline_level=, hidden=, collapsed=)`, `skip_rows(n)`, `row_count` | cell-by-cell control. A begun row is filled by the next write; `row_count` is the number of rows started, which is the index the next row gets |
+| `Worksheet.merge_cells(r1, c1, r2, c2)`, `autofilter(r1, c1, r2, c2)` | ranges (0-based, inclusive: `merge_cells(0, 0, 0, 3)` is A1:D1) |
 | `Worksheet.add_table(r1, c1, r2, c2, *, columns=, name=, style="TableStyleMedium2", header_row=, autofilter=, row_stripes=, column_stripes=, first_column=, last_column=)` | Excel table; `columns` must equal the header texts |
 | `Formula("SUM(A1:A9)")`, `Styled(value, style)` | special cell values |
 | `open_workbook(source, *, max_shared_strings_bytes=1 GiB, include_empty_rows=False, max_tables=4096, max_table_bytes=64 MiB, max_merged_ranges=1048576, max_token_bytes=16 MiB, max_row_text_bytes=256 MiB)` → `Reader` | `source`: path, bytes or binary file object; a context manager |
 | `Reader.sheet_names`, `Reader.sheets`, `Reader.date_1904`, `Reader.rows(sheet=0, *, skip_empty=False)`, `Reader.close()` | `rows` iterates lists; several iterators can be open at once |
 | `Reader.tables(sheet=0)` | the sheet's Excel tables as dicts with `add_table`'s keys |
 | `Reader.merged_ranges(sheet=0)` | the sheet's merged ranges as `(r1, c1, r2, c2)` tuples, `merge_cells`'s arguments |
-| `RowIterator.row_number`, `outline_level`, `hidden`, `collapsed`, `height` | properties of the row returned last |
+| `RowIterator.row_index`, `outline_level`, `hidden`, `collapsed`, `height` | properties of the row returned last |
 | `RowIterator.column_widths`, `column_width(col)`, `column_hidden(col)`, `column_visible(col)`, `outline_summary_above`, `row_outline_levels` | sheet layout, available before the first row |
 | `iter_rows` / `read_rows`, `iter_records` / `read_records`, `read_dataframe` | one-call readers; see [Reading](#reading) |
 
@@ -294,7 +299,7 @@ ws.write_row(["Region", "Revenue"])
 ws.write_row(["North", 300])
 ws.write_row(["Store A", 120], outline_level=1)
 ws.write_row(["Store B", 180], outline_level=1, hidden=True)
-ws.add_table(1, 1, ws.row, 2, columns=["Region", "Revenue"], name="Regions", style="TableStyleMedium9")
+ws.add_table(0, 0, ws.row_count - 1, 1, columns=["Region", "Revenue"], name="Regions", style="TableStyleMedium9")
 ```
 
 - `autofit=True` holds back the sheet's output until `autofit_sample_rows` rows (default 1,000,
